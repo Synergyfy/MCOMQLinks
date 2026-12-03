@@ -23,6 +23,7 @@
     "db:backfill-offer-business": "ts-node prisma/backfill-offer-business.ts",
     "db:report-data-quality": "ts-node prisma/report-data-quality.ts",
     "db:phase0-baseline": "ts-node prisma/phase0-baseline.ts",
+    "db:backfill-phase2": "ts-node prisma/phase2-backfill-rotators.ts",
     "db:cleanup-legacy-agent-users": "ts-node prisma/cleanup-legacy-agent-users.ts"
   },
   "dependencies": {

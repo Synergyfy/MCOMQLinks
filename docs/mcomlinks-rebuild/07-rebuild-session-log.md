@@ -350,6 +350,29 @@ Phase 1 is now marked complete in the roadmap. The only deferred item is the
 live 247GBS backend-to-backend integration (`INT-01`), which no Phase 1 surface
 depends on.
 
+## 7c. Phase 2 implementation addendum (2026-12-03)
+
+Phase 2 — High Street Rotator is implemented on
+`feat/phase-2-high-street-rotator`.
+
+Delivered:
+
+- `HighStreet` evolution of `Location` (`@@map("Location")`), `Rotator` and
+  `RotatorItem`.
+- Idempotent `phase2-migration.sql` and `db:backfill-phase2`.
+- Rotation engine with sequential stable pointer, weighted random, scarcity
+  and split strategies.
+- Row-lock based sequential/scarcity/split selection plus atomic random
+  counters.
+- Public `/h/:slug` storefront and legacy `/r/:locationId` compatibility.
+- Admin `/admin/rotators` workspace, preview, activation guards, fallback test,
+  QR download and lifecycle audit.
+- Business participation inclusion/decision/performance.
+- Phase 2 engine tests, migration/backfill verification, concurrency test and
+  browser checks.
+
+Evidence: [09-phase-2-implementation.md](./09-phase-2-implementation.md).
+
 ## 8. Remaining work
 
 ### Phase 1 remaining

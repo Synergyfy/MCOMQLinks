@@ -25,8 +25,8 @@ export class AdminService {
     const activeOffers = await this.prisma.offer.count({
       where: { status: 'approved' },
     });
-    const totalLocations = await this.prisma.location.count();
-    const activeLocations = await this.prisma.location.count({
+    const totalLocations = await this.prisma.highStreet.count();
+    const activeLocations = await this.prisma.highStreet.count({
       where: { isActive: true },
     });
     const activeBusinesses = await this.prisma.businessProfile.count();

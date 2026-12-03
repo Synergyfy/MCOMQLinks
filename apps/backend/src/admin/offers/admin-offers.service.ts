@@ -77,7 +77,7 @@ export class AdminOffersService {
 
     // If a location is assigned, add this offer to its rotator sequence
     if (data.assignedLocation) {
-      const location = await this.prisma.location.findFirst({
+      const location = await this.prisma.highStreet.findFirst({
         where: { name: { contains: data.assignedLocation } },
         include: { rotatorConfig: true },
       });

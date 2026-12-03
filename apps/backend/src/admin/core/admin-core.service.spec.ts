@@ -48,16 +48,31 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
       create: jest.fn().mockResolvedValue(undefined),
       createMany: jest.fn().mockResolvedValue(undefined),
     };
+    const projection: any = {
+      project: jest.fn().mockResolvedValue('offer-1'),
+    };
+    const rotatorCache: any = {
+      invalidateAll: jest.fn(),
+      invalidate: jest.fn(),
+    };
     return {
-      service: new AdminCoreService(prisma, audit, notifications),
+      service: new AdminCoreService(
+        prisma,
+        audit,
+        notifications,
+        projection,
+        rotatorCache,
+      ),
       prisma,
       audit,
       notifications,
+      projection,
+      rotatorCache,
     };
   }
 
   it('approves a submitted promotion, records the decision and projects it to Offer', async () => {
-    const { service, prisma, notifications } = createService();
+    const { service, prisma, notifications, projection } = createService();
     prisma.promotionalItem.findUnique.mockResolvedValue({
       id: 'promo-1',
       businessId: 'biz-1',
@@ -88,15 +103,7 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
       }),
     );
     expect(prisma.approval.update).toHaveBeenCalled();
-    expect(prisma.offer.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          businessId: 'biz-1',
-          businessName: 'Bella',
-          status: 'approved',
-        }),
-      }),
-    );
+    expect(projection.project).toHaveBeenCalledWith('promo-1');
     expect(notifications.create).toHaveBeenCalled();
   });
 

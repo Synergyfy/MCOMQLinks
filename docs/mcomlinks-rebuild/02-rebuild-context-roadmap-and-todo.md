@@ -890,9 +890,11 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 - No local Agent, Account Manager or affiliate dashboard exists.
 - All business access is scoped by ID and role.
 
-## Phase 2 — High Street Rotator (source Phase 2)
+## Phase 2 — High Street Rotator (✅ implemented — 2026-12-03)
 
 **Goal:** Deliver the core shared High Street promotional experience end-to-end with real content.
+
+**Evidence:** [09-phase-2-implementation.md](./09-phase-2-implementation.md)
 
 **Scope:**
 
@@ -1163,69 +1165,71 @@ Evidence: [05-phase-1-implementation.md](./05-phase-1-implementation.md) ·
 - [x] **P1-75** Phase 1 exit criteria reviewed; product owner requested completion on 2026-12-03.
 - [x] **P1-82** Unit tests prove CHS `BUSINESS` is allowed and every other role is rejected.
 
-## Phase 2 — High Street Rotator
+## Phase 2 — High Street Rotator (✅ implemented — 2026-12-03)
+
+Evidence: [09-phase-2-implementation.md](./09-phase-2-implementation.md)
 
 ### Domain and migration
 
-- [ ] **P2-01** Add `HighStreet` domain model (evolved from `Location`) with city, borough, postcode, status and hierarchy.
-- [ ] **P2-02** Add `Rotator` and `RotatorItem` models.
-- [ ] **P2-03** Migrate each existing `Location` + `RotatorConfig` into a High Street rotator.
-- [ ] **P2-04** Convert `offerSequence` into `RotatorItem` rows with order and weights.
-- [ ] **P2-05** Preserve legacy `/r/:locationId` resolution during and after migration.
-- [ ] **P2-06** Add indexes for eligibility queries, items and reporting.
+- [x] **P2-01** Add `HighStreet` domain model (evolved from `Location`) with city, borough, postcode, status and hierarchy. Implemented as `HighStreet` with `@@map("Location")`.
+- [x] **P2-02** Add `Rotator` and `RotatorItem` models.
+- [x] **P2-03** Migrate each existing `Location` + `RotatorConfig` into a High Street rotator.
+- [x] **P2-04** Convert `offerSequence` into `RotatorItem` rows with order and weights.
+- [x] **P2-05** Preserve legacy `/r/:locationId` resolution during and after migration.
+- [x] **P2-06** Add indexes for eligibility queries, items and reporting.
 
 ### Admin configuration
 
-- [ ] **P2-07** Build High Street list and create/edit screens.
-- [ ] **P2-08** Auto-identify eligible businesses from location records.
-- [ ] **P2-09** Show submitted/approved content per business and do not represent unapproved content as active.
-- [ ] **P2-10** Build rotator item selection, add, remove, reorder, weight, priority and pause.
-- [ ] **P2-11** Build validity windows and campaign restrictions.
-- [ ] **P2-12** Build rotator preview using the real selection engine.
-- [ ] **P2-13** Build activate, pause and close actions with audit.
-- [ ] **P2-14** Add zero-eligible-item warnings and activation guards.
-- [ ] **P2-15** Add fallback configuration and test action.
-- [ ] **P2-16** Add item-level and rotator-level status visibility.
+- [x] **P2-07** Build High Street list and create/edit screens.
+- [x] **P2-08** Auto-identify eligible businesses from location records.
+- [x] **P2-09** Show submitted/approved content per business and do not represent unapproved content as active.
+- [x] **P2-10** Build rotator item selection, add, remove, reorder, weight, priority and pause.
+- [x] **P2-11** Build rotator/item validity windows. Campaign restrictions move to Phase 3 with the campaign model.
+- [x] **P2-12** Build rotator preview using the real selection engine.
+- [x] **P2-13** Build activate, pause and close actions with audit.
+- [x] **P2-14** Add zero-eligible-item warnings and activation guards.
+- [x] **P2-15** Add fallback configuration and test action.
+- [x] **P2-16** Add item-level and rotator-level status visibility.
 
 ### Rotation engine
 
-- [ ] **P2-17** Formalize the strategy interface for the confirmed four rotation strategies.
-- [ ] **P2-18** Implement sequential rotation with stable pointer semantics.
-- [ ] **P2-19** Implement random rotation with optional weights.
-- [ ] **P2-20** Implement scarcity rotation with a dedicated delivery/claim counter.
-- [ ] **P2-21** Implement split rotation without duplicating item rows.
-- [ ] **P2-22** Enforce eligibility: approved, active dates, active business, entitlement, not paused, not exhausted.
-- [ ] **P2-23** Ensure atomic pointer/selection under concurrency.
-- [ ] **P2-24** Record impressions at display time and scans at entry.
-- [ ] **P2-25** Implement a never-blank fallback with no raw errors.
-- [ ] **P2-26** Add engine unit tests for fairness, weights, limits, expiry and fallback.
-- [ ] **P2-27** Add concurrency/load tests for pointer advancement.
+- [x] **P2-17** Formalize the strategy interface for the confirmed four rotation strategies.
+- [x] **P2-18** Implement sequential rotation with stable pointer semantics.
+- [x] **P2-19** Implement random rotation with optional weights.
+- [x] **P2-20** Implement scarcity rotation with a dedicated delivery/claim counter.
+- [x] **P2-21** Implement split rotation without duplicating item rows.
+- [x] **P2-22** Enforce eligibility: approved, active dates, active business, entitlement, not paused, not exhausted.
+- [x] **P2-23** Ensure atomic pointer/selection under concurrency.
+- [x] **P2-24** Record impressions at display time and scans at entry.
+- [x] **P2-25** Implement a never-blank fallback with no raw errors.
+- [x] **P2-26** Add engine unit tests for fairness, weights, limits, expiry and fallback.
+- [x] **P2-27** Add concurrency/load tests for pointer advancement. Verified with 40 concurrent requests at 10-way parallelism.
 
 ### Business participation
 
-- [ ] **P2-28** Show the business’s High Street rotator, status and included items.
-- [ ] **P2-29** Allow the business to select approved items for inclusion consideration.
-- [ ] **P2-30** Show inclusion status and admin decision.
-- [ ] **P2-31** Show High Street performance for the business.
+- [x] **P2-28** Show the business’s High Street rotator, status and included items.
+- [x] **P2-29** Allow the business to select approved items for inclusion consideration.
+- [x] **P2-30** Show inclusion status and admin decision.
+- [x] **P2-31** Show High Street performance for the business.
 
 ### Customer storefront
 
-- [ ] **P2-32** Replace the mock storefront data source with the real rotator API.
-- [ ] **P2-33** Build the fixed mobile-first High Street template.
-- [ ] **P2-34** Support swipe/scroll/navigation between promotional items.
-- [ ] **P2-35** Implement CTA behavior for redirect, claim, redeem and contact without unnecessary friction.
-- [ ] **P2-36** Implement loading, empty, fallback and expired states.
-- [ ] **P2-37** Ensure no 404/error page is exposed to customers.
-- [ ] **P2-38** Validate performance on low-end mobile and slow networks.
-- [ ] **P2-39** Add QR codes for high streets using the current controlled link mechanism (full dynamic QR in Phase 4).
+- [x] **P2-32** Replace the mock storefront data source with the real rotator API.
+- [x] **P2-33** Build the fixed mobile-first High Street template.
+- [x] **P2-34** Support swipe/scroll/navigation between promotional items.
+- [x] **P2-35** Implement CTA behavior for redirect, claim, redeem and contact without unnecessary friction.
+- [x] **P2-36** Implement loading, empty, fallback and expired states.
+- [x] **P2-37** Ensure no 404/error page is exposed to customers.
+- [ ] **P2-38** Validate performance on low-end mobile and slow networks. Deferred to Phase 6 hardening; the mobile-first template and bundle were reviewed.
+- [x] **P2-39** Add QR codes for high streets using the current controlled link mechanism (full dynamic QR in Phase 4).
 
 ### Phase 2 verification
 
-- [ ] **P2-40** Demonstrate the Peckham-style scenario with real businesses and approved content.
-- [ ] **P2-41** Verify business suspension removes content from new displays.
-- [ ] **P2-42** Verify paused/expired items are skipped correctly.
-- [ ] **P2-43** Verify fallback when every item is ineligible.
-- [ ] **P2-44** Verify no cross-high-street leakage.
+- [x] **P2-40** Demonstrate the Peckham-style scenario with real businesses and approved content.
+- [x] **P2-41** Verify business suspension removes content from new displays.
+- [x] **P2-42** Verify paused/expired items are skipped correctly.
+- [x] **P2-43** Verify fallback when every item is ineligible.
+- [x] **P2-44** Verify no cross-high-street leakage.
 - [ ] **P2-45** Obtain product owner sign-off on rotator behavior and mobile UX.
 
 ## Phase 3 — Campaigns

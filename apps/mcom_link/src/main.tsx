@@ -41,6 +41,7 @@ import ApprovalsPage from './pages/admin/ApprovalsPage.tsx'
 import CampaignRequestsPage from './pages/admin/CampaignRequestsPage.tsx'
 import AuditLogPage from './pages/admin/AuditLogPage.tsx'
 import LocationManager from './pages/admin/LocationManager.tsx'
+import RotatorManager from './pages/admin/RotatorManager.tsx'
 import AdminOfferManager from './pages/admin/AdminOfferManager.tsx'
 import MerchantControl from './pages/admin/MerchantControl.tsx'
 import SeasonalCampaigns from './pages/admin/SeasonalCampaigns.tsx'
@@ -66,6 +67,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/auth/mcom/callback" element={<McomCallbackPage />} />
 
           {/* Rotator Storefront Routes (Dynamic) */}
+          <Route path="/h/:slug" element={<StorefrontPage />} />
           <Route path="/r/:locationId" element={<StorefrontPage />} />
 
           {/* Engagement Routes */}
@@ -91,6 +93,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/admin/audit" element={<ProtectedRoute roles={['ADMIN']}><AuditLogPage /></ProtectedRoute>} />
           <Route path="/admin/approvals" element={<ProtectedRoute roles={['ADMIN']}><ApprovalsPage /></ProtectedRoute>} />
           <Route path="/admin/campaign-requests" element={<ProtectedRoute roles={['ADMIN']}><CampaignRequestsPage /></ProtectedRoute>} />
+          <Route path="/admin/rotators" element={<ProtectedRoute roles={['ADMIN']}><RotatorManager /></ProtectedRoute>} />
           <Route path="/admin/locations" element={<ProtectedRoute roles={['ADMIN']}><LocationManager /></ProtectedRoute>} />
           <Route path="/admin/offers" element={<ProtectedRoute roles={['ADMIN']}><AdminOfferManager /></ProtectedRoute>} />
           <Route path="/admin/merchants" element={<ProtectedRoute roles={['ADMIN']}><MerchantControl /></ProtectedRoute>} />

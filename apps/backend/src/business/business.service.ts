@@ -14,6 +14,7 @@ import {
   canTransitionContent,
   ITEM_TYPES,
   normalizeRole,
+  ROTATOR_TYPE,
   USER_ROLES,
 } from '../common/domain.constants';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -724,51 +725,216 @@ export class BusinessService {
     const business = await this.prisma.businessProfile.findUnique({
       where: { id: businessId },
       include: {
-        highStreet: true,
+        highStreet: {
+          include: {
+            rotators: {
+              where: { rotatorType: ROTATOR_TYPE.HIGH_STREET },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+          },
+        },
       },
     });
     if (!business) throw new NotFoundException('Business not found');
 
-    const [items, promotions] = await Promise.all([
-      this.prisma.promotionalItem.groupBy({
-        by: ['status'],
-        where: { businessId },
-        _count: { status: true },
-      }),
-      this.prisma.promotionalItem.findMany({
-        where: { businessId },
-        select: {
-          id: true,
-          title: true,
-          itemType: true,
-          status: true,
-          version: true,
-          participationInterest: true,
-          participationUpdatedAt: true,
-          endDate: true,
-        },
-        orderBy: { updatedAt: 'desc' },
-        take: 100,
-      }),
-    ]);
+    const rotator =
+      business.highStreet?.rotators[0] ?? null;
+
+    const [itemsByStatus, promotions, rotatorItems, eventCounts, eventsByRotator] =
+      await Promise.all([
+        this.prisma.promotionalItem.groupBy({
+          by: ['status'],
+          where: { businessId },
+          _count: { status: true },
+        }),
+        this.prisma.promotionalItem.findMany({
+          where: { businessId },
+          select: {
+            id: true,
+            title: true,
+            itemType: true,
+            status: true,
+            version: true,
+            participationInterest: true,
+            participationUpdatedAt: true,
+            endDate: true,
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: 100,
+        }),
+        rotator
+          ? this.prisma.rotatorItem.findMany({
+              where: { businessId, rotatorId: rotator.id },
+              orderBy: { position: 'asc' },
+              select: {
+                id: true,
+                promotionalItemId: true,
+                status: true,
+                position: true,
+                weight: true,
+                priority: true,
+                startDate: true,
+                endDate: true,
+                scarcityLimit: true,
+                deliveredCount: true,
+                claimCount: true,
+                pausedAt: true,
+                pauseReason: true,
+              },
+            })
+          : Promise.resolve([]),
+        this.prisma.activity.groupBy({
+          by: ['type'],
+          where: {
+            businessId,
+            type: {
+              in: [
+                'IMPRESSION',
+                'SCAN',
+                'VIEW',
+                'CLICK',
+                'REDIRECT',
+                'CLAIM',
+                'QUICK_CLAIM',
+                'REDEMPTION',
+              ],
+            },
+          },
+          _count: { _all: true },
+        }),
+        this.prisma.activity.groupBy({
+          by: ['rotatorId', 'type'],
+          where: {
+            businessId,
+            rotatorId: { not: null },
+            type: {
+              in: [
+                'IMPRESSION',
+                'SCAN',
+                'VIEW',
+                'CLICK',
+                'REDIRECT',
+                'CLAIM',
+                'QUICK_CLAIM',
+                'REDEMPTION',
+              ],
+            },
+          },
+          _count: { _all: true },
+        }),
+      ]);
+
+    const inclusionByItemId = new Map(
+      rotatorItems.map((item) => [item.promotionalItemId, item]),
+    );
+
+    const eventTotal = (types: string[]): number =>
+      eventCounts
+        .filter((row) => types.includes(row.type))
+        .reduce((total, row) => total + row._count._all, 0);
+
+    const rotatorIds = Array.from(
+      new Set(
+        eventsByRotator
+          .map((row) => row.rotatorId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    );
+    const rotatorNames = rotatorIds.length
+      ? await this.prisma.rotator.findMany({
+          where: { id: { in: rotatorIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const nameById = new Map(rotatorNames.map((row) => [row.id, row.name]));
+
+    const byRotatorMap = new Map<
+      string,
+      { rotatorId: string; name: string; impressions: number; clicks: number; claims: number }
+    >();
+    for (const row of eventsByRotator) {
+      if (!row.rotatorId) continue;
+      const entry = byRotatorMap.get(row.rotatorId) ?? {
+        rotatorId: row.rotatorId,
+        name: nameById.get(row.rotatorId) ?? 'Rotator',
+        impressions: 0,
+        clicks: 0,
+        claims: 0,
+      };
+      if (row.type === 'IMPRESSION' || row.type === 'SCAN') {
+        entry.impressions += row._count._all;
+      }
+      if (row.type === 'CLICK' || row.type === 'REDIRECT') {
+        entry.clicks += row._count._all;
+      }
+      if (
+        row.type === 'CLAIM' ||
+        row.type === 'QUICK_CLAIM' ||
+        row.type === 'REDEMPTION'
+      ) {
+        entry.claims += row._count._all;
+      }
+      byRotatorMap.set(row.rotatorId, entry);
+    }
 
     return {
       highStreet: business.highStreet
         ? {
             id: business.highStreet.id,
+            slug: business.highStreet.slug,
             name: business.highStreet.name,
             city: business.highStreet.city,
-            status: 'participation_requested',
+            borough: business.highStreet.borough,
+            postcode: business.highStreet.postcode,
+            status: business.highStreet.status,
+          }
+        : null,
+      rotator: rotator
+        ? {
+            id: rotator.id,
+            slug: rotator.slug,
+            name: rotator.name,
+            status: rotator.status,
+            strategy: rotator.strategy,
           }
         : null,
       groups: [],
-      items: promotions,
-      contentByStatus: items.reduce<Record<string, number>>((acc, row) => {
+      items: promotions.map((item) => {
+        const inclusion = inclusionByItemId.get(item.id) ?? null;
+        return {
+          ...item,
+          inclusion: inclusion
+            ? {
+                rotatorItemId: inclusion.id,
+                status: inclusion.status,
+                position: inclusion.position,
+                weight: inclusion.weight,
+                priority: inclusion.priority,
+                startDate: inclusion.startDate,
+                endDate: inclusion.endDate,
+                scarcityLimit: inclusion.scarcityLimit,
+                deliveredCount: inclusion.deliveredCount,
+                claimCount: inclusion.claimCount,
+                pausedAt: inclusion.pausedAt,
+                pauseReason: inclusion.pauseReason,
+              }
+            : null,
+        };
+      }),
+      contentByStatus: itemsByStatus.reduce<Record<string, number>>((acc, row) => {
         acc[row.status] = row._count.status;
         return acc;
       }, {}),
+      performance: {
+        impressions: eventTotal(['IMPRESSION', 'SCAN']),
+        views: eventTotal(['VIEW']),
+        clicks: eventTotal(['CLICK', 'REDIRECT']),
+        claims: eventTotal(['CLAIM', 'QUICK_CLAIM', 'REDEMPTION']),
+        byRotator: Array.from(byRotatorMap.values()),
+      },
       notes:
-        'High Street and group participation requests are reviewed by 247GBS. Rotator configuration is managed centrally. Your Account Manager and field support are managed in the 247GBS Affiliates platform and will surface here through the Central Hub integration.',
+        'High Street participation is reviewed and configured by 247GBS. Inclusion shows the current admin decision for each nominated item. Account Manager and field support remain in the 247GBS Affiliates platform.',
     };
   }
 

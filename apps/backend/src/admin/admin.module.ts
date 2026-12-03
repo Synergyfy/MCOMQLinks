@@ -13,6 +13,7 @@ import { CmsModule } from './cms/cms.module';
 import { PromoModule } from './promo/promo.module';
 import { AdsModule } from './ads/ads.module';
 import { AdminCoreModule } from './core/admin-core.module';
+import { RotatorsModule } from './rotators/rotators.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { AdminCoreModule } from './core/admin-core.module';
     PromoModule,
     AdsModule,
     AdminCoreModule,
+    RotatorsModule,
   ],
   controllers: [AdminController],
   providers: [AdminService],

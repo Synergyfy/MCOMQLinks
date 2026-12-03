@@ -10,7 +10,7 @@ export class LocationsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listLocations() {
-    const locations = await this.prisma.location.findMany({
+    const locations = await this.prisma.highStreet.findMany({
       include: { rotatorConfig: true },
     });
 
@@ -59,7 +59,7 @@ export class LocationsService {
 
 
   async getLocation(id: string) {
-    const location = await this.prisma.location.findUnique({
+    const location = await this.prisma.highStreet.findUnique({
       where: { id },
       include: { rotatorConfig: true },
     });
@@ -79,7 +79,7 @@ export class LocationsService {
         .replace(/(^-|-$)/g, '') +
       '-' +
       Math.random().toString(36).substring(2, 6);
-    return await this.prisma.location.create({
+    return await this.prisma.highStreet.create({
       data: {
         slug,
         name: data.name,
@@ -100,7 +100,7 @@ export class LocationsService {
   }
 
   async updateLocation(id: string, data: any) {
-    return this.prisma.location.update({
+    return this.prisma.highStreet.update({
       where: { id },
       data: {
         name: data.name,

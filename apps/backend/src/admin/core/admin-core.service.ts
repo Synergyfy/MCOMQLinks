@@ -6,7 +6,9 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../../common/audit.service';
+import { LegacyOfferProjectionService } from '../../common/legacy-offer-projection.service';
 import { NotificationsService } from '../../notifications/notifications.service';
+import { RotatorCacheService } from '../../storefront/rotator/rotator-cache.service';
 import type { AuthenticatedUser } from '../../common/access-control';
 import {
   CAMPAIGN_REQUEST_STATUS,
@@ -24,6 +26,8 @@ export class AdminCoreService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly projection: LegacyOfferProjectionService,
+    private readonly rotatorCache: RotatorCacheService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -111,6 +115,8 @@ export class AdminCoreService {
       after: updated,
     });
 
+    // Suspension/reactivation must be visible immediately in every rotator.
+    this.rotatorCache.invalidateAll();
     return updated;
   }
 
@@ -258,13 +264,12 @@ export class AdminCoreService {
     });
 
     // Project approved offers/coupons into the legacy Offer table so the
-    // Phase 0 storefront keeps serving the same content until Phase 2 moves
-    // the rotator onto PromotionalItem.
+    // claim/redeem flows keep serving the same content until Phase 4.
     if (
       dto.status === 'approved' &&
       (item.itemType === 'OFFER' || item.itemType === 'COUPON')
     ) {
-      await this.projectToLegacyOffer(item);
+      await this.projection.project(item.id);
     }
 
     const pending = await this.prisma.approval.findFirst({
@@ -318,6 +323,7 @@ export class AdminCoreService {
       after: { status: updated.status, notes: dto.notes },
     });
 
+    this.rotatorCache.invalidateAll();
     return updated;
   }
 
@@ -375,6 +381,7 @@ export class AdminCoreService {
       after: { status: updated.status, reason },
     });
 
+    this.rotatorCache.invalidateAll();
     return updated;
   }
 
@@ -424,6 +431,7 @@ export class AdminCoreService {
       after: { status: updated.status },
     });
 
+    this.rotatorCache.invalidateAll();
     return updated;
   }
 
@@ -544,56 +552,6 @@ export class AdminCoreService {
   // -------------------------------------------------------------------------
   // Helpers
   // -------------------------------------------------------------------------
-
-  private async projectToLegacyOffer(item: {
-    id: string;
-    businessId: string;
-    business: { name: string };
-    legacyOfferId: string | null;
-    itemType: string;
-    title: string;
-    shortDescription: string;
-    imageUrl: string | null;
-    destinationUrl: string | null;
-    ctaType: string;
-    startDate: Date;
-    endDate: Date | null;
-    coupon: { code: string } | null;
-    offerDetail: { redemptionInstructions: string | null } | null;
-  }) {
-    const data = {
-      businessId: item.businessId,
-      businessName: item.business.name,
-      headline: item.title,
-      description: item.shortDescription || item.title,
-      imageUrl:
-        item.imageUrl ||
-        'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=600&h=400&fit=crop',
-      startDate: item.startDate,
-      endDate: item.endDate ?? new Date('2030-12-31T23:59:59Z'),
-      ctaLabel: item.itemType === 'COUPON' ? 'Redeem Coupon' : 'Claim Offer',
-      ctaType: item.ctaType,
-      leadDestination: item.destinationUrl ?? '',
-      redemptionCode: item.coupon?.code ?? null,
-      redemptionInstructions:
-        item.offerDetail?.redemptionInstructions ?? null,
-      status: 'approved',
-    };
-
-    if (item.legacyOfferId) {
-      await this.prisma.offer.update({
-        where: { id: item.legacyOfferId },
-        data,
-      });
-      return;
-    }
-
-    const offer = await this.prisma.offer.create({ data });
-    await this.prisma.promotionalItem.update({
-      where: { id: item.id },
-      data: { legacyOfferId: offer.id },
-    });
-  }
 
   private async notifyBusiness(
     businessId: string,

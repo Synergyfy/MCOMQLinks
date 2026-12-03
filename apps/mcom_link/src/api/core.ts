@@ -85,7 +85,22 @@ export const coreApi = {
 
     participation: () =>
         api.get<{
-            highStreet: { id: string; name: string; city?: string | null; status: string } | null
+            highStreet: {
+                id: string
+                slug?: string
+                name: string
+                city?: string | null
+                borough?: string | null
+                postcode?: string | null
+                status: string
+            } | null
+            rotator: {
+                id: string
+                slug: string
+                name: string
+                status: string
+                strategy: string
+            } | null
             groups: Array<{ id: string; name: string; status: string }>
             contentByStatus: Record<string, number>
             items: Array<{
@@ -97,7 +112,34 @@ export const coreApi = {
                 participationInterest: boolean
                 participationUpdatedAt?: string | null
                 endDate?: string | null
+                inclusion: {
+                    rotatorItemId: string
+                    status: string
+                    position: number
+                    weight: number
+                    priority: number
+                    startDate?: string | null
+                    endDate?: string | null
+                    scarcityLimit?: number | null
+                    deliveredCount: number
+                    claimCount: number
+                    pausedAt?: string | null
+                    pauseReason?: string | null
+                } | null
             }>
+            performance: {
+                impressions: number
+                views: number
+                clicks: number
+                claims: number
+                byRotator: Array<{
+                    rotatorId: string
+                    name: string
+                    impressions: number
+                    clicks: number
+                    claims: number
+                }>
+            }
             notes: string
         }>('/businesses/me/participation'),
 

@@ -190,7 +190,8 @@ export default function AdminDashboard() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
                     <div style={{ padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
                         <strong style={{ fontSize: '0.85rem' }}>High Street rotators</strong>
-                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>Phase 2 — rotator models, configuration and preview.</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>Phase 2 — configure items, preview and activate.</div>
+                        <Link to="/admin/rotators" className="db-btn db-btn-ghost" style={{ marginTop: '0.5rem', fontSize: '0.72rem', display: 'inline-flex' }}>Open rotators</Link>
                     </div>
                     <div style={{ padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
                         <strong style={{ fontSize: '0.85rem' }}>Groups and campaigns</strong>

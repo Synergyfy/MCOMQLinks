@@ -8,7 +8,8 @@ interface OfferCardProps {
 }
 
 export default function OfferCard({ offer }: Readonly<OfferCardProps>) {
-    const { locationId } = useParams<{ locationId: string }>()
+    const { locationId, slug } = useParams<{ locationId?: string; slug?: string }>()
+    const contextId = offer.highStreetId || locationId || slug || 'unknown'
     const secondsViewed = useRef(0)
 
     // Track engagement time (STEP 8 - Deep Insights).
@@ -21,17 +22,17 @@ export default function OfferCard({ offer }: Readonly<OfferCardProps>) {
         return () => {
             clearInterval(timer)
             if (secondsViewed.current > 2) {
-                api.get(`/r/${locationId || 'unknown'}/track/${offer.id}/engagement?duration=${secondsViewed.current}`).catch(() => { })
+                api.get(`/r/${contextId}/track/${offer.id}/engagement?duration=${secondsViewed.current}`).catch(() => { })
             }
         }
-    }, [offer.id, locationId])
+    }, [offer.id, contextId])
 
     // Ghost Lead Profiling: a stable, deterministic count (no Math.random during
 // render) so it does not flicker on every re-render.
 const lookingNow = 2 + (offer.businessName.length % 4)
 
     const handleIntent = (type: 'directions' | 'call_click') => {
-        api.get(`/r/${locationId || 'unknown'}/track/${offer.id}/${type}`).catch(() => { })
+        api.get(`/r/${contextId}/track/${offer.id}/${type}`).catch(() => { })
 
         if (type === 'directions') {
             const query = offer.googleMapsLocation || offer.businessName;

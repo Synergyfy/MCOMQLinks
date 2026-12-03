@@ -102,6 +102,80 @@ export type ContentStatus =
 export const CONTENT_STATUSES: readonly ContentStatus[] =
   Object.values(CONTENT_STATUS);
 
+// ---------------------------------------------------------------------------
+// Phase 2: High Street and rotator lifecycle
+// ---------------------------------------------------------------------------
+
+export const HIGH_STREET_STATUS = {
+  DRAFT: 'draft',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  CLOSED: 'closed',
+  ARCHIVED: 'archived',
+} as const;
+
+export type HighStreetStatus =
+  (typeof HIGH_STREET_STATUS)[keyof typeof HIGH_STREET_STATUS];
+
+export const ROTATOR_TYPE = {
+  HIGH_STREET: 'HIGH_STREET',
+  GROUP: 'GROUP',
+  BUSINESS_CAMPAIGN: 'BUSINESS_CAMPAIGN',
+  BRAND: 'BRAND',
+  SPECIAL: 'SPECIAL',
+} as const;
+
+export type RotatorType = (typeof ROTATOR_TYPE)[keyof typeof ROTATOR_TYPE];
+
+export const ROTATOR_STATUS = {
+  DRAFT: 'draft',
+  CONFIGURED: 'configured',
+  SCHEDULED: 'scheduled',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  CLOSED: 'closed',
+} as const;
+
+export type RotatorStatus =
+  (typeof ROTATOR_STATUS)[keyof typeof ROTATOR_STATUS];
+
+export const ROTATOR_STATUSES: readonly RotatorStatus[] =
+  Object.values(ROTATOR_STATUS);
+
+export const ROTATOR_ITEM_STATUS = {
+  ELIGIBLE: 'eligible',
+  INCLUDED: 'included',
+  PAUSED: 'paused',
+  REMOVED: 'removed',
+} as const;
+
+export type RotatorItemStatus =
+  (typeof ROTATOR_ITEM_STATUS)[keyof typeof ROTATOR_ITEM_STATUS];
+
+/** Statuses that make a rotator public, subject to its scheduling window. */
+export const PUBLIC_ROTATOR_STATUSES: readonly RotatorStatus[] = [
+  ROTATOR_STATUS.ACTIVE,
+  ROTATOR_STATUS.SCHEDULED,
+];
+
+/**
+ * Content statuses that can appear in a rotator. `approved` is the Phase 1
+ * projection status; `scheduled`/`active` are the Phase 1 completion states.
+ */
+export const ROTATOR_ELIGIBLE_CONTENT_STATUSES: readonly ContentStatus[] = [
+  CONTENT_STATUS.APPROVED,
+  CONTENT_STATUS.SCHEDULED,
+  CONTENT_STATUS.ACTIVE,
+];
+
+export function isRotatorItemIncluded(status: string): boolean {
+  return status === ROTATOR_ITEM_STATUS.INCLUDED;
+}
+
+export function isRotatorEligibleContent(status: string): boolean {
+  return ROTATOR_ELIGIBLE_CONTENT_STATUSES.includes(status as ContentStatus);
+}
+
 /** Statuses a business may set directly on their own content. */
 export const BUSINESS_CONTENT_STATUSES: readonly ContentStatus[] = [
   CONTENT_STATUS.DRAFT,

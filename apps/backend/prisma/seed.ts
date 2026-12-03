@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../src/auth/password.util';
+import { runPhase2Backfill } from './phase2-backfill-rotators';
 
 const prisma = new PrismaClient();
 
@@ -244,8 +245,10 @@ async function main() {
     await prisma.promotionalItem.deleteMany();
     await prisma.businessProduct.deleteMany();
     await prisma.businessService.deleteMany();
+    await prisma.rotatorItem.deleteMany();
+    await prisma.rotator.deleteMany();
     await prisma.rotatorConfig.deleteMany();
-    await prisma.location.deleteMany();
+    await prisma.highStreet.deleteMany();
     await prisma.businessProfile.deleteMany();
     await prisma.activity.deleteMany();
     await prisma.offer.deleteMany();
@@ -366,7 +369,7 @@ async function main() {
     console.log(`Created 3 offers for rotation.`);
 
     // 4. Create a demo location and its rotator config
-    const location = await prisma.location.create({
+    const location = await prisma.highStreet.create({
         data: {
             id: 'demo-mall',
             slug: 'demo-mall-central',
@@ -384,7 +387,7 @@ async function main() {
     });
     // Phase 0 fixture: Peckham High Street reuses the existing Location model
     // until the HighStreet model is introduced in Phase 2.
-    const peckham = await prisma.location.create({
+    const peckham = await prisma.highStreet.create({
         data: {
             id: 'loc-peckham-01',
             slug: 'peckham-high-street',
@@ -622,6 +625,11 @@ async function main() {
     });
 
     console.log(`Created initial activity records for the dashboard.`);
+
+    // Phase 2: build HighStreet rotators and items from the legacy Location
+    // fixtures, then project approved promotions into the legacy Offer table
+    // used by claim/redeem.
+    await runPhase2Backfill(prisma, { quiet: true });
 
     console.log('Seeding finished.');
 }

@@ -30,7 +30,10 @@ export class AnalyticsService {
       Boolean(membership?.configuration?.featureFlags?.advancedAnalytics);
 
     const totalScans = await this.prisma.activity.count({
-      where: { type: 'SCAN', ...activityBusinessWhere(business) },
+      where: {
+      type: { in: ['SCAN', 'IMPRESSION'] },
+      ...activityBusinessWhere(business),
+    },
     });
     const totalClaims = await this.prisma.activity.count({
       where: { type: 'CLAIM', ...activityBusinessWhere(business) },
@@ -72,7 +75,7 @@ export class AnalyticsService {
     const activities = await this.prisma.activity.findMany({
       where: {
         createdAt: { gte: sevenDaysAgo },
-        type: { in: ['SCAN', 'CLAIM'] },
+        type: { in: ['SCAN', 'IMPRESSION', 'CLAIM'] },
         ...activityBusinessWhere(business),
       },
     });
@@ -91,7 +94,7 @@ export class AnalyticsService {
       const dateStr = act.createdAt.toISOString().split('T')[0];
       if (timelineMap.has(dateStr)) {
         const dayData = timelineMap.get(dateStr)!;
-        if (act.type === 'SCAN') dayData.scans++;
+        if (act.type === 'SCAN' || act.type === 'IMPRESSION') dayData.scans++;
         if (act.type === 'CLAIM') dayData.claims++;
       }
     });

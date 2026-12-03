@@ -29,17 +29,33 @@ model User {
 }
 
 model Activity {
-  id            String   @id @default(uuid())
-  type          String // 'SCAN', 'CLAIM', 'REDEMPTION', 'VIEW', 'DIRECTIONS'
-  description   String
-  visitorId     String   @default("Anonymous")
-  interestScore String   @default("medium")
-  device        String   @default("Unknown")
+  id                String   @id @default(uuid())
+  type              String // 'SCAN', 'IMPRESSION', 'CLAIM', 'REDEMPTION', 'VIEW', 'DIRECTIONS'
+  description       String
+  visitorId         String   @default("Anonymous")
+  interestScore     String   @default("medium")
+  device            String   @default("Unknown")
   // JSON payload for leads and event context (email/phone, duration, source).
-  metadata      String?
-  offerId       String?
-  offer         Offer?   @relation(fields: [offerId], references: [id])
-  createdAt     DateTime @default(now())
+  metadata          String?
+  offerId           String?
+  offer             Offer?   @relation(fields: [offerId], references: [id])
+  // Phase 2 rotator context. These are intentionally scalar (not relations):
+  // tracking rows are append-only and must remain readable even if a rotator
+  // or item is later removed.
+  businessId        String?
+  highStreetId      String?
+  rotatorId         String?
+  rotatorItemId     String?
+  promotionalItemId String?
+  sessionId         String?
+  createdAt         DateTime @default(now())
+
+  @@index([offerId, type, createdAt])
+  @@index([businessId, type, createdAt])
+  @@index([highStreetId, type, createdAt])
+  @@index([rotatorId, type, createdAt])
+  @@index([rotatorItemId, type, createdAt])
+  @@index([promotionalItemId, type, createdAt])
 }
 
 model Offer {
@@ -105,7 +121,7 @@ model BusinessProfile {
   status             String  @default("active") // active, suspended, pending, archived
   chsAccountId       String? @unique
   highStreetId       String?
-  highStreet         Location? @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
+  highStreet         HighStreet? @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
   borough            String?
   city               String?
   postcode           String?
@@ -118,6 +134,7 @@ model BusinessProfile {
   products           BusinessProduct[]
   services           BusinessService[]
   promotionalItems   PromotionalItem[]
+  rotatorItems       RotatorItem[]
   campaignRequests   CampaignRequest[]
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
@@ -203,6 +220,7 @@ model PromotionalItem {
   updatedAt         DateTime @updatedAt
   offerDetail       PromotionalOffer?
   coupon            Coupon?
+  rotatorItems      RotatorItem[]
 
   @@index([businessId])
   @@index([status])
@@ -263,6 +281,7 @@ model CampaignRequest {
   objective          String   @default("")
   audience           String?
   highStreetId       String?
+  highStreet         HighStreet? @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
   requestedStartDate DateTime?
   requestedEndDate   DateTime?
   budget             Float?
@@ -313,35 +332,123 @@ model AuditLog {
   @@index([createdAt])
 }
 
-model Location {
+model HighStreet {
   id            String         @id @default(uuid())
   slug          String         @unique
   name          String
   campaignName  String
-  address       String
+  address       String         @default("")
   city          String?
+  borough       String?
   postcode      String?
-  scope         String         @default("hyperlocal") // national, hyperlocal
+  country       String         @default("United Kingdom")
+  scope         String         @default("hyperlocal") // hyperlocal, national
+  // Phase 2 lifecycle. `isActive` is kept for compatibility with legacy code and
+  // the pre-Phase-2 admin screen.
+  status        String         @default("active") // draft, active, paused, closed, archived
   isActive      Boolean        @default(true)
+  parentId      String?
+  parent        HighStreet?    @relation("HighStreetHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children      HighStreet[]   @relation("HighStreetHierarchy")
+  archivedAt    DateTime?
   rotatorConfig RotatorConfig?
+  rotators      Rotator[]
   businesses    BusinessProfile[]
+  campaignRequests CampaignRequest[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+
+  @@map("Location")
+  @@index([status])
+  @@index([city, borough])
+  @@index([parentId])
 }
 
 model RotatorConfig {
-  id               String   @id @default(uuid())
-  locationId       String   @unique
-  location         Location @relation(fields: [locationId], references: [id])
-  type             String   @default("sequential") // sequential, random, scarcity, split
-  fallbackBehavior String   @default("default") // default, link, expired
+  id               String     @id @default(uuid())
+  locationId       String     @unique
+  location         HighStreet @relation(fields: [locationId], references: [id])
+  type             String     @default("sequential") // sequential, random, scarcity, split
+  fallbackBehavior String     @default("default") // default, link, expired
   customLink       String?
-  offerSequence    String   @default("[]") // JSON array of offer IDs
-  weights          String   @default("{}") // JSON object
-  scarcityLimits   String   @default("{}") // JSON object
-  pointer          Int      @default(0) // Current rotation pointer
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  offerSequence    String     @default("[]") // JSON array of offer IDs
+  weights          String     @default("{}") // JSON object
+  scarcityLimits   String     @default("{}") // JSON object
+  pointer          Int        @default(0) // Current rotation pointer
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+}
+
+// A Rotator is the delivery configuration for one promotional context. Phase 2
+// creates one HIGH_STREET rotator per HighStreet; Phase 3 adds group, business
+// and brand rotators through the same model.
+model Rotator {
+  id               String        @id @default(uuid())
+  slug             String        @unique
+  name             String
+  rotatorType      String        @default("HIGH_STREET") // HIGH_STREET, GROUP, BUSINESS_CAMPAIGN, BRAND, SPECIAL
+  highStreetId     String?
+  highStreet       HighStreet?   @relation(fields: [highStreetId], references: [id], onDelete: Cascade)
+  // Set only for rotators produced by the Phase 2 Location/RotatorConfig
+  // migration. It makes the backfill idempotent and keeps the legacy config
+  // traceable without making it a runtime dependency.
+  legacyConfigId   String?       @unique
+  status           String        @default("draft") // draft, configured, scheduled, active, paused, closed
+  strategy         String        @default("sequential") // sequential, random, scarcity, split
+  configuration    String        @default("{}") // JSON display rules
+  fallbackBehavior String        @default("default") // default, link, expired
+  customLink       String?
+  pointer          Int           @default(0)
+  // Stable sequential pointer: remembers the last item shown, so inserting or
+  // removing other items does not skip a participant.
+  lastItemId       String?
+  startDate        DateTime?
+  endDate          DateTime?
+  createdById      String?
+  activatedById    String?
+  activatedAt      DateTime?
+  pausedAt         DateTime?
+  pauseReason      String?
+  closedAt         DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  items            RotatorItem[]
+
+  @@index([highStreetId, rotatorType, status])
+  @@index([status])
+  @@index([highStreetId, status])
+}
+
+model RotatorItem {
+  id                String          @id @default(uuid())
+  rotatorId         String
+  rotator           Rotator         @relation(fields: [rotatorId], references: [id], onDelete: Cascade)
+  promotionalItemId String
+  promotionalItem   PromotionalItem @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
+  businessId        String
+  business          BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  position          Int             @default(0)
+  weight            Int             @default(1)
+  priority          Int             @default(0)
+  status            String          @default("included") // eligible, included, paused, removed
+  startDate         DateTime?
+  endDate           DateTime?
+  // Scarcity limit and delivery counters live on the item so the hot path does
+  // not need to aggregate Activity. claimCount is maintained by tracking.
+  scarcityLimit     Int?
+  deliveredCount    Int             @default(0)
+  claimCount        Int             @default(0)
+  pausedAt          DateTime?
+  pauseReason       String?
+  createdById       String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@unique([rotatorId, promotionalItemId])
+  @@index([rotatorId, status, position])
+  @@index([rotatorId, position])
+  @@index([promotionalItemId])
+  @@index([businessId, status])
 }
 
 model SystemLog {

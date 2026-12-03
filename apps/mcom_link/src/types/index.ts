@@ -1,10 +1,12 @@
-export type CTAType = 'claim' | 'redeem' | 'redirect'
+export type CTAType = 'claim' | 'redeem' | 'redirect' | 'call' | 'contact'
 export type Season = 'all' | 'winter' | 'spring' | 'summer' | 'autumn'
 export type OfferStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'expired'
 
 export interface Offer {
     id: string
+    businessId?: string
     businessName: string
+    businessLogoUrl?: string | null
     headline: string
     description: string
     mediaType: 'image' | 'video'
@@ -39,6 +41,11 @@ export interface Offer {
     billingStatus?: 'active' | 'suspended' | 'pending'
     googleMapsLocation?: string
     isActive?: boolean
+    // Phase 2 High Street rotator context.
+    highStreetId?: string
+    highStreetSlug?: string
+    rotatorItemId?: string
+    promotionalItemId?: string
     performance?: {
         scans: number
         claims: number

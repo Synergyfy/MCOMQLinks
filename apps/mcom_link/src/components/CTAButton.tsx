@@ -17,6 +17,7 @@ export default function CTAButton({ offer, locationId }: CTAButtonProps) {
     // Lead capture is only genuinely needed for claim workflows. Browsing,
     // redeeming a code and redirecting must not require personal details.
     const requiresLead = offer.ctaType === 'claim'
+    const contextId = offer.highStreetId || locationId
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -31,7 +32,7 @@ export default function CTAButton({ offer, locationId }: CTAButtonProps) {
         // Capture the lead only when the customer supplied contact details.
         if (email.trim() || phone.trim()) {
             try {
-                await trackStorefrontEvent(locationId, offer.id, 'quick_claim', {
+                await trackStorefrontEvent(contextId, offer.id, 'quick_claim', {
                     email: email.trim() || undefined,
                     phone: phone.trim() || undefined,
                 })
@@ -42,25 +43,25 @@ export default function CTAButton({ offer, locationId }: CTAButtonProps) {
 
         // Log the CTA click for analytics.
         try {
-            await trackStorefrontEvent(locationId, offer.id, 'click')
+            await trackStorefrontEvent(contextId, offer.id, 'click')
         } catch (err) {
             console.error('Failed to track click:', err)
         }
 
         switch (offer.ctaType) {
             case 'claim': {
-                const params = new URLSearchParams({ location: locationId })
+                const params = new URLSearchParams({ location: contextId })
                 if (email.trim()) params.set('email', email.trim())
                 if (phone.trim()) params.set('phone', phone.trim())
                 navigate(`/claim/${offer.id}?${params.toString()}`)
                 break
             }
             case 'redeem':
-                navigate(`/redeem/${offer.id}?location=${locationId}`)
+                navigate(`/redeem/${offer.id}?location=${contextId}`)
                 break
             case 'redirect':
                 try {
-                    await trackStorefrontEvent(locationId, offer.id, 'redirect')
+                    await trackStorefrontEvent(contextId, offer.id, 'redirect')
                 } catch (err) {
                     console.error('Failed to track redirect:', err)
                 }
@@ -70,6 +71,33 @@ export default function CTAButton({ offer, locationId }: CTAButtonProps) {
                     'noopener,noreferrer',
                 )
                 break
+            case 'call': {
+                try {
+                    await trackStorefrontEvent(contextId, offer.id, 'call_click')
+                } catch (err) {
+                    console.error('Failed to track call:', err)
+                }
+                const phone = (offer.leadDestination || '').replace(
+                    /[^\d+]/g,
+                    '',
+                )
+                if (phone) window.location.href = `tel:${phone}`
+                break
+            }
+            case 'contact': {
+                try {
+                    await trackStorefrontEvent(contextId, offer.id, 'click')
+                } catch (err) {
+                    console.error('Failed to track contact:', err)
+                }
+                const destination = offer.leadDestination || ''
+                if (destination.includes('@')) {
+                    window.location.href = `mailto:${destination}`
+                } else if (destination) {
+                    window.location.href = destination
+                }
+                break
+            }
         }
     }
 

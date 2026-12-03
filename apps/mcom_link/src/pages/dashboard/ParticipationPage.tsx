@@ -3,8 +3,38 @@ import DashboardLayout from '../../components/DashboardLayout'
 import StatusBadge from '../../components/StatusBadge'
 import { coreApi } from '../../api/core'
 
+interface ParticipationInclusion {
+    rotatorItemId: string
+    status: string
+    position: number
+    weight: number
+    priority: number
+    startDate?: string | null
+    endDate?: string | null
+    scarcityLimit?: number | null
+    deliveredCount: number
+    claimCount: number
+    pausedAt?: string | null
+    pauseReason?: string | null
+}
+
 interface Participation {
-    highStreet: { id: string; name: string; city?: string | null; status: string } | null
+    highStreet: {
+        id: string
+        slug?: string
+        name: string
+        city?: string | null
+        borough?: string | null
+        postcode?: string | null
+        status: string
+    } | null
+    rotator: {
+        id: string
+        slug: string
+        name: string
+        status: string
+        strategy: string
+    } | null
     groups: Array<{ id: string; name: string; status: string }>
     contentByStatus: Record<string, number>
     items: Array<{
@@ -16,8 +46,50 @@ interface Participation {
         participationInterest: boolean
         participationUpdatedAt?: string | null
         endDate?: string | null
+        inclusion: ParticipationInclusion | null
     }>
+    performance: {
+        impressions: number
+        views: number
+        clicks: number
+        claims: number
+        byRotator: Array<{
+            rotatorId: string
+            name: string
+            impressions: number
+            clicks: number
+            claims: number
+        }>
+    }
     notes: string
+}
+
+function Metric({ label, value }: { label: string; value: number }) {
+    return (
+        <div
+            style={{
+                padding: '0.85rem 1rem',
+                border: '1px solid #e2e8f0',
+                borderRadius: '0.75rem',
+                background: '#f8fafc',
+            }}
+        >
+            <div
+                style={{
+                    fontSize: '0.68rem',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.04em',
+                    color: '#64748b',
+                    fontWeight: 800,
+                }}
+            >
+                {label}
+            </div>
+            <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#0f172a' }}>
+                {value.toLocaleString()}
+            </div>
+        </div>
+    )
 }
 
 export default function ParticipationPage() {
@@ -25,19 +97,27 @@ export default function ParticipationPage() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
 
+    const refresh = async () => {
+        try {
+            setError(null)
+            const participation = await coreApi.participation()
+            setData(participation)
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setLoading(false)
+        }
+    }
+
     useEffect(() => {
-        coreApi
-            .participation()
-            .then(setData)
-            .catch((e) => setError((e as Error).message))
-            .finally(() => setLoading(false))
+        void refresh()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     const nominate = async (id: string, interested: boolean) => {
         try {
             await coreApi.promotions.setParticipation(id, interested)
-            const refreshed = await coreApi.participation()
-            setData(refreshed)
+            await refresh()
         } catch (e) {
             setError((e as Error).message)
         }
@@ -65,12 +145,20 @@ export default function ParticipationPage() {
                     {data?.highStreet ? (
                         <>
                             <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{data.highStreet.name}</div>
-                            <div style={{ color: '#64748b', fontSize: '0.85rem', marginTop: '0.25rem' }}>{data.highStreet.city || 'Location confirmed'}</div>
-                            <div style={{ marginTop: '0.75rem' }}>
-                                <StatusBadge status="submitted" label="Participation requested" />
+                            <div style={{ color: '#64748b', fontSize: '0.85rem', marginTop: '0.25rem' }}>
+                                {[data.highStreet.borough, data.highStreet.city, data.highStreet.postcode].filter(Boolean).join(' · ') || 'Location confirmed'}
+                            </div>
+                            <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                <StatusBadge status={data.highStreet.status} />
+                                {data.rotator && <StatusBadge status={data.rotator.status} label={`Rotator ${data.rotator.status}`} />}
+                                {data.rotator && (
+                                    <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700, alignSelf: 'center' }}>
+                                        Strategy: {data.rotator.strategy}
+                                    </span>
+                                )}
                             </div>
                             <p style={{ margin: '0.75rem 0 0', color: '#64748b', fontSize: '0.8rem', lineHeight: 1.5 }}>
-                                Approved content is considered for the shared High Street rotator. 247GBS controls placement and rotation.
+                                Approved content is considered for the shared High Street rotator. 247GBS controls placement, weights and rotation.
                             </p>
                         </>
                     ) : (
@@ -109,20 +197,66 @@ export default function ParticipationPage() {
                     <h2 className="db-card-title" style={{ marginBottom: '0.75rem' }}>QR & Links</h2>
                     <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem', lineHeight: 1.55 }}>
                         QR codes are created and owned by 247GBS. Dynamic links and campaign attribution
-                        arrive in Phase 4; until then, your live content is reached through the existing
-                        High Street links.
+                        arrive in Phase 4; until then, your live content is reached through the High Street
+                        rotator link.
                     </p>
-                    <div style={{ marginTop: '0.75rem' }}>
-                        <StatusBadge status="scheduled" label="Available in Phase 4" />
-                    </div>
+                    {data?.highStreet?.slug && (
+                        <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <a
+                                className="db-btn db-btn-ghost"
+                                style={{ fontSize: '0.75rem', textDecoration: 'none' }}
+                                href={`/h/${data.highStreet.slug}`}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                View High Street
+                            </a>
+                            <button
+                                className="db-btn db-btn-ghost"
+                                style={{ fontSize: '0.75rem' }}
+                                onClick={() =>
+                                    void navigator.clipboard.writeText(
+                                        `${window.location.origin}/h/${data.highStreet?.slug}`,
+                                    )
+                                }
+                            >
+                                Copy link
+                            </button>
+                        </div>
+                    )}
                 </div>
+            </div>
+
+            <div className="db-card" style={{ marginBottom: '1.5rem' }}>
+                <h2 className="db-card-title" style={{ marginBottom: '0.4rem' }}>High Street performance</h2>
+                <p style={{ margin: '0 0 1rem', color: '#64748b', fontSize: '0.85rem' }}>
+                    Live delivery and engagement attributed to your business in the High Street rotator.
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem' }}>
+                    <Metric label="Impressions" value={data?.performance.impressions ?? 0} />
+                    <Metric label="Views" value={data?.performance.views ?? 0} />
+                    <Metric label="Clicks" value={data?.performance.clicks ?? 0} />
+                    <Metric label="Claims" value={data?.performance.claims ?? 0} />
+                </div>
+                {data?.performance.byRotator?.length ? (
+                    <div style={{ marginTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                        {data.performance.byRotator.map((row) => (
+                            <div key={row.rotatorId} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', padding: '0.6rem 0.75rem', border: '1px solid #e2e8f0', borderRadius: '0.6rem', fontSize: '0.8rem' }}>
+                                <strong>{row.name}</strong>
+                                <span style={{ color: '#64748b', fontWeight: 700 }}>
+                                    {row.impressions} impressions · {row.clicks} clicks · {row.claims} claims
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                ) : null}
             </div>
 
             <div className="db-card" style={{ marginBottom: '1.5rem' }}>
                 <h2 className="db-card-title" style={{ marginBottom: '0.4rem' }}>Promotions for consideration</h2>
                 <p style={{ margin: '0 0 1rem', color: '#64748b', fontSize: '0.85rem' }}>
                     Nominate approved or active promotions for the shared High Street rotator. 247GBS
-                    makes the final placement decision; “included” status arrives with Phase 2 rotator items.
+                    makes the final placement decision and controls weight, priority and dates.
                 </p>
                 {(!data?.items || data.items.length === 0) ? (
                     <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>No promotional content yet.</p>
@@ -137,11 +271,14 @@ export default function ParticipationPage() {
                                             <strong style={{ fontSize: '0.9rem' }}>{item.title}</strong>
                                             <StatusBadge status={item.status} />
                                             {item.version > 0 && <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>v{item.version}</span>}
+                                            {item.inclusion && <StatusBadge status={item.inclusion.status} label={`Rotator: ${item.inclusion.status}`} />}
                                         </div>
                                         <div style={{ marginTop: '0.25rem', fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>
                                             {item.itemType}
                                             {item.endDate ? ` · ends ${new Date(item.endDate).toLocaleDateString()}` : ''}
                                             {item.participationInterest ? ' · nominated' : ''}
+                                            {item.inclusion ? ` · delivered ${item.inclusion.deliveredCount} · claims ${item.inclusion.claimCount}` : ''}
+                                            {item.inclusion?.pauseReason ? ` · ${item.inclusion.pauseReason}` : ''}
                                         </div>
                                     </div>
                                     {canNominate ? (
@@ -182,5 +319,5 @@ export default function ParticipationPage() {
                 <p style={{ margin: '1rem 0 0', color: '#64748b', fontSize: '0.8rem', lineHeight: 1.5 }}>{data?.notes}</p>
             </div>
         </DashboardLayout>
-        )
-    }
+    )
+}

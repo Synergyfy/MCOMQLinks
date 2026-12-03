@@ -1,10 +1,10 @@
 # MCOMLinks Rebuild — Context, Architecture, Phased Delivery & TODO
 
 > **Document type:** Implementation context, current-state audit, target design, phased roadmap and delivery checklist
-> **Companion documents:** [01-product-storyline-and-functional-requirements.md](./01-product-storyline-and-functional-requirements.md) · [03-phase-0-decisions.md](./03-phase-0-decisions.md) · [04-phase-0-audit-and-baseline.md](./04-phase-0-audit-and-baseline.md)
+> **Companion documents:** [01-product-storyline-and-functional-requirements.md](./01-product-storyline-and-functional-requirements.md) · [03-phase-0-decisions.md](./03-phase-0-decisions.md) · [04-phase-0-audit-and-baseline.md](./04-phase-0-audit-and-baseline.md) · [05-phase-1-implementation.md](./05-phase-1-implementation.md) · [06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md) · [07-rebuild-session-log.md](./07-rebuild-session-log.md)
 > **Repository:** `mcom-links`
 > **Platform owner:** 247GBS
-> **Status:** Planning baseline — decisions in Section 2 are locked; open decisions are listed in Section 19.
+> **Status:** Phase 0 complete; Phase 1 foundation and business-only auth boundary shipped 2026-12-03. Remaining Phase 1 items are tracked in Section 13 and [05-phase-1-implementation.md](./05-phase-1-implementation.md).
 
 ---
 
@@ -840,7 +840,11 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 
 ## Phase 1 — Core Foundation (source Phase 1) (🚧 in progress)
 
-**Status:** Foundation shipped 2026-12-03 — see [05-phase-1-implementation.md](./05-phase-1-implementation.md). Remaining items are listed there.
+**Status:** Foundation and business-only auth boundary shipped 2026-12-03 —
+see [05-phase-1-implementation.md](./05-phase-1-implementation.md),
+[06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md) and
+[07-rebuild-session-log.md](./07-rebuild-session-log.md). Remaining items are
+listed in the checklist and the implementation record.
 
 > **Revision 2026-12-03 — business-only boundary (D9/D10):** The Agent /
 > Account Manager workspace, local assignments and local tasks were removed.
@@ -849,7 +853,7 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 > removed surfaces are historical, not current requirements. See
 > [06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md).
 
-**Goal:** Deliver a coherent business/admin/agent foundation with products, services, offers, approvals and assignments.
+**Goal:** Deliver a coherent business/admin foundation with products, services, offers, approvals and campaign requests. Agent and Account Manager work is owned by 247GBS Affiliates and integrated later through a backend-to-backend contract.
 
 **Scope:**
 
@@ -874,6 +878,8 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 - Dynamic QR resolver and QR management.
 - Full analytics attribution.
 - Customer accounts.
+- Agent / Account Manager dashboards and local assignment/task management
+  (owned by 247GBS Affiliates under D10).
 
 **Exit criteria:**
 
@@ -1031,24 +1037,27 @@ IDs are stable references for issues, PRs and phase tracking. Check items only w
 - [x] **P0-19** Create feature flags for new reads/writes and a documented rollback path.
 - [x] **P0-20** Record current production data counts and key reporting baselines before migration.
 
-## Phase 1 — Core Foundation (🚧 in progress)
+## Phase 1 — Core Foundation (🚧 in progress — foundation and boundary complete)
 
-Completed items reflect the first Phase 1 delivery. Items marked with a
-historical `[x]` that reference assignments, tasks, agent workspace or Account
-Manager access were removed on 2026-12-03 under D9/D10; they are **not** current
-requirements. See [05-phase-1-implementation.md](./05-phase-1-implementation.md)
-and [06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md).
+The first Phase 1 delivery is implemented. The Agent / Account Manager workspace
+and local assignment/task model were removed on 2026-12-03 under D9/D10; those
+roles belong to 247GBS Affiliates. Items marked ❌ were removed and are **not**
+current requirements.
+
+Evidence: [05-phase-1-implementation.md](./05-phase-1-implementation.md) ·
+[06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md) ·
+[07-rebuild-session-log.md](./07-rebuild-session-log.md)
 
 ### Identity, roles and business records
 
-- [x] **P1-01** Add `ACCOUNT_MANAGER` and `CUSTOMER` role constants and guard support.
+- [x] **P1-01** Add local role constants and guard support for `BUSINESS` and `ADMIN`; `CUSTOMER` is reserved. Revised by D9: agents and Account Managers are not local roles.
 - [x] **P1-02** Extend `BusinessProfile` with CHS account ID, High Street/location references, borough, city, postcode and status fields.
 - [ ] **P1-03** Implement CHS business-detail sync so existing data is reused rather than requested again.
-- [x] **P1-04** Add `BusinessAssignment` with role (`ACCOUNT_MANAGER`/`AGENT`), primary flag, assigner and history.
-- [x] **P1-05** Backfill existing `agentId` values into `BusinessAssignment`.
-- [x] **P1-06** Add an authorization service that resolves business scope from the authenticated user and assignment.
-- [x] **P1-07** Enforce business scope on every business-content endpoint.
-- [x] **P1-08** Add an audit log for assignments, approvals and content changes.
+- ❌ **P1-04** ~~Add `BusinessAssignment` with role, primary flag, assigner and history.~~ Removed by D10 — 247GBS owns assignment.
+- ❌ **P1-05** ~~Backfill existing `agentId` values into `BusinessAssignment`.~~ Removed by D10; `agentId` was dropped.
+- [x] **P1-06** Add an authorization service that resolves business scope from the authenticated user.
+- [x] **P1-07** Enforce business scope on every business-content endpoint; client-supplied `businessId` is ignored.
+- [x] **P1-08** Add an audit log for approvals, campaign requests and content changes.
 
 ### Catalog and content
 
@@ -1061,85 +1070,95 @@ and [06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md).
 - [ ] **P1-15** Add content preview before submission.
 - [x] **P1-16** Add draft save, submit, edit and resubmit flows.
 - [x] **P1-17** Implement the full content status machine and transition guards.
-- [ ] **P1-18** Ensure edits to approved live content that affect offer, price, destination or terms create a new approval version.
+- [ ] **P1-18** Ensure edits to approved live content create a new approval version. Current behaviour blocks edits and requires a change request; version history is not implemented.
 
 ### Approval and campaign requests
 
 - [x] **P1-19** Add `Approval` model and approval history.
-- [ ] **P1-20** Implement Admin approve, reject, request changes and pause actions.
+- [ ] **P1-20** Implement Admin approve, reject, request changes and pause actions. Approve/reject/request changes are done; promotion pause is not.
 - [x] **P1-21** Show rejection/change reasons to the business.
-- [x] **P1-22** Add `CampaignRequest` (or draft Campaign) submission from the business dashboard.
+- [x] **P1-22** Add `CampaignRequest` submission from the business dashboard.
 - [x] **P1-23** Add Admin campaign request queue with objective, audience, location, dates and content review.
 - [x] **P1-24** Add campaign request statuses and notifications.
-- [x] **P1-25** Add “Request My Own Campaign” entry point and multi-step form.
+- [x] **P1-25** Add the “Request My Own Campaign” entry point and form.
 
 ### Participation and visibility
 
 - [x] **P1-26** Show the business’s assigned High Street and participation status.
-- [x] **P1-27** Show group memberships and group participation status where applicable.
+- [x] **P1-27** Show group participation status where applicable (placeholder until Phase 3).
 - [ ] **P1-28** Allow the business to select approved items for consideration in High Street/group participation.
-- [x] **P1-29** Show which items are submitted, under review, approved, included, paused, completed or rejected.
-- [x] **P1-30** Add read-only QR/links placeholder with correct ownership messaging until Phase 4.
+- [ ] **P1-29** Show which items are submitted, under review, approved, included, paused, completed or rejected. Status counts and promotion statuses exist; “included” requires Phase 2 rotator items.
+- [ ] **P1-30** Add a read-only QR/links placeholder with correct ownership messaging until Phase 4.
 
 ### Tasks, support and notifications
 
-- [x] **P1-31** Add `Task` model with lifecycle, assignment and due date.
-- [x] **P1-32** Add task creation by Admin or AM.
-- [x] **P1-33** Add task acceptance, work submission and review.
-- [x] **P1-34** Add task audit trail and reviewer notes.
-- [ ] **P1-35** Add business support request → task conversion.
-- [x] **P1-36** Add `Notification` model and in-app notifications for approvals, changes, assignments and tasks.
+- ❌ **P1-31** ~~Add `Task` model with lifecycle, assignment and due date.~~ Removed by D10 — 247GBS owns tasks.
+- ❌ **P1-32** ~~Add task creation by Admin or AM.~~ Removed by D10.
+- ❌ **P1-33** ~~Add task acceptance, work submission and review.~~ Removed by D10.
+- ❌ **P1-34** ~~Add task audit trail and reviewer notes.~~ Removed by D10.
+- ❌ **P1-35** ~~Add business support request → task conversion.~~ Descoped: this becomes a 247GBS backend-to-backend flow.
+- [x] **P1-36** Add `Notification` model and in-app notifications for approvals and campaign decisions. Task/assignment notifications were removed with D10.
 - [ ] **P1-37** Add optional email notification hooks (feature-flagged).
 
 ### Business dashboard UI
 
-- [x] **P1-38** Restructure business navigation: Overview, Products & Services, Offers & Coupons, Rotator Participation, Campaigns, QR & Links, Performance, Account Manager/Agent, Support.
-- [x] **P1-39** Build product list/create/edit/preview.
-- [x] **P1-40** Build service list/create/edit/preview.
-- [x] **P1-41** Build offer/coupon list/create/edit/preview with full fields.
-- [x] **P1-42** Build promotion status list with all lifecycle states and reasons.
-- [x] **P1-43** Build participation view with High Street and group cards.
-- [ ] **P1-44** Build campaign request list and detail.
-- [ ] **P1-45** Build support and assigned-AM/agent panel.
+- [x] **P1-38** Restructure business navigation: Overview, Products & Services, Offers & Coupons, Participations, Campaigns, Performance, Plans & Billing, Settings. Agent Support was removed under D10.
+- [x] **P1-39** Build product list/create/edit with card preview.
+- [x] **P1-40** Build service list/create/edit with card preview.
+- [x] **P1-41** Build offer/coupon/promotion list/create/edit with lifecycle fields.
+- [x] **P1-42** Build promotion status list with lifecycle states and reviewer reasons.
+- [x] **P1-43** Build participation view with High Street, group placeholder and content readiness.
+- [ ] **P1-44** Build campaign request list and detail. List and creation exist; a dedicated detail screen does not.
+- ❌ **P1-45** ~~Build support and assigned-AM/agent panel.~~ Removed by D10; support is a 247GBS integration.
 - [x] **P1-46** Replace hardcoded dashboard metrics with real API data.
-- [ ] **P1-47** Add empty, loading and error states for every section.
+- [x] **P1-47** Add empty, loading and error states for the new Phase 1 screens.
 - [ ] **P1-48** Validate mobile layouts for all new business screens.
 
 ### Admin dashboard UI
 
-- [x] **P1-49** Add navigation: Businesses, Products & Services, Offers & Coupons, Campaign Requests, Approvals, Agents & Account Managers, Tasks & Assignments.
-- [ ] **P1-50** Build business list/detail with CHS data, participation and assignments.
+- [x] **P1-49** Add navigation: Businesses, Approvals, Campaign Requests. Agents/Account Managers and Tasks were removed under D10.
+- [ ] **P1-50** Build business list/detail with CHS data, participation and assignments. Search, status and suspend/reactivate exist; rich detail is pending.
 - [x] **P1-51** Build product/service review queue.
-- [x] **P1-52** Build offer/coupon review queue with preview and diff.
+- [x] **P1-52** Build promotion review queue with preview data.
 - [x] **P1-53** Build approve/reject/request-changes actions with reasons.
 - [x] **P1-54** Build campaign request queue and review screen.
-- [x] **P1-55** Build AM/Agent assignment UI with primary assignment.
-- [x] **P1-56** Build task creation, assignment, review and completion UI.
-- [ ] **P1-57** Build audit/history view for content and tasks.
-- [ ] **P1-58** Add clear “not configured yet” states for rotators/QR/campaigns that belong to later phases.
+- ❌ **P1-55** ~~Build AM/Agent assignment UI.~~ Removed by D10.
+- ❌ **P1-56** ~~Build task creation, assignment, review and completion UI.~~ Removed by D10.
+- [ ] **P1-57** Build audit/history UI. The audit API exists; no screen yet.
+- [ ] **P1-58** Add explicit “not configured yet” states for later-phase admin screens.
 
 ### Agent / Account Manager UI
 
-- [x] **P1-59** Add role-aware workspace for Agent and Account Manager.
-- [x] **P1-60** Build assigned businesses list with status and needs-attention indicators.
-- [x] **P1-61** Build business detail with CHS data, products, services, offers, participation and tasks.
-- [ ] **P1-62** Build product/service preparation flow on behalf of the business.
-- [ ] **P1-63** Build offer/coupon preparation flow on behalf of the business.
-- [ ] **P1-64** Build campaign request assistance flow.
-- [x] **P1-65** Build task inbox, accept, work, submit and review states.
-- [x] **P1-66** Show submitted work and completed tasks.
-- [x] **P1-67** Add permission-aware actions so Agents cannot publish or configure rotators.
-- [ ] **P1-68** Add portfolio performance summary for AM and assigned-business performance for Agent.
+- ❌ **P1-59** ~~Add role-aware workspace for Agent and Account Manager.~~ Removed by D10.
+- ❌ **P1-60** ~~Build assigned businesses list.~~ Removed by D10.
+- ❌ **P1-61** ~~Build workspace business detail.~~ Removed by D10.
+- ❌ **P1-62** ~~Build product/service preparation flow on behalf of the business.~~ Removed by D10; becomes a B2B flow.
+- ❌ **P1-63** ~~Build offer/coupon preparation flow on behalf of the business.~~ Removed by D10; becomes a B2B flow.
+- ❌ **P1-64** ~~Build campaign request assistance flow.~~ Removed by D10; becomes a B2B flow.
+- ❌ **P1-65** ~~Build task inbox, accept, work, submit and review states.~~ Removed by D10.
+- ❌ **P1-66** ~~Show submitted work and completed tasks.~~ Removed by D10.
+- ❌ **P1-67** ~~Add permission-aware actions so Agents cannot publish.~~ Removed by D10; agents have no local identity.
+- ❌ **P1-68** ~~Add portfolio performance summary for AM/Agent.~~ Removed by D10; 247GBS owns it.
+
+### Ecosystem boundary (added 2026-12-03)
+
+- [x] **P1-76** Enforce business-only Central Hub SSO (`ALLOWED_LINKS_ROLES = ['BUSINESS']`) and reject agents, consultants, Account Managers, partners, customers and admins.
+- [x] **P1-77** Keep admin on the local email/password admin login only; reject local admins from CHS.
+- [x] **P1-78** Remove the Agent / Account Manager workspace, local assignments, local tasks and all related UI/models.
+- [x] **P1-79** Document the 247GBS backend-to-backend boundary and add affiliate API configuration placeholders.
+- [ ] **P1-80** Implement the 247GBS backend-to-backend client, task/assignment sync and webhooks.
+- [ ] **P1-81** Clean up legacy local `AGENT` / `ACCOUNT_MANAGER` user rows and any stale tokens.
 
 ### Phase 1 verification
 
-- [ ] **P1-69** Add API tests for every business-content endpoint and ownership boundary.
-- [x] **P1-70** Add approval workflow tests for every transition and invalid transition.
-- [x] **P1-71** Add task lifecycle tests including unauthorized review.
-- [x] **P1-72** Add seed/demo data and a scripted end-to-end walkthrough.
-- [ ] **P1-73** Run a security review of object-level authorization.
+- [ ] **P1-69** Add API tests for every business-content endpoint and ownership boundary. Ownership and role-gate coverage exists; not yet exhaustive.
+- [x] **P1-70** Add approval workflow tests for valid and invalid transitions.
+- ❌ **P1-71** ~~Add task lifecycle tests including unauthorized review.~~ Removed with the task model under D10.
+- [x] **P1-72** Add seed/demo data and a documented end-to-end walkthrough.
+- [ ] **P1-73** Run a full security review of object-level authorization.
 - [x] **P1-74** Confirm no client can set status, approval, ownership or billing fields directly.
-- [ ] **P1-75** Confirm Phase 1 exit criteria with product owner.
+- [ ] **P1-75** Confirm Phase 1 exit criteria with the product owner.
+- [x] **P1-82** Add unit tests proving CHS `BUSINESS` is allowed and every other role is rejected.
 
 ## Phase 2 — High Street Rotator
 
@@ -1780,8 +1799,8 @@ This table maps the source document’s acceptance criteria to the delivery phas
 These require 247GBS/product confirmation. They are intentionally not guessed in this document.
 
 1. **Exact four rotation strategies.** Current implementation has sequential/random/scarcity/split. Confirm names, definitions, fairness behavior and configuration fields.
-2. **Account Manager identity in CHS.** Does CHS expose a distinct role, or must MCOMLinks assign AM locally? How should `CONSULTANT` map?
-3. **Customer identity.** Should customer accounts use an existing CHS consumer account, a new MCOMLinks account, or both?
+2. **Account Manager identity in CHS.** **Answered by D10:** Account Managers live in 247GBS Affiliates. MCOMLinks has no local AM role. Any business ↔ AM link is a 247GBS backend-to-backend concern.
+3. **Customer identity.** CHS consumer identity is the intended source. No customer dashboard exists yet, so customer login is blocked until Phase 5.
 4. **Billing applicability.** Which arrangements require an active plan? Is High Street participation included in a base plan? Are group and business campaigns paid add-ons?
 5. **Group administration.** Can groups self-manage members/content, or is every group action Admin-controlled? What is the group administrator’s exact authority?
 6. **Brand and affiliate disclosure.** What disclosure text/fields are mandatory? Who approves affiliate destinations?
@@ -1853,3 +1872,7 @@ A phase is not complete until all applicable gates pass.
 | Date | Change | Author |
 |---|---|---|
 | 2026-12-03 | Initial rebuild context, current-state audit, target model, phased roadmap and TODO created. | Implementation planning |
+| 2026-12-03 | Phase 0 completed: business ownership, real storefront, tracking/auth fixes, baseline tests, decisions and audit records. | Implementation |
+| 2026-12-03 | Phase 1 foundation delivered: catalog, promotions, approvals, campaign requests, notifications, audit, business/admin UI. | Implementation |
+| 2026-12-03 | D9/D10 locked: business-only CHS login; admin manual login; agents/AMs/affiliates moved to 247GBS Affiliates. | Product + implementation |
+| 2026-12-03 | Agent/AM workspace, local assignments and local tasks removed; correction migration and ecosystem-boundary doc added. | Implementation |

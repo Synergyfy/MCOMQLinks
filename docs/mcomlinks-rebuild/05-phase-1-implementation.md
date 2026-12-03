@@ -1,6 +1,6 @@
 # Phase 1 — Core Foundation Implementation Record
 
-- **Status:** In progress — foundation shipped 2026-12-03
+- **Status:** In progress — foundation and business-only boundary shipped 2026-12-03; remaining items listed in section 9
 - **Scope:** Phase 1 of [`02-rebuild-context-roadmap-and-todo.md`](./02-rebuild-context-roadmap-and-todo.md)
 - **Branch:** `feat/phase-1-core-foundation`
 - **Phase 0 baseline:** [`03-phase-0-decisions.md`](./03-phase-0-decisions.md) · [`04-phase-0-audit-and-baseline.md`](./04-phase-0-audit-and-baseline.md)
@@ -31,10 +31,11 @@ Current rules:
 Sections 5 and 7 below describe the original first delivery; where they mention
 agent/AM workspace/tasks, treat those parts as superseded by this revision.
 
-This record covers the first Phase 1 delivery: identity/assignment scoping, the
-catalog, the promotional content lifecycle, approvals, campaign requests, tasks,
-notifications and audit logging, plus the business/admin/workspace UI surfaces
-that use them.
+This record covers the Phase 1 delivery: business-only identity and scope, the
+catalog, the promotional content lifecycle, approvals, campaign requests,
+notifications and audit logging, plus the business/admin UI surfaces that use
+them. The initial agent/AM workspace was removed under D10; section 0 explains
+the correction.
 
 The Phase 0 storefront still reads the legacy `Offer` table. Approved
 `PromotionalItem` records of type `OFFER`/`COUPON` are projected into `Offer`
@@ -220,17 +221,20 @@ These are intentionally outstanding and are the next Phase 1 increments:
   blocked and must go through a change request).
 - `P1-20` Admin pause action for approved promotions.
 - `P1-28` Explicit item selection for High Street/group participation.
-- `P1-35` Support request → task conversion.
 - `P1-37` Email notification hooks.
 - `P1-44` Campaign request detail view.
-- `P1-45` Dedicated assigned AM/Agent panel in the business dashboard.
 - `P1-48` Mobile layout verification for all new screens.
 - `P1-50` Rich admin business detail screen (data exists via API).
 - `P1-57` Audit history UI.
 - `P1-58` Explicit "not configured yet" states for later-phase admin screens.
-- `P1-68` Full performance summary per AM/Agent portfolio.
 - `P1-69` / `P1-73` / `P1-75` Expanded object-level authorization tests,
   security review and product sign-off.
+- `P1-80` 247GBS backend-to-backend client, task/assignment sync and webhooks.
+- `P1-81` Cleanup of legacy local `AGENT` / `ACCOUNT_MANAGER` user rows.
+
+Items `P1-04`, `P1-05`, `P1-31`–`P1-35`, `P1-45`, `P1-55`, `P1-56`,
+`P1-59`–`P1-68` and `P1-71` were removed/descoped under D10; see the roadmap
+checklist for their final status.
 
 ## 10. Commands
 

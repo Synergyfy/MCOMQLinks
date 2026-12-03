@@ -127,8 +127,8 @@ not blocked, but they are **not** treated as locked.
 | # | Decision | Proposed default | Status |
 |---|---|---|---|
 | 1 | Exact four strategies | `sequential`, `random`, `scarcity`, `split` as defined above | Proposed (implemented) |
-| 2 | AM identity in CHS | Local `ACCOUNT_MANAGER`; `CONSULTANT` → `AGENT` | Proposed |
-| 3 | Customer identity | Local MCOMLinks account first; CHS consumer later | Proposed |
+| 2 | AM identity in CHS | **Locked (D10):** Account Managers live in 247GBS Affiliates; no local MCOM Links role | Locked |
+| 3 | Customer identity | CHS consumer; no customer dashboard yet, so customer login is blocked until Phase 5 | Proposed |
 | 4 | Billing applicability | High Street included; Group/Business Campaign paid add-ons | Proposed |
 | 5 | Group administration | Admin-controlled in Phase 3; self-service later | Proposed |
 | 6 | Brand/affiliate disclosure | Mandatory disclosure text field + admin approval | Proposed |

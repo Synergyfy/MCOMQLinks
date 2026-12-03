@@ -1,5 +1,6 @@
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsEmail,
   IsIn,
@@ -107,6 +108,16 @@ export class CreateProductDto {
   @IsOptional()
   imageUrl?: string;
 
+  @ApiPropertyOptional({ description: 'Optional MCOM Mall product reference' })
+  @IsString()
+  @IsOptional()
+  mcomProductId?: string;
+
+  @ApiPropertyOptional({ description: 'Optional MCOM Mall product URL' })
+  @IsString()
+  @IsOptional()
+  mcomMallUrl?: string;
+
   @ApiPropertyOptional({
     description: 'Workspace users only: create on behalf of this business',
   })
@@ -139,6 +150,16 @@ export class UpdateProductDto {
   @IsString()
   @IsOptional()
   imageUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  mcomProductId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  mcomMallUrl?: string;
 }
 
 export class CreateServiceDto {
@@ -165,6 +186,16 @@ export class CreateServiceDto {
   @IsString()
   @IsOptional()
   imageUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Optional MCOM Mall service reference' })
+  @IsString()
+  @IsOptional()
+  mcomServiceId?: string;
+
+  @ApiPropertyOptional({ description: 'Optional MCOM Mall service URL' })
+  @IsString()
+  @IsOptional()
+  mcomMallUrl?: string;
 
   @ApiPropertyOptional({ example: '45 minutes' })
   @IsString()
@@ -208,6 +239,16 @@ export class UpdateServiceDto {
   @IsString()
   @IsOptional()
   duration?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  mcomServiceId?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  mcomMallUrl?: string;
 }
 
 export class PromotionalOfferInput {
@@ -488,6 +529,12 @@ export class UpdateCampaignRequestDto {
   @IsString()
   @IsOptional()
   notes?: string;
+}
+
+export class ParticipationInterestDto {
+  @ApiProperty()
+  @IsBoolean()
+  interested: boolean;
 }
 
 export class BusinessListQueryDto {

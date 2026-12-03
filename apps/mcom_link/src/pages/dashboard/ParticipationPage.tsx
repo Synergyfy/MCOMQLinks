@@ -7,6 +7,16 @@ interface Participation {
     highStreet: { id: string; name: string; city?: string | null; status: string } | null
     groups: Array<{ id: string; name: string; status: string }>
     contentByStatus: Record<string, number>
+    items: Array<{
+        id: string
+        title: string
+        itemType: string
+        status: string
+        version: number
+        participationInterest: boolean
+        participationUpdatedAt?: string | null
+        endDate?: string | null
+    }>
     notes: string
 }
 
@@ -22,6 +32,16 @@ export default function ParticipationPage() {
             .catch((e) => setError((e as Error).message))
             .finally(() => setLoading(false))
     }, [])
+
+    const nominate = async (id: string, interested: boolean) => {
+        try {
+            await coreApi.promotions.setParticipation(id, interested)
+            const refreshed = await coreApi.participation()
+            setData(refreshed)
+        } catch (e) {
+            setError((e as Error).message)
+        }
+    }
 
     if (loading) {
         return (
@@ -84,6 +104,66 @@ export default function ParticipationPage() {
                         integration once it is connected.
                     </p>
                 </div>
+
+                <div className="db-card">
+                    <h2 className="db-card-title" style={{ marginBottom: '0.75rem' }}>QR & Links</h2>
+                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem', lineHeight: 1.55 }}>
+                        QR codes are created and owned by 247GBS. Dynamic links and campaign attribution
+                        arrive in Phase 4; until then, your live content is reached through the existing
+                        High Street links.
+                    </p>
+                    <div style={{ marginTop: '0.75rem' }}>
+                        <StatusBadge status="scheduled" label="Available in Phase 4" />
+                    </div>
+                </div>
+            </div>
+
+            <div className="db-card" style={{ marginBottom: '1.5rem' }}>
+                <h2 className="db-card-title" style={{ marginBottom: '0.4rem' }}>Promotions for consideration</h2>
+                <p style={{ margin: '0 0 1rem', color: '#64748b', fontSize: '0.85rem' }}>
+                    Nominate approved or active promotions for the shared High Street rotator. 247GBS
+                    makes the final placement decision; “included” status arrives with Phase 2 rotator items.
+                </p>
+                {(!data?.items || data.items.length === 0) ? (
+                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>No promotional content yet.</p>
+                ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                        {data.items.map((item) => {
+                            const canNominate = ['approved', 'active'].includes(item.status)
+                            return (
+                                <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', flexWrap: 'wrap', padding: '0.75rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
+                                    <div>
+                                        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                            <strong style={{ fontSize: '0.9rem' }}>{item.title}</strong>
+                                            <StatusBadge status={item.status} />
+                                            {item.version > 0 && <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 700 }}>v{item.version}</span>}
+                                        </div>
+                                        <div style={{ marginTop: '0.25rem', fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>
+                                            {item.itemType}
+                                            {item.endDate ? ` · ends ${new Date(item.endDate).toLocaleDateString()}` : ''}
+                                            {item.participationInterest ? ' · nominated' : ''}
+                                        </div>
+                                    </div>
+                                    {canNominate ? (
+                                        <button
+                                            className={`db-btn ${item.participationInterest ? 'db-btn-ghost' : 'db-btn-primary'}`}
+                                            style={{ fontSize: '0.78rem' }}
+                                            onClick={() => void nominate(item.id, !item.participationInterest)}
+                                        >
+                                            {item.participationInterest ? 'Withdraw nomination' : 'Nominate for rotation'}
+                                        </button>
+                                    ) : (
+                                        <span style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>
+                                            {item.status === 'submitted' || item.status === 'under_review'
+                                                ? 'Awaiting approval'
+                                                : 'Not eligible yet'}
+                                        </span>
+                                    )}
+                                </div>
+                            )
+                        })}
+                    </div>
+                )}
             </div>
 
             <div className="db-card">
@@ -102,5 +182,5 @@ export default function ParticipationPage() {
                 <p style={{ margin: '1rem 0 0', color: '#64748b', fontSize: '0.8rem', lineHeight: 1.5 }}>{data?.notes}</p>
             </div>
         </DashboardLayout>
-    )
-}
+        )
+    }

@@ -17,6 +17,7 @@ import {
   USER_ROLES,
 } from '../common/domain.constants';
 import { NotificationsService } from '../notifications/notifications.service';
+import { McomCentralService, isAllowedLinksRole } from '../mcom/central/central.service';
 import {
   CreateCampaignRequestDto,
   CreateProductDto,
@@ -29,10 +30,12 @@ import {
   UpdateServiceDto,
 } from './dto/business.dto';
 
-const EDITABLE_CONTENT_STATUSES = [
-  CONTENT_STATUS.DRAFT,
-  CONTENT_STATUS.CHANGES_REQUIRED,
-  CONTENT_STATUS.REJECTED,
+/** Approved/live statuses. Editing these starts a new approval version. */
+const LIVE_CONTENT_STATUSES = [
+  CONTENT_STATUS.APPROVED,
+  CONTENT_STATUS.SCHEDULED,
+  CONTENT_STATUS.ACTIVE,
+  CONTENT_STATUS.PAUSED,
 ];
 
 @Injectable()
@@ -42,6 +45,7 @@ export class BusinessService {
     private readonly scope: BusinessScopeService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
+    private readonly central: McomCentralService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -160,6 +164,8 @@ export class BusinessService {
         category: dto.category,
         price: dto.price,
         imageUrl: dto.imageUrl,
+        mcomProductId: dto.mcomProductId,
+        mcomMallUrl: dto.mcomMallUrl,
         status: CONTENT_STATUS.DRAFT,
       },
     });
@@ -188,6 +194,8 @@ export class BusinessService {
         category: dto.category,
         price: dto.price,
         imageUrl: dto.imageUrl,
+        mcomProductId: dto.mcomProductId,
+        mcomMallUrl: dto.mcomMallUrl,
       },
     });
     await this.audit.record({
@@ -235,6 +243,8 @@ export class BusinessService {
         price: dto.price,
         duration: dto.duration,
         imageUrl: dto.imageUrl,
+        mcomServiceId: dto.mcomServiceId,
+        mcomMallUrl: dto.mcomMallUrl,
         status: CONTENT_STATUS.DRAFT,
       },
     });
@@ -264,6 +274,8 @@ export class BusinessService {
         price: dto.price,
         duration: dto.duration,
         imageUrl: dto.imageUrl,
+        mcomServiceId: dto.mcomServiceId,
+        mcomMallUrl: dto.mcomMallUrl,
       },
     });
     await this.audit.record({
@@ -429,10 +441,18 @@ export class BusinessService {
     dto: UpdatePromotionalItemDto,
   ) {
     const item = await this.findPromotionForWrite(user, id);
+    const isLive = LIVE_CONTENT_STATUSES.includes(item.status as any);
 
     const updated = await this.prisma.promotionalItem.update({
       where: { id: item.id },
       data: {
+        ...(isLive
+          ? {
+              status: CONTENT_STATUS.DRAFT,
+              pausedAt: null,
+              pauseReason: null,
+            }
+          : {}),
         title: dto.title,
         shortDescription: dto.shortDescription,
         imageUrl: dto.imageUrl,
@@ -503,6 +523,11 @@ export class BusinessService {
         'Only draft or rejected promotions can be deleted',
       );
     }
+    if (item.version > 0 || item.legacyOfferId) {
+      throw new BadRequestException(
+        'This promotion has a live approval history. Submit a new version or request changes instead of deleting it.',
+      );
+    }
     await this.prisma.promotionalItem.delete({ where: { id } });
     await this.audit.record({
       actor: user,
@@ -518,7 +543,7 @@ export class BusinessService {
   async submitPromotion(user: AuthenticatedUser, id: string) {
     const item = await this.prisma.promotionalItem.findUnique({
       where: { id },
-      include: { business: true },
+      include: { business: true, offerDetail: true, coupon: true },
     });
     if (!item) throw new NotFoundException('Promotion not found');
     await this.scope.assertBusinessAccess(user, item.businessId);
@@ -536,10 +561,27 @@ export class BusinessService {
       throw new BadRequestException('Invalid status transition');
     }
 
+    const nextVersion = item.version + 1;
+    const snapshot = JSON.stringify({
+      title: item.title,
+      shortDescription: item.shortDescription,
+      imageUrl: item.imageUrl,
+      mediaType: item.mediaType,
+      destinationType: item.destinationType,
+      destinationUrl: item.destinationUrl,
+      ctaLabel: item.ctaLabel,
+      ctaType: item.ctaType,
+      startDate: item.startDate,
+      endDate: item.endDate,
+      offerDetail: item.offerDetail,
+      coupon: item.coupon,
+    });
+
     const updated = await this.prisma.promotionalItem.update({
       where: { id },
       data: {
         status: CONTENT_STATUS.SUBMITTED,
+        version: nextVersion,
         submittedAt: new Date(),
         rejectionReason: null,
         changesRequested: null,
@@ -551,6 +593,8 @@ export class BusinessService {
         entityType: 'PROMOTIONAL_ITEM',
         entityId: id,
         status: 'pending',
+        version: nextVersion,
+        snapshot,
         requestedById: user.id,
       },
     });
@@ -584,13 +628,91 @@ export class BusinessService {
     });
     if (!item) throw new NotFoundException('Promotion not found');
     await this.scope.assertBusinessAccess(user, item.businessId);
+    return item;
+  }
 
-    if (!EDITABLE_CONTENT_STATUSES.includes(item.status as any)) {
+  async getPromotionHistory(user: AuthenticatedUser, id: string) {
+    const item = await this.prisma.promotionalItem.findUnique({
+      where: { id },
+      select: { id: true, businessId: true, version: true },
+    });
+    if (!item) throw new NotFoundException('Promotion not found');
+    await this.scope.assertBusinessAccess(user, item.businessId);
+
+    const approvals = await this.prisma.approval.findMany({
+      where: { entityType: 'PROMOTIONAL_ITEM', entityId: id },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+
+    return {
+      currentVersion: item.version,
+      versions: approvals.map((approval) => ({
+        id: approval.id,
+        version: approval.version,
+        status: approval.status,
+        notes: approval.decisionNotes ?? approval.changesRequested,
+        createdAt: approval.createdAt,
+        decidedAt: approval.decidedAt,
+        snapshot: approval.snapshot ? JSON.parse(approval.snapshot) : null,
+      })),
+    };
+  }
+
+  async setParticipationInterest(
+    user: AuthenticatedUser,
+    id: string,
+    interested: boolean,
+  ) {
+    const item = await this.prisma.promotionalItem.findUnique({
+      where: { id },
+    });
+    if (!item) throw new NotFoundException('Promotion not found');
+    await this.scope.assertBusinessAccess(user, item.businessId);
+
+    if (
+      ![CONTENT_STATUS.APPROVED, CONTENT_STATUS.ACTIVE].includes(
+        item.status as any,
+      )
+    ) {
       throw new BadRequestException(
-        `A promotion in "${item.status}" can no longer be edited. Request changes instead.`,
+        'Only approved or active promotions can be nominated for rotation',
       );
     }
-    return item;
+
+    const updated = await this.prisma.promotionalItem.update({
+      where: { id },
+      data: {
+        participationInterest: interested,
+        participationUpdatedAt: new Date(),
+      },
+    });
+
+    await this.audit.record({
+      actor: user,
+      action: interested
+        ? 'promotion.participation_nominated'
+        : 'promotion.participation_withdrawn',
+      entityType: 'PromotionalItem',
+      entityId: id,
+      businessId: item.businessId,
+      before: { participationInterest: item.participationInterest },
+      after: { participationInterest: updated.participationInterest },
+    });
+
+    return updated;
+  }
+
+  async syncFromCentral(user: AuthenticatedUser) {
+    const accessToken = await this.central.getValidCentralToken(user.id);
+    const info = await this.central.fetchUserInfo(accessToken);
+    if (!isAllowedLinksRole(info.role)) {
+      throw new BadRequestException(
+        'Central Hub returned a non-business role for this account',
+      );
+    }
+    await this.central.syncBusinessProfile(user.id, info);
+    return this.getMe(user);
   }
 
   // -------------------------------------------------------------------------
@@ -607,11 +729,28 @@ export class BusinessService {
     });
     if (!business) throw new NotFoundException('Business not found');
 
-    const items = await this.prisma.promotionalItem.groupBy({
-      by: ['status'],
-      where: { businessId },
-      _count: { status: true },
-    });
+    const [items, promotions] = await Promise.all([
+      this.prisma.promotionalItem.groupBy({
+        by: ['status'],
+        where: { businessId },
+        _count: { status: true },
+      }),
+      this.prisma.promotionalItem.findMany({
+        where: { businessId },
+        select: {
+          id: true,
+          title: true,
+          itemType: true,
+          status: true,
+          version: true,
+          participationInterest: true,
+          participationUpdatedAt: true,
+          endDate: true,
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 100,
+      }),
+    ]);
 
     return {
       highStreet: business.highStreet
@@ -623,6 +762,7 @@ export class BusinessService {
           }
         : null,
       groups: [],
+      items: promotions,
       contentByStatus: items.reduce<Record<string, number>>((acc, row) => {
         acc[row.status] = row._count.status;
         return acc;

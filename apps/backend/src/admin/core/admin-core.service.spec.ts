@@ -119,4 +119,64 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+
+  it('pauses an approved promotion and withdraws the live offer', async () => {
+    const { service, prisma } = createService();
+    prisma.promotionalItem.findUnique.mockResolvedValue({
+      id: 'promo-1',
+      businessId: 'biz-1',
+      business: { name: 'Bella' },
+      title: 'Spring offer',
+      status: 'approved',
+      legacyOfferId: 'offer-1',
+    });
+    prisma.promotionalItem.update.mockResolvedValue({
+      id: 'promo-1',
+      status: 'paused',
+    });
+
+    await service.pausePromotion(admin as any, 'promo-1', 'Content review');
+
+    expect(prisma.promotionalItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'paused',
+          pauseReason: 'Content review',
+        }),
+      }),
+    );
+    expect(prisma.offer.update).toHaveBeenCalledWith({
+      where: { id: 'offer-1' },
+      data: { status: 'paused' },
+    });
+  });
+
+  it('resumes a paused promotion and restores the live offer', async () => {
+    const { service, prisma } = createService();
+    prisma.promotionalItem.findUnique.mockResolvedValue({
+      id: 'promo-1',
+      businessId: 'biz-1',
+      business: { name: 'Bella' },
+      title: 'Spring offer',
+      status: 'paused',
+      legacyOfferId: 'offer-1',
+    });
+    prisma.promotionalItem.update.mockResolvedValue({
+      id: 'promo-1',
+      status: 'active',
+    });
+
+    await service.resumePromotion(admin as any, 'promo-1');
+
+    expect(prisma.promotionalItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'active' }),
+      }),
+    );
+    expect(prisma.offer.update).toHaveBeenCalledWith({
+      where: { id: 'offer-1' },
+      data: { status: 'approved' },
+    });
+  });
+
 });

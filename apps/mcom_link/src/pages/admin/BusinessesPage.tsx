@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
 import StatusBadge from '../../components/StatusBadge'
 import { adminApi } from '../../api/core'
@@ -102,7 +103,7 @@ export default function BusinessesPage() {
                             {rows.map((business) => (
                                 <tr key={business.id}>
                                     <td>
-                                        <div style={{ fontWeight: 800 }}>{business.name}</div>
+                                        <Link to={`/admin/businesses/${business.id}`} style={{ fontWeight: 800, color: '#1d4ed8', textDecoration: 'none' }}>{business.name}</Link>
                                         <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{business.contactEmail}</div>
                                     </td>
                                     <td style={{ fontSize: '0.85rem' }}>

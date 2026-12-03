@@ -60,6 +60,13 @@ export default function PromotionsPage() {
     const [editing, setEditing] = useState<PromotionalItem | null>(null)
     const [form, setForm] = useState<FormState>(emptyForm)
     const [saving, setSaving] = useState(false)
+    const [previewItem, setPreviewItem] = useState<PromotionalItem | null>(null)
+    const [historyItem, setHistoryItem] = useState<PromotionalItem | null>(null)
+    const [historyData, setHistoryData] = useState<{
+        currentVersion: number
+        versions: import('../../types').PromotionVersion[]
+    } | null>(null)
+    const [historyLoading, setHistoryLoading] = useState(false)
 
     const load = async () => {
         try {
@@ -203,10 +210,31 @@ export default function PromotionsPage() {
     }
 
     const editable = (status: ContentStatus) =>
-        ['draft', 'changes_required', 'rejected'].includes(status)
+        [
+            'draft',
+            'changes_required',
+            'rejected',
+            'approved',
+            'scheduled',
+            'active',
+            'paused',
+        ].includes(status)
 
     const canSubmit = (status: ContentStatus) =>
         ['draft', 'changes_required', 'rejected'].includes(status)
+
+    const openHistory = async (item: PromotionalItem) => {
+        setHistoryItem(item)
+        setHistoryData(null)
+        setHistoryLoading(true)
+        try {
+            setHistoryData(await coreApi.promotions.history(item.id))
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setHistoryLoading(false)
+        }
+    }
 
     return (
         <DashboardLayout title="Offers & Coupons">
@@ -263,6 +291,8 @@ export default function PromotionsPage() {
                                     <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
                                         <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#2563eb', background: '#eff6ff', padding: '0.2rem 0.5rem', borderRadius: '0.35rem' }}>{item.itemType}</span>
                                         <StatusBadge status={item.status} />
+                                        {item.version > 0 && <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>v{item.version}</span>}
+                                        {item.participationInterest && <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#166534' }}>Nominated for rotation</span>}
                                     </div>
                                     <h3 style={{ margin: '0.6rem 0 0.35rem', fontSize: '1.05rem', fontWeight: 800 }}>{item.title}</h3>
                                     <p style={{ margin: 0, color: '#64748b', fontSize: '0.88rem', lineHeight: 1.55 }}>
@@ -284,15 +314,22 @@ export default function PromotionsPage() {
                                             <strong>Changes requested:</strong> {item.changesRequested}
                                         </p>
                                     )}
+                                    {item.status === 'paused' && (
+                                        <p style={{ margin: '0.75rem 0 0', padding: '0.6rem 0.8rem', background: '#fefce8', border: '1px solid #fde68a', borderRadius: '0.5rem', color: '#854d0e', fontSize: '0.8rem' }}>
+                                            <strong>Paused by 247GBS:</strong> {item.pauseReason || 'No reason supplied'}
+                                        </p>
+                                    )}
                                 </div>
                                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                                    <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem' }} onClick={() => setPreviewItem(item)}>Preview</button>
+                                    <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem' }} onClick={() => void openHistory(item)}>History</button>
                                     {editable(item.status) && (
                                         <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem' }} onClick={() => openEdit(item)}>Edit</button>
                                     )}
                                     {canSubmit(item.status) && (
                                         <button className="db-btn db-btn-primary" style={{ fontSize: '0.8rem' }} onClick={() => void submit(item)}>Submit for review</button>
                                     )}
-                                    {['draft', 'rejected'].includes(item.status) && (
+                                    {['draft', 'rejected'].includes(item.status) && item.version === 0 && (
                                         <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem', color: '#b91c1c' }} onClick={() => void remove(item)}>Delete</button>
                                     )}
                                 </div>
@@ -406,12 +443,84 @@ export default function PromotionsPage() {
                                     </label>
                                 </div>
                             )}
+                            {editing && ['approved','scheduled','active','paused'].includes(editing.status) && (
+                                <p style={{ margin: 0, padding: '0.7rem 0.85rem', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '0.5rem', color: '#1d4ed8', fontSize: '0.8rem' }}>
+                                    Saving starts a new approval version. The currently live version stays visible until 247GBS approves the changes.
+                                </p>
+                            )}
                         </div>
                         <div className="db-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
                             <button className="db-btn db-btn-ghost" onClick={() => setModalOpen(false)}>Cancel</button>
                             <button className="db-btn db-btn-primary" disabled={saving} onClick={() => void save()}>
                                 {saving ? 'Saving…' : 'Save draft'}
                             </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {previewItem && (
+                <div className="db-modal-overlay" onClick={() => setPreviewItem(null)}>
+                    <div className="db-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '460px', padding: 0, overflow: 'hidden' }}>
+                        {previewItem.imageUrl ? (
+                            <img src={previewItem.imageUrl} alt={previewItem.title} style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover' }} />
+                        ) : (
+                            <div style={{ width: '100%', aspectRatio: '16/9', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontWeight: 700 }}>No image</div>
+                        )}
+                        <div style={{ padding: '1.25rem' }}>
+                            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '0.6rem' }}>
+                                <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#2563eb', background: '#eff6ff', padding: '0.2rem 0.5rem', borderRadius: '0.35rem' }}>{previewItem.itemType}</span>
+                                <StatusBadge status={previewItem.status} />
+                            </div>
+                            <h2 style={{ margin: '0 0 0.4rem', fontSize: '1.3rem', fontWeight: 900 }}>{previewItem.title}</h2>
+                            <p style={{ margin: '0 0 1rem', color: '#475569', fontSize: '0.9rem', lineHeight: 1.55 }}>{previewItem.shortDescription || 'No description'}</p>
+                            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', fontSize: '0.78rem', color: '#64748b', fontWeight: 700 }}>
+                                <span>Starts {new Date(previewItem.startDate).toLocaleDateString()}</span>
+                                {previewItem.endDate && <span>Ends {new Date(previewItem.endDate).toLocaleDateString()}</span>}
+                                {previewItem.offerDetail?.price != null && <span>£{previewItem.offerDetail.price.toFixed(2)}</span>}
+                                {previewItem.coupon?.code && <span>Code {previewItem.coupon.code}</span>}
+                            </div>
+                            {previewItem.offerDetail?.terms && (
+                                <p style={{ margin: '0.85rem 0 0', fontSize: '0.78rem', color: '#94a3b8' }}>{previewItem.offerDetail.terms}</p>
+                            )}
+                            <button className="db-btn db-btn-primary" style={{ width: '100%', marginTop: '1.25rem', justifyContent: 'center' }} onClick={() => setPreviewItem(null)}>
+                                {previewItem.ctaLabel || 'Find out more'}
+                            </button>
+                            <p style={{ margin: '0.6rem 0 0', textAlign: 'center', fontSize: '0.7rem', color: '#94a3b8' }}>Preview only — this is how customers will see it.</p>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {historyItem && (
+                <div className="db-modal-overlay" onClick={() => setHistoryItem(null)}>
+                    <div className="db-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '560px', maxHeight: '80vh', overflowY: 'auto' }}>
+                        <div className="db-modal-header">
+                            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900 }}>Approval history · {historyItem.title}</h2>
+                            <button className="db-btn db-btn-ghost" onClick={() => setHistoryItem(null)}>✕</button>
+                        </div>
+                        <div className="db-modal-content">
+                            {historyLoading ? (
+                                <p style={{ color: '#64748b', fontSize: '0.85rem' }}>Loading history…</p>
+                            ) : historyData?.versions?.length ? (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                    {historyData.versions.map((version) => (
+                                        <div key={version.id} style={{ border: '1px solid #e2e8f0', borderRadius: '0.75rem', padding: '0.85rem' }}>
+                                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
+                                                <strong style={{ fontSize: '0.85rem' }}>Version {version.version}</strong>
+                                                <StatusBadge status={version.status} label={version.status.replace('_', ' ')} />
+                                            </div>
+                                            <div style={{ marginTop: '0.35rem', fontSize: '0.75rem', color: '#64748b' }}>
+                                                Submitted {new Date(version.createdAt).toLocaleString()}
+                                                {version.decidedAt ? ` · Decided ${new Date(version.decidedAt).toLocaleString()}` : ''}
+                                            </div>
+                                            {version.notes && <p style={{ margin: '0.45rem 0 0', fontSize: '0.8rem', color: '#9a3412' }}>{version.notes}</p>}
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p style={{ color: '#64748b', fontSize: '0.85rem' }}>No approval history yet.</p>
+                            )}
                         </div>
                     </div>
                 </div>

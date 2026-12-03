@@ -181,6 +181,31 @@ export default function AdminDashboard() {
                 </div>
 
             </div>
+
+            <div className="db-card" style={{ marginTop: '2rem' }}>
+                <h2 className="db-card-title" style={{ marginBottom: '0.5rem' }}>Deferred to later phases</h2>
+                <p style={{ margin: '0 0 1rem', color: '#64748b', fontSize: '0.88rem' }}>
+                    These surfaces are intentionally not configured yet. They are not missing bugs.
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
+                    <div style={{ padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
+                        <strong style={{ fontSize: '0.85rem' }}>High Street rotators</strong>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>Phase 2 — rotator models, configuration and preview.</div>
+                    </div>
+                    <div style={{ padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
+                        <strong style={{ fontSize: '0.85rem' }}>Groups and campaigns</strong>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>Phase 3 — group rotators, business campaigns and brand campaigns.</div>
+                    </div>
+                    <div style={{ padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
+                        <strong style={{ fontSize: '0.85rem' }}>QR and attribution</strong>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>Phase 4 — managed QR codes, resolver and analytics.</div>
+                    </div>
+                    <div style={{ padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
+                        <strong style={{ fontSize: '0.85rem' }}>Customer accounts</strong>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>Phase 5 — saved offers, coupons and customer dashboard.</div>
+                    </div>
+                </div>
+            </div>
         </AdminLayout>
     )
 }

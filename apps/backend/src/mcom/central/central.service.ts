@@ -24,6 +24,13 @@ export interface McomUserInfo {
   packages: any[];
   isAffiliate?: boolean;
   profileType?: string;
+  businessProfile?: Record<string, any> | null;
+  location?: Record<string, any> | null;
+  phone?: string | null;
+  postcode?: string | null;
+  city?: string | null;
+  region?: string | null;
+  country?: string | null;
   [key: string]: any;
 }
 
@@ -321,6 +328,9 @@ export class McomCentralService {
       });
     }
 
+    // Reuse the canonical CHS business data on every SSO (P1-03).
+    await this.syncBusinessProfile(localUser.id, userInfo);
+
     const access_token = this.jwtService.sign({
       email: localUser.email,
       sub: localUser.id,
@@ -341,6 +351,45 @@ export class McomCentralService {
         membershipStatus: userInfo.membershipStatus,
       },
     };
+  }
+
+  /**
+   * Reuse the canonical CHS business profile instead of asking the business to
+   * enter the same data again. Called during SSO and by the explicit sync
+   * endpoint. Only fields present in the CHS payload are written.
+   */
+  async syncBusinessProfile(
+    userId: string,
+    userInfo: McomUserInfo,
+  ): Promise<void> {
+    const bp = (userInfo.businessProfile ?? {}) as Record<string, any>;
+    const location = (userInfo.location ?? {}) as Record<string, any>;
+
+    const data: Record<string, any> = {
+      chsAccountId: userInfo.sub,
+    };
+
+    const name = bp.businessName ?? userInfo.name;
+    if (name) data.name = name;
+    if (bp.description) data.description = bp.description;
+    if (bp.logoUrl) data.logoUrl = bp.logoUrl;
+    if (bp.email ?? userInfo.email) data.contactEmail = bp.email ?? userInfo.email;
+    if (bp.phone ?? userInfo.phone) data.contactPhone = bp.phone ?? userInfo.phone;
+    if (bp.address) data.address = bp.address;
+
+    const postcode = bp.postcode ?? userInfo.postcode ?? location.postcode;
+    if (postcode) data.postcode = postcode;
+    const city = bp.city?.name ?? location.city ?? userInfo.city;
+    if (city) data.city = city;
+    const borough = bp.borough?.name ?? location.borough;
+    if (borough) data.borough = borough;
+    const highStreetId = bp.highStreetId ?? location.highStreetId;
+    if (highStreetId) data.highStreetId = highStreetId;
+
+    await this.prisma.businessProfile.updateMany({
+      where: { userId },
+      data,
+    });
   }
 
   private mapCentralRole(

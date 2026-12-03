@@ -34,6 +34,14 @@ describe('BusinessService (Phase 1 ownership and workflow)', () => {
           .fn()
           .mockImplementation(async ({ data }) => ({ id: 'cr-1', ...data })),
       },
+      businessProduct: {
+        findUnique: jest.fn(),
+        update: jest.fn(),
+      },
+      businessService: {
+        findUnique: jest.fn(),
+        update: jest.fn(),
+      },
       ...overrides,
     };
 
@@ -47,13 +55,26 @@ describe('BusinessService (Phase 1 ownership and workflow)', () => {
       create: jest.fn().mockResolvedValue(undefined),
       createMany: jest.fn().mockResolvedValue(undefined),
     };
+    const central: any = {
+      getValidCentralToken: jest.fn().mockResolvedValue('central-token'),
+      fetchUserInfo: jest.fn().mockResolvedValue({
+        sub: 'central-1',
+        email: 'bella@example.com',
+        role: 'BUSINESS',
+        name: 'Bella',
+        permissions: {},
+        packages: [],
+      }),
+      syncBusinessProfile: jest.fn().mockResolvedValue(undefined),
+    };
 
     return {
-      service: new BusinessService(prisma, scope, audit, notifications),
+      service: new BusinessService(prisma, scope, audit, notifications, central),
       prisma,
       scope,
       audit,
       notifications,
+      central,
     };
   }
 
@@ -102,8 +123,10 @@ describe('BusinessService (Phase 1 ownership and workflow)', () => {
       title: 'Spring offer',
       status: 'draft',
       businessId: 'biz-1',
+      version: 0,
+      offerDetail: null,
+      coupon: null,
       business: { name: 'Bella' },
-      preparedByAgentId: null,
     });
     prisma.promotionalItem.update.mockResolvedValue({
       id: 'promo-1',
@@ -141,23 +164,6 @@ describe('BusinessService (Phase 1 ownership and workflow)', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('blocks editing approved content and requires a change request', async () => {
-    const { service, prisma } = createService();
-    prisma.promotionalItem.findUnique.mockResolvedValue({
-      id: 'promo-1',
-      status: 'approved',
-      businessId: 'biz-1',
-      offerDetail: null,
-      coupon: null,
-    });
-
-    await expect(
-      service.updatePromotion(businessUser as any, 'promo-1', {
-        title: 'New title',
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-  });
-
   it('submits a campaign request and notifies admins', async () => {
     const { service, prisma, notifications } = createService();
     prisma.campaignRequest.findUnique.mockResolvedValue({
@@ -178,4 +184,108 @@ describe('BusinessService (Phase 1 ownership and workflow)', () => {
     );
     expect(notifications.createMany).toHaveBeenCalled();
   });
+  it('starts a new approval version when editing live content', async () => {
+    const { service, prisma } = createService();
+    prisma.promotionalItem.findUnique.mockResolvedValue({
+      id: 'promo-1',
+      status: 'approved',
+      businessId: 'biz-1',
+      version: 2,
+      legacyOfferId: 'offer-1',
+      offerDetail: null,
+      coupon: null,
+    });
+    prisma.promotionalItem.update.mockResolvedValue({
+      id: 'promo-1',
+      status: 'draft',
+      version: 2,
+    });
+
+    await service.updatePromotion(businessUser as any, 'promo-1', {
+      title: 'Updated live offer',
+    });
+
+    expect(prisma.promotionalItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: 'draft',
+          title: 'Updated live offer',
+        }),
+      }),
+    );
+  });
+
+  it('nominates an approved promotion for rotation', async () => {
+    const { service, prisma } = createService();
+    prisma.promotionalItem.findUnique.mockResolvedValue({
+      id: 'promo-1',
+      status: 'approved',
+      businessId: 'biz-1',
+      participationInterest: false,
+    });
+    prisma.promotionalItem.update.mockResolvedValue({
+      id: 'promo-1',
+      participationInterest: true,
+    });
+
+    await service.setParticipationInterest(
+      businessUser as any,
+      'promo-1',
+      true,
+    );
+
+    expect(prisma.promotionalItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ participationInterest: true }),
+      }),
+    );
+  });
+
+  it('syncs the business profile from Central Hub', async () => {
+    const { service, central } = createService();
+
+    await service.syncFromCentral(businessUser as any);
+
+    expect(central.syncBusinessProfile).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({ role: 'BUSINESS' }),
+    );
+  });
+
+
+  it('blocks reading a promotion owned by another business', async () => {
+    const { service, prisma, scope } = createService();
+    const { ForbiddenException } = require('@nestjs/common');
+    prisma.promotionalItem.findUnique.mockResolvedValue({
+      id: 'promo-1',
+      businessId: 'biz-2',
+      offerDetail: null,
+      coupon: null,
+    });
+    scope.assertBusinessAccess.mockRejectedValueOnce(
+      new ForbiddenException('nope'),
+    );
+
+    await expect(
+      service.getPromotion(businessUser as any, 'promo-1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('blocks updating a product owned by another business', async () => {
+    const { service, prisma, scope } = createService();
+    const { ForbiddenException } = require('@nestjs/common');
+    prisma.businessProduct.findUnique.mockResolvedValue({
+      id: 'prod-1',
+      businessId: 'biz-2',
+      name: 'Other product',
+    });
+    scope.assertBusinessAccess.mockRejectedValueOnce(
+      new ForbiddenException('nope'),
+    );
+
+    await expect(
+      service.updateProduct(businessUser as any, 'prod-1', { name: 'Hijack' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
 });

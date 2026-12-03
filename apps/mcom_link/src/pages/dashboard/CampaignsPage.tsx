@@ -31,6 +31,7 @@ export default function CampaignsPage() {
     const [modalOpen, setModalOpen] = useState(false)
     const [form, setForm] = useState<FormState>(emptyForm)
     const [saving, setSaving] = useState(false)
+    const [selected, setSelected] = useState<CampaignRequest | null>(null)
 
     const load = async () => {
         try {
@@ -149,6 +150,7 @@ export default function CampaignsPage() {
                                     )}
                                 </div>
                                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                    <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem' }} onClick={() => setSelected(request)}>View details</button>
                                     {['draft', 'changes_required'].includes(request.status) && (
                                         <button className="db-btn db-btn-primary" style={{ fontSize: '0.8rem' }} onClick={() => void submit(request)}>Submit for review</button>
                                     )}
@@ -212,6 +214,38 @@ export default function CampaignsPage() {
                     </div>
                 </div>
             )}
+
+            {selected && (
+                <div className="db-modal-overlay" onClick={() => setSelected(null)}>
+                    <div className="db-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '560px' }}>
+                        <div className="db-modal-header">
+                            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900 }}>{selected.title}</h2>
+                            <button className="db-btn db-btn-ghost" onClick={() => setSelected(null)}>✕</button>
+                        </div>
+                        <div className="db-modal-content" style={{ display: 'grid', gap: '0.85rem', fontSize: '0.88rem' }}>
+                            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                <StatusBadge status={selected.status} />
+                                {selected.budget != null && <span style={{ fontWeight: 700, color: '#64748b' }}>£{selected.budget.toFixed(2)} budget</span>}
+                            </div>
+                            <Detail label="Objective" value={selected.objective || '—'} />
+                            <Detail label="Audience" value={selected.audience || '—'} />
+                            <Detail label="Requested dates" value={`${selected.requestedStartDate ? new Date(selected.requestedStartDate).toLocaleDateString() : '—'} → ${selected.requestedEndDate ? new Date(selected.requestedEndDate).toLocaleDateString() : '—'}`} />
+                            <Detail label="Notes" value={selected.notes || '—'} />
+                            <Detail label="247GBS notes" value={selected.adminNotes || 'No decision yet.'} />
+                            <Detail label="Submitted" value={selected.submittedAt ? new Date(selected.submittedAt).toLocaleString() : 'Draft'} />
+                        </div>
+                    </div>
+                </div>
+            )}
         </DashboardLayout>
+    )
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+    return (
+        <div>
+            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>{label}</div>
+            <div style={{ marginTop: '0.2rem', color: '#334155', whiteSpace: 'pre-wrap' }}>{value}</div>
+        </div>
     )
 }

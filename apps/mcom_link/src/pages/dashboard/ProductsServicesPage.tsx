@@ -14,6 +14,8 @@ interface FormState {
     price: string
     imageUrl: string
     duration: string
+    mcomRef: string
+    mcomMallUrl: string
 }
 
 const emptyForm: FormState = {
@@ -23,6 +25,8 @@ const emptyForm: FormState = {
     price: '',
     imageUrl: '',
     duration: '',
+    mcomRef: '',
+    mcomMallUrl: '',
 }
 
 export default function ProductsServicesPage() {
@@ -77,6 +81,11 @@ export default function ProductsServicesPage() {
             price: item.price != null ? String(item.price) : '',
             imageUrl: item.imageUrl || '',
             duration: (item as BusinessService).duration || '',
+            mcomRef:
+                (item as BusinessProduct).mcomProductId ||
+                (item as BusinessService).mcomServiceId ||
+                '',
+            mcomMallUrl: item.mcomMallUrl || '',
         })
         setModalOpen(true)
     }
@@ -94,17 +103,21 @@ export default function ProductsServicesPage() {
                 category: form.category || undefined,
                 price: form.price ? Number(form.price) : undefined,
                 imageUrl: form.imageUrl || undefined,
+                mcomMallUrl: form.mcomMallUrl || undefined,
             }
             if (tab === 'services') {
                 payload.duration = form.duration || undefined
+                payload.mcomServiceId = form.mcomRef || undefined
                 if (editing) {
                     await coreApi.services.update(editing.id, payload)
                 } else {
                     await coreApi.services.create(payload)
                 }
             } else if (editing) {
+                payload.mcomProductId = form.mcomRef || undefined
                 await coreApi.products.update(editing.id, payload)
             } else {
+                payload.mcomProductId = form.mcomRef || undefined
                 await coreApi.products.create(payload)
             }
             setModalOpen(false)
@@ -203,6 +216,7 @@ export default function ProductsServicesPage() {
                                 <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>
                                     {item.price != null ? `£${item.price.toFixed(2)}` : 'No price'}
                                     {(item as BusinessService).duration ? ` · ${(item as BusinessService).duration}` : ''}
+                                    {(item as BusinessProduct).mcomProductId || (item as BusinessService).mcomServiceId ? ' · MCOM Mall linked' : ''}
                                 </span>
                                 <div style={{ display: 'flex', gap: '0.4rem' }}>
                                     <button className="db-btn db-btn-ghost" style={{ padding: '0.35rem 0.7rem', fontSize: '0.75rem' }} onClick={() => openEdit(item)}>
@@ -256,6 +270,16 @@ export default function ProductsServicesPage() {
                                 <span className="db-label">Image URL</span>
                                 <input className="db-input" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://…" />
                             </label>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                <label className="db-form-group">
+                                    <span className="db-label">MCOM Mall {tab === 'products' ? 'product' : 'service'} ID</span>
+                                    <input className="db-input" value={form.mcomRef} onChange={(e) => setForm({ ...form, mcomRef: e.target.value })} placeholder="Optional external ID" />
+                                </label>
+                                <label className="db-form-group">
+                                    <span className="db-label">MCOM Mall URL</span>
+                                    <input className="db-input" value={form.mcomMallUrl} onChange={(e) => setForm({ ...form, mcomMallUrl: e.target.value })} placeholder="https://mall…" />
+                                </label>
+                            </div>
                             <p style={{ margin: 0, fontSize: '0.75rem', color: '#64748b' }}>
                                 New items start as a draft. 247GBS reviews them before they can appear in a rotator.
                             </p>

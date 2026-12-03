@@ -6,6 +6,7 @@ import type {
     CampaignRequest,
     ContentStatus,
     PromotionalItem,
+    PromotionVersion,
 } from '../types'
 
 export interface NotificationListResponse {
@@ -21,6 +22,8 @@ export const coreApi = {
     me: () => api.get<BusinessMe>('/businesses/me'),
     updateMe: (data: Partial<BusinessMe>) =>
         api.patch<BusinessMe>('/businesses/me', data),
+    syncFromCentral: () =>
+        api.post<BusinessMe>('/businesses/me/sync-from-central', {}),
 
     products: {
         list: (businessId?: string) =>
@@ -69,6 +72,15 @@ export const coreApi = {
                 `/businesses/me/promotions/${id}/submit`,
                 {},
             ),
+        history: (id: string) =>
+            api.get<{ currentVersion: number; versions: PromotionVersion[] }>(
+                `/businesses/me/promotions/${id}/history`,
+            ),
+        setParticipation: (id: string, interested: boolean) =>
+            api.post<PromotionalItem>(
+                `/businesses/me/promotions/${id}/participation`,
+                { interested },
+            ),
     },
 
     participation: () =>
@@ -76,6 +88,16 @@ export const coreApi = {
             highStreet: { id: string; name: string; city?: string | null; status: string } | null
             groups: Array<{ id: string; name: string; status: string }>
             contentByStatus: Record<string, number>
+            items: Array<{
+                id: string
+                title: string
+                itemType: string
+                status: ContentStatus
+                version: number
+                participationInterest: boolean
+                participationUpdatedAt?: string | null
+                endDate?: string | null
+            }>
             notes: string
         }>('/businesses/me/participation'),
 
@@ -158,6 +180,12 @@ export const adminApi = {
                 status,
                 notes,
             }),
+        pause: (id: string, reason?: string) =>
+            api.post<PromotionalItem>(`/admin/promotions/${id}/pause`, {
+                reason,
+            }),
+        resume: (id: string) =>
+            api.post<PromotionalItem>(`/admin/promotions/${id}/resume`, {}),
     },
     approvals: {
         list: (status?: string) =>
@@ -177,9 +205,14 @@ export const adminApi = {
             ),
     },
     auditLogs: {
-        list: (businessId?: string) =>
-            api.get<Array<Record<string, unknown>>>(
-                `/admin/audit-logs${businessId ? `?businessId=${businessId}` : ''}`,
-            ),
+        list: (businessId?: string, entityType?: string) => {
+            const params = new URLSearchParams()
+            if (businessId) params.set('businessId', businessId)
+            if (entityType) params.set('entityType', entityType)
+            const query = params.toString()
+            return api.get<Array<Record<string, unknown>>>(
+                `/admin/audit-logs${query ? `?${query}` : ''}`,
+            )
+        },
     },
 }

@@ -21,6 +21,7 @@ import {
   CreateProductDto,
   CreatePromotionalItemDto,
   CreateServiceDto,
+  ParticipationInterestDto,
   UpdateBusinessProfileDto,
   UpdateCampaignRequestDto,
   UpdateProductDto,
@@ -49,6 +50,11 @@ export class BusinessController {
     @Body() dto: UpdateBusinessProfileDto,
   ) {
     return this.business.updateMe(user, dto);
+  }
+
+  @Post('sync-from-central')
+  syncFromCentral(@GetUser() user: AuthenticatedUser) {
+    return this.business.syncFromCentral(user);
   }
 
   // Products ----------------------------------------------------------------
@@ -171,6 +177,23 @@ export class BusinessController {
     @Param('id') id: string,
   ) {
     return this.business.submitPromotion(user, id);
+  }
+
+  @Get('promotions/:id/history')
+  getPromotionHistory(
+    @GetUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.business.getPromotionHistory(user, id);
+  }
+
+  @Post('promotions/:id/participation')
+  setParticipationInterest(
+    @GetUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: ParticipationInterestDto,
+  ) {
+    return this.business.setParticipationInterest(user, id, dto.interested);
   }
 
   // Participation -----------------------------------------------------------

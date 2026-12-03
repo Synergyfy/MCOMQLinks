@@ -17,6 +17,7 @@ import type { AuthenticatedUser } from '../../common/access-control';
 import { AdminCoreService } from './admin-core.service';
 import {
   AdminUpdateBusinessDto,
+  PausePromotionDto,
   ReviewDecisionDto,
 } from './dto/admin-core.dto';
 
@@ -99,6 +100,23 @@ export class AdminCoreController {
     @Body() dto: ReviewDecisionDto,
   ) {
     return this.admin.decidePromotion(user, id, dto);
+  }
+
+  @Post('promotions/:id/pause')
+  pausePromotion(
+    @GetUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: PausePromotionDto,
+  ) {
+    return this.admin.pausePromotion(user, id, dto.reason);
+  }
+
+  @Post('promotions/:id/resume')
+  resumePromotion(
+    @GetUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.admin.resumePromotion(user, id);
   }
 
   @Get('approvals')

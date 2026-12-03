@@ -135,6 +135,8 @@ model BusinessProduct {
   category    String?
   price       Float?
   imageUrl    String?
+  mcomProductId String?
+  mcomMallUrl String?
   status      String   @default("draft")
   archivedAt  DateTime?
   createdAt   DateTime @default(now())
@@ -154,6 +156,8 @@ model BusinessService {
   price       Float?
   duration    String?
   imageUrl    String?
+  mcomServiceId String?
+  mcomMallUrl String?
   status      String   @default("draft")
   archivedAt  DateTime?
   createdAt   DateTime @default(now())
@@ -180,6 +184,9 @@ model PromotionalItem {
   serviceId         String?
   legacyOfferId     String?  @unique
   status            String   @default("draft")
+  version           Int      @default(0)
+  participationInterest Boolean @default(false)
+  participationUpdatedAt DateTime?
   startDate         DateTime @default(now())
   endDate           DateTime?
   submittedAt       DateTime?
@@ -187,6 +194,8 @@ model PromotionalItem {
   approvedById      String?
   rejectionReason   String?
   changesRequested  String?
+  pausedAt          DateTime?
+  pauseReason       String?
   publishedAt       DateTime?
   archivedAt        DateTime?
   createdById       String?
@@ -198,6 +207,7 @@ model PromotionalItem {
   @@index([businessId])
   @@index([status])
   @@index([businessId, status])
+  @@index([participationInterest])
 }
 
 model PromotionalOffer {
@@ -231,6 +241,8 @@ model Approval {
   entityType       String   // PROMOTIONAL_ITEM | PRODUCT | SERVICE | CAMPAIGN_REQUEST
   entityId         String
   status           String   @default("pending") // pending | approved | rejected | changes_requested
+  version          Int      @default(1)
+  snapshot         String?
   requestedById    String?
   reviewerId       String?
   decisionNotes    String?

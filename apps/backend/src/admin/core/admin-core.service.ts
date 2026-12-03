@@ -251,6 +251,9 @@ export class AdminCoreService {
           dto.status === 'changes_required'
             ? dto.notes ?? 'Changes requested'
             : null,
+        ...(dto.status === 'approved'
+          ? { pausedAt: null, pauseReason: null }
+          : {}),
       },
     });
 
@@ -313,6 +316,112 @@ export class AdminCoreService {
       businessId: item.businessId,
       before: { status: item.status },
       after: { status: updated.status, notes: dto.notes },
+    });
+
+    return updated;
+  }
+
+  async pausePromotion(
+    user: AuthenticatedUser,
+    id: string,
+    reason?: string,
+  ) {
+    const item = await this.prisma.promotionalItem.findUnique({
+      where: { id },
+      include: { business: true },
+    });
+    if (!item) throw new NotFoundException('Promotion not found');
+    if (
+      !['approved', 'scheduled', 'active'].includes(item.status)
+    ) {
+      throw new BadRequestException(
+        `A promotion in "${item.status}" cannot be paused`,
+      );
+    }
+    if (!canTransitionContent(item.status, 'paused')) {
+      throw new BadRequestException('Invalid status transition');
+    }
+
+    const updated = await this.prisma.promotionalItem.update({
+      where: { id },
+      data: {
+        status: 'paused',
+        pausedAt: new Date(),
+        pauseReason: reason ?? null,
+      },
+    });
+
+    if (item.legacyOfferId) {
+      await this.prisma.offer.update({
+        where: { id: item.legacyOfferId },
+        data: { status: 'paused' },
+      });
+    }
+
+    await this.notifyBusiness(
+      item.businessId,
+      'Promotion paused',
+      reason ? `"${item.title}": ${reason}` : `"${item.title}" was paused.`,
+      '/dashboard/offers',
+    );
+
+    await this.audit.record({
+      actor: user,
+      action: 'admin.promotion.paused',
+      entityType: 'PromotionalItem',
+      entityId: id,
+      businessId: item.businessId,
+      before: { status: item.status },
+      after: { status: updated.status, reason },
+    });
+
+    return updated;
+  }
+
+  async resumePromotion(user: AuthenticatedUser, id: string) {
+    const item = await this.prisma.promotionalItem.findUnique({
+      where: { id },
+      include: { business: true },
+    });
+    if (!item) throw new NotFoundException('Promotion not found');
+    if (item.status !== 'paused') {
+      throw new BadRequestException('Only paused promotions can be resumed');
+    }
+    if (!canTransitionContent(item.status, 'active')) {
+      throw new BadRequestException('Invalid status transition');
+    }
+
+    const updated = await this.prisma.promotionalItem.update({
+      where: { id },
+      data: {
+        status: 'active',
+        pausedAt: null,
+        pauseReason: null,
+      },
+    });
+
+    if (item.legacyOfferId) {
+      await this.prisma.offer.update({
+        where: { id: item.legacyOfferId },
+        data: { status: 'approved' },
+      });
+    }
+
+    await this.notifyBusiness(
+      item.businessId,
+      'Promotion resumed',
+      `"${item.title}" is active again.`,
+      '/dashboard/offers',
+    );
+
+    await this.audit.record({
+      actor: user,
+      action: 'admin.promotion.resumed',
+      entityType: 'PromotionalItem',
+      entityId: id,
+      businessId: item.businessId,
+      before: { status: item.status },
+      after: { status: updated.status },
     });
 
     return updated;

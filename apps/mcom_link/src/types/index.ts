@@ -288,6 +288,8 @@ export interface BusinessProduct {
     category?: string | null
     price?: number | null
     imageUrl?: string | null
+    mcomProductId?: string | null
+    mcomMallUrl?: string | null
     status: ContentStatus
     createdAt: string
     updatedAt: string
@@ -295,6 +297,7 @@ export interface BusinessProduct {
 
 export interface BusinessService extends BusinessProduct {
     duration?: string | null
+    mcomServiceId?: string | null
 }
 
 export interface PromotionalOfferDetail {
@@ -326,17 +329,32 @@ export interface PromotionalItem {
     ctaLabel: string
     ctaType: CTAType
     status: ContentStatus
+    version: number
+    participationInterest: boolean
+    participationUpdatedAt?: string | null
     startDate: string
     endDate?: string | null
     submittedAt?: string | null
     approvedAt?: string | null
     rejectionReason?: string | null
     changesRequested?: string | null
+    pausedAt?: string | null
+    pauseReason?: string | null
     createdAt: string
     updatedAt: string
     offerDetail?: PromotionalOfferDetail | null
     coupon?: Coupon | null
     business?: { id: string; name: string }
+}
+
+export interface PromotionVersion {
+    id: string
+    version: number
+    status: string
+    notes?: string | null
+    createdAt: string
+    decidedAt?: string | null
+    snapshot?: Record<string, unknown> | null
 }
 
 export interface CampaignRequest {

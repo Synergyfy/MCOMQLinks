@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-03
 - **Branch:** `feat/phase-1-core-foundation`
-- **Scope:** Phase 0, Phase 1 foundation, and the business-only authentication
+- **Scope:** Phase 0, Phase 1 (complete), and the business-only authentication
   correction
 - **Companion docs:**
   [01 product requirements](./01-product-storyline-and-functional-requirements.md) ·
@@ -270,12 +270,13 @@ What is still required:
 - Storefront used real backend data
 - Tracking, draft/edit, ownership and cross-business checks passed
 
-### Phase 1 foundation
+### Phase 1 foundation + completion
 
 - Backend build passed
 - Frontend build passed
-- Tests: 8 suites / 36 tests passed
-- Migration `phase1-migration.sql` ran twice successfully
+- Tests: 9 suites / 49 tests passed
+- `phase1-migration.sql`, `phase1-remove-agent-workspace.sql` and
+  `phase1-completion.sql` ran twice successfully
 - Seed + `prisma db push` passed on PostgreSQL 18
 - API smoke: product create/update, promotion create/submit/approve, campaign
   request submit, cross-business 403, audit logs and notifications
@@ -324,27 +325,44 @@ What is still required:
 
 ---
 
+## 7b. Phase 1 completion addendum (2026-12-03)
+
+After the foundation delivery and the business-only correction, the remaining
+Phase 1 items were implemented:
+
+- CHS business-detail sync on SSO and via an explicit sync endpoint.
+- MCOM Mall product/service references.
+- Customer-facing content preview.
+- Approval versioning with snapshots; editing live content starts a new version.
+- Admin pause/resume with storefront withdrawal/restoration.
+- Participation nomination for approved/active items.
+- QR/links ownership placeholder.
+- Feature-flagged email notification hook.
+- Campaign request detail view.
+- Rich admin business detail page.
+- Audit history UI.
+- Deferred-phase states on the admin dashboard.
+- Responsive review of the new screens.
+- Object-level authorization security review and expanded tests.
+- Legacy local agent/AM user cleanup script.
+
+Phase 1 is now marked complete in the roadmap. The only deferred item is the
+live 247GBS backend-to-backend integration (`INT-01`), which no Phase 1 surface
+depends on.
+
 ## 8. Remaining work
 
 ### Phase 1 remaining
 
-- CHS business-detail sync
-- content preview before submission
-- approval version history for live content
-- admin pause action for approved promotions
-- explicit item selection for High Street/group participation
-- campaign request detail screen
-- audit history UI
-- mobile verification
-- exhaustive object-level authorization tests
-- security review and product sign-off
+None. Phase 1 is complete. See the roadmap checklist for the final status and
+the completion addendum above.
 
-### Ecosystem integration
+### Ecosystem integration (INT-01)
 
 - 247GBS backend-to-backend client and auth
 - task/assignment sync and webhooks
 - read-only support team visibility in the business dashboard
-- cleanup of legacy local `AGENT` / `ACCOUNT_MANAGER` rows
+- live credentials and endpoint configuration
 
 ### Next phases
 

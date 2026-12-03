@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { EmailService } from './email.service';
 
 export interface CreateNotification {
   userId: string;
@@ -11,7 +12,10 @@ export interface CreateNotification {
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly email: EmailService,
+  ) {}
 
   async create(input: CreateNotification): Promise<void> {
     await this.prisma.notification.create({
@@ -22,6 +26,13 @@ export class NotificationsService {
         body: input.body ?? null,
         link: input.link ?? null,
       },
+    });
+
+    await this.email.send({
+      userId: input.userId,
+      subject: input.title,
+      body: input.body ?? input.title,
+      link: input.link,
     });
   }
 
@@ -36,6 +47,17 @@ export class NotificationsService {
         link: input.link ?? null,
       })),
     });
+
+    await Promise.all(
+      inputs.map((input) =>
+        this.email.send({
+          userId: input.userId,
+          subject: input.title,
+          body: input.body ?? input.title,
+          link: input.link,
+        }),
+      ),
+    );
   }
 
   list(userId: string) {

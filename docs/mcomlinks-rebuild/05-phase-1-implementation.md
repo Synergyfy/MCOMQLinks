@@ -1,6 +1,6 @@
 # Phase 1 — Core Foundation Implementation Record
 
-- **Status:** In progress — foundation and business-only boundary shipped 2026-12-03; remaining items listed in section 9
+- **Status:** ✅ Complete — 2026-12-03 (business/admin foundation). Live 247GBS integration is tracked separately as `INT-01`.
 - **Scope:** Phase 1 of [`02-rebuild-context-roadmap-and-todo.md`](./02-rebuild-context-roadmap-and-todo.md)
 - **Branch:** `feat/phase-1-core-foundation`
 - **Phase 0 baseline:** [`03-phase-0-decisions.md`](./03-phase-0-decisions.md) · [`04-phase-0-audit-and-baseline.md`](./04-phase-0-audit-and-baseline.md)
@@ -180,7 +180,7 @@ Affiliates.
 |---|---|
 | `pnpm --filter backend build` | Passed |
 | `pnpm --filter mcom_link build` | Passed |
-| Backend tests | **8 suites / 36 tests passed** |
+| Backend tests | **9 suites / 49 tests passed** |
 | `phase1-migration.sql` run twice | Idempotent, passed |
 | `prisma db push` + seed | Passed on PostgreSQL 18 |
 | Admin login + business list | 200 |
@@ -195,8 +195,8 @@ Affiliates.
 | Cross-business list scoping | Only own rows |
 | Audit logs | Written for mutations |
 | Notifications | Created for assignment/approval/task |
-| Browser: business pages | Products, Promotions, Participation, Campaigns render with real data |
-| Browser: admin pages | Businesses, Approvals and Campaign Requests render |
+| Browser: business pages | Products, Promotions (preview/history), Participation (nomination) and Campaigns render with real data |
+| Browser: admin pages | Businesses, business detail, Approvals, Campaign Requests and Audit History render |
 | Central Hub role gate | `BUSINESS` allowed; `AGENT`, `CONSULTANT`, `ACCOUNT_MANAGER`, `PARTNER`, `CUSTOMER`, `ADMIN` rejected |
 
 ## 8. Backfill and rollout
@@ -210,31 +210,47 @@ Affiliates.
 5. Rollback is safe for the schema (the correction only drops the removed
    agent/workspace tables); the business APIs remain unchanged.
 
-## 9. Remaining Phase 1 work
+## 9. Phase 1 completion additions (2026-12-03)
 
-These are intentionally outstanding and are the next Phase 1 increments:
+The following were completed after the first foundation delivery:
 
-- `P1-03` CHS business-detail sync.
-- `P1-14` MCOM Mall product/service references.
-- `P1-15` Content preview before submission.
-- `P1-18` Approval-version history for edits to live content (currently edits are
-  blocked and must go through a change request).
-- `P1-20` Admin pause action for approved promotions.
-- `P1-28` Explicit item selection for High Street/group participation.
-- `P1-37` Email notification hooks.
-- `P1-44` Campaign request detail view.
-- `P1-48` Mobile layout verification for all new screens.
-- `P1-50` Rich admin business detail screen (data exists via API).
-- `P1-57` Audit history UI.
-- `P1-58` Explicit "not configured yet" states for later-phase admin screens.
-- `P1-69` / `P1-73` / `P1-75` Expanded object-level authorization tests,
-  security review and product sign-off.
-- `P1-80` 247GBS backend-to-backend client, task/assignment sync and webhooks.
-- `P1-81` Cleanup of legacy local `AGENT` / `ACCOUNT_MANAGER` user rows.
+- **CHS business sync (P1-03):** the canonical CHS business profile is reused on
+  every SSO login and through `POST /businesses/me/sync-from-central`.
+- **MCOM Mall references (P1-14):** products and services store
+  `mcomProductId` / `mcomServiceId` and `mcomMallUrl`; the business UI captures
+  them.
+- **Customer preview (P1-15):** promotions have a customer-facing preview modal.
+- **Approval versioning (P1-18):** editing live content starts a new revision;
+  submissions increment `version` and store a snapshot in `Approval`. The live
+  storefront item is only replaced when the new version is approved.
+- **Admin pause/resume (P1-20):** approved/active promotions can be paused with
+  a reason and resumed; the projected storefront `Offer` is withdrawn/restored.
+- **Participation nomination (P1-28/29/30):** approved/active promotions can be
+  nominated for High Street/group consideration; the participation page lists
+  statuses and includes the QR/links ownership placeholder.
+- **Email notification hook (P1-37):** feature-flagged
+  (`FEATURE_EMAIL_NOTIFICATIONS` + `EMAIL_WEBHOOK_URL`).
+- **Campaign detail (P1-44):** full campaign request detail modal.
+- **Admin business detail (P1-50):** `/admin/businesses/:id` with profile, high
+  street, catalog, promotions and campaign requests.
+- **Audit history UI (P1-57):** `/admin/audit` with entity/business filters.
+- **Deferred-phase states (P1-58):** admin dashboard explains what belongs to
+  Phases 2–5.
+- **Responsive review (P1-48):** collapsing grids, scrollable tables and mobile
+  modal behaviour.
+- **Security review (P1-73):**
+  [`08-phase-1-security-review.md`](./08-phase-1-security-review.md).
+- **Legacy cleanup (P1-81):**
+  `pnpm --filter backend run db:cleanup-legacy-agent-users` (dry-run by default).
 
-Items `P1-04`, `P1-05`, `P1-31`–`P1-35`, `P1-45`, `P1-55`, `P1-56`,
-`P1-59`–`P1-68` and `P1-71` were removed/descoped under D10; see the roadmap
-checklist for their final status.
+Migration: `apps/backend/prisma/phase1-completion.sql` (idempotent).
+
+## 9b. Explicitly outside Phase 1
+
+- **INT-01 — live 247GBS backend-to-backend integration.** No Phase 1 surface
+  depends on it; it is tracked in the cross-cutting backlog.
+- Customer accounts and dashboard (Phase 5).
+- Rotator configuration, group/business campaigns and QR resolver (Phases 2–4).
 
 ## 10. Commands
 
@@ -245,6 +261,8 @@ pnpm --filter backend test -- --runInBand
 pnpm --filter backend exec prisma db push
 pnpm --filter backend run seed
 psql "$DATABASE_URL" -f apps/backend/prisma/phase1-remove-agent-workspace.sql
+psql "$DATABASE_URL" -f apps/backend/prisma/phase1-completion.sql
+pnpm --filter backend run db:cleanup-legacy-agent-users
 
 # Frontend
 pnpm --filter mcom_link build

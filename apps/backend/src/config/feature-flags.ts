@@ -16,6 +16,9 @@ export const FEATURES = {
 
   /** Include QUICK_CLAIM lead capture in the tracking contract. */
   leadCapture: envBool('FEATURE_LEAD_CAPTURE', true),
+
+  /** Send notification emails through the configured email webhook. */
+  emailNotifications: envBool('FEATURE_EMAIL_NOTIFICATIONS', false),
 };
 
 export type FeatureName = keyof typeof FEATURES;

@@ -1230,7 +1230,7 @@ Evidence: [09-phase-2-implementation.md](./09-phase-2-implementation.md)
 - [x] **P2-42** Verify paused/expired items are skipped correctly.
 - [x] **P2-43** Verify fallback when every item is ineligible.
 - [x] **P2-44** Verify no cross-high-street leakage.
-- [ ] **P2-45** Obtain product owner sign-off on rotator behavior and mobile UX.
+- [ ] **P2-45** Obtain product owner sign-off on rotator behavior and mobile UX. Acceptance evidence prepared in [11-phase-2-acceptance-report.md](./11-phase-2-acceptance-report.md); awaiting formal product-owner sign-off.
 
 ## Phase 3 — Campaigns
 

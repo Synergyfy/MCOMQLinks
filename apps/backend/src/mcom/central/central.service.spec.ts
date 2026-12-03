@@ -3,22 +3,41 @@ import {
   isAllowedLinksRole,
   McomCentralService,
 } from './central.service';
+import { FEATURES } from '../../config/feature-flags';
 
-describe('McomCentralService (business-only SSO gate)', () => {
+describe('McomCentralService (business and customer SSO gate)', () => {
   function createService(existingUser: any = null) {
     const prisma: any = {
       user: {
+        findUnique: jest.fn().mockResolvedValue(existingUser),
         findFirst: jest.fn().mockResolvedValue(existingUser),
-        update: jest.fn(),
-        create: jest.fn(),
+        update: jest.fn().mockImplementation(({ data }) => ({
+          id: existingUser?.id ?? 'user-1',
+          ...data,
+        })),
+        create: jest.fn().mockImplementation(({ data }) => ({
+          id: 'user-1',
+          ...data,
+        })),
       },
       businessProfile: {
         upsert: jest.fn(),
+        updateMany: jest.fn(),
+      },
+      customerProfile: {
+        upsert: jest.fn(),
+      },
+      auditLog: {
+        create: jest.fn().mockResolvedValue({}),
       },
     };
     const jwt: any = { sign: jest.fn().mockReturnValue('token') };
     return { service: new McomCentralService(prisma, jwt), prisma };
   }
+
+  afterEach(() => {
+    FEATURES.customerAccounts = false;
+  });
 
   const tokenSet = {
     accessToken: 'access',
@@ -26,9 +45,11 @@ describe('McomCentralService (business-only SSO gate)', () => {
     expiresIn: 3600,
   };
 
-  it('allows BUSINESS through the Central Hub gate', () => {
+  it('allows BUSINESS and CUSTOMER through the Central Hub gate', () => {
     expect(isAllowedLinksRole('BUSINESS')).toBe(true);
     expect(isAllowedLinksRole('business')).toBe(true);
+    expect(isAllowedLinksRole('CUSTOMER')).toBe(true);
+    expect(isAllowedLinksRole('customer')).toBe(true);
   });
 
   it.each([
@@ -36,7 +57,6 @@ describe('McomCentralService (business-only SSO gate)', () => {
     'CONSULTANT',
     'ACCOUNT_MANAGER',
     'PARTNER',
-    'CUSTOMER',
     'ADMIN',
   ])('rejects %s at the Central Hub gate', (role) => {
     expect(isAllowedLinksRole(role)).toBe(false);
@@ -74,6 +94,82 @@ describe('McomCentralService (business-only SSO gate)', () => {
           email: 'admin@example.com',
           role: 'BUSINESS',
           name: 'Admin',
+          membershipLevel: '',
+          membershipStatus: '',
+          permissions: {},
+          packages: [],
+        },
+        tokenSet,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('refuses customer sign-in while the feature flag is disabled', async () => {
+    const { service } = createService();
+
+    await expect(
+      service.linkUserFromCentral(
+        {
+          sub: 'customer-1',
+          email: 'customer@example.com',
+          role: 'CUSTOMER',
+          name: 'Customer',
+          membershipLevel: '',
+          membershipStatus: '',
+          permissions: {},
+          packages: [],
+        },
+        tokenSet,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('creates a customer profile and never a business profile', async () => {
+    FEATURES.customerAccounts = true;
+    const { service, prisma } = createService();
+
+    await service.linkUserFromCentral(
+      {
+        sub: 'customer-1',
+        email: 'customer@example.com',
+        role: 'CUSTOMER',
+        name: 'Customer',
+        membershipLevel: '',
+        membershipStatus: '',
+        permissions: {},
+        packages: [],
+      },
+      tokenSet,
+    );
+
+    expect(prisma.customerProfile.upsert).toHaveBeenCalled();
+    expect(prisma.businessProfile.upsert).not.toHaveBeenCalled();
+  });
+
+  it('rejects a cross-role email collision instead of merging identities', async () => {
+    FEATURES.customerAccounts = true;
+    const { service, prisma } = createService({
+      id: 'business-1',
+      role: 'BUSINESS',
+      email: 'shared@example.com',
+      mcomUserId: 'business-central',
+    });
+    prisma.user.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'business-1',
+        role: 'BUSINESS',
+        email: 'shared@example.com',
+        mcomUserId: 'business-central',
+      });
+
+    await expect(
+      service.linkUserFromCentral(
+        {
+          sub: 'customer-central',
+          email: 'shared@example.com',
+          role: 'CUSTOMER',
+          name: 'Customer',
           membershipLevel: '',
           membershipStatus: '',
           permissions: {},

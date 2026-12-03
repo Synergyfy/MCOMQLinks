@@ -2,6 +2,7 @@ import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
+import { DevCustomerLoginDto } from './dto/dev-customer-login.dto';
 
 @ApiTags('Authentication')
 @Controller('auth')
@@ -34,5 +35,15 @@ export class AuthController {
   @ApiResponse({ status: 403, description: 'Non-admin accounts must use SSO' })
   async login(@Body() loginDto: LoginDto) {
     return this.authService.login(loginDto);
+  }
+
+  @Post('customer/dev-login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Dev-only customer login (disabled in production and behind FEATURE_CUSTOMER_DEV_LOGIN)',
+  })
+  async customerDevLogin(@Body() dto: DevCustomerLoginDto) {
+    return this.authService.customerDevLogin(dto);
   }
 }

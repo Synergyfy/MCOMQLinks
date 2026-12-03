@@ -26,8 +26,12 @@ const McomCallbackPage: React.FC = () => {
                 localStorage.setItem('user', JSON.stringify(result.user))
 
                 const role = result.user?.role
+                const next = localStorage.getItem('mcom_login_next')
+                localStorage.removeItem('mcom_login_next')
                 if (role === 'ADMIN') navigate('/admin', { replace: true })
-                else navigate('/dashboard', { replace: true })
+                else if (role === 'CUSTOMER') {
+                    navigate(next || '/account', { replace: true })
+                } else navigate('/dashboard', { replace: true })
             } catch (err) {
                 console.error('Central Hub callback error:', err)
                 const message =

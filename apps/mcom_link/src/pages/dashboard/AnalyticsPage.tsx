@@ -5,8 +5,10 @@ import { useActiveMembership } from '../../hooks/useActiveMembership'
 import {
     downloadAnalyticsCsv,
     getBusinessBreakdown,
+    getBusinessFunnel,
     getBusinessOverview,
     getBusinessTimeseries,
+    type AnalyticsFunnel,
     type AnalyticsOverview,
 } from '../../api/analytics'
 
@@ -21,9 +23,12 @@ const METRICS: Array<{ key: keyof AnalyticsOverview; label: string }> = [
     { key: 'impressions', label: 'Impressions' },
     { key: 'views', label: 'Offer views' },
     { key: 'clicks', label: 'Clicks' },
+    { key: 'saves', label: 'Saves' },
     { key: 'uniqueSessions', label: 'Unique sessions' },
+    { key: 'identifiedCustomers', label: 'Signed-in customers' },
     { key: 'leads', label: 'Leads' },
     { key: 'redemptions', label: 'Redemptions' },
+    { key: 'couponRedemptions', label: 'Coupon redemptions' },
     { key: 'conversions', label: 'Confirmed sales' },
 ]
 
@@ -34,6 +39,7 @@ export default function AnalyticsPage() {
     const [overview, setOverview] = useState<AnalyticsOverview | null>(null)
     const [series, setSeries] = useState<any[]>([])
     const [breakdown, setBreakdown] = useState<any>(null)
+    const [funnel, setFunnel] = useState<AnalyticsFunnel | null>(null)
     const [advancedLocked, setAdvancedLocked] = useState(false)
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
@@ -50,21 +56,25 @@ export default function AnalyticsPage() {
 
                 if (advanced) {
                     try {
-                        const [seriesData, breakdownData] = await Promise.all([
+                        const [seriesData, breakdownData, funnelData] = await Promise.all([
                             getBusinessTimeseries({ from, to, interval: 'day' }),
                             getBusinessBreakdown({ from, to, dimension }),
+                            getBusinessFunnel({ from, to }),
                         ])
                         setSeries(seriesData)
                         setBreakdown(breakdownData)
+                        setFunnel(funnelData)
                         setAdvancedLocked(false)
                     } catch {
                         setSeries([])
                         setBreakdown(null)
+                        setFunnel(null)
                         setAdvancedLocked(true)
                     }
                 } else {
                     setSeries([])
                     setBreakdown(null)
+                    setFunnel(null)
                     setAdvancedLocked(true)
                 }
             } catch (e) {
@@ -160,6 +170,23 @@ export default function AnalyticsPage() {
 
                     {!advancedLocked && (
                         <>
+                            {funnel && (
+                                <div className="db-card" style={{ marginBottom: '1rem' }}>
+                                    <h2 className="db-card-title">Customer funnel</h2>
+                                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.5rem' }}>
+                                        {funnel.steps.map((step) => (
+                                            <div key={step.key} style={{ padding: '0.7rem', background: '#f8fafc', borderRadius: '0.6rem' }}>
+                                                <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 800 }}>{step.label}</div>
+                                                <div style={{ fontSize: '1.25rem', fontWeight: 900 }}>{step.value.toLocaleString()}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <p style={{ fontSize: '0.7rem', color: '#94a3b8', marginBottom: 0 }}>
+                                        Redemptions are recorded coupon uses, not confirmed sales.
+                                    </p>
+                                </div>
+                            )}
+
                             <div className="db-card" style={{ marginBottom: '1rem' }}>
                                 <h2 className="db-card-title">Daily trend</h2>
                                 <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0.35rem', height: 180, overflowX: 'auto', paddingTop: '0.5rem' }}>

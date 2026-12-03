@@ -52,9 +52,11 @@ export class ReportingService {
     const [
       byType,
       sessions,
+      customers,
       leads,
       conversions,
       conversionValue,
+      couponRedemptions,
     ] = await Promise.all([
       this.prisma.trackingEvent.groupBy({
         by: ['eventType'],
@@ -66,6 +68,11 @@ export class ReportingService {
         where: { ...where, sessionId: { not: null } },
         _count: { _all: true },
       }),
+      this.prisma.trackingEvent.groupBy({
+        by: ['customerId'],
+        where: { ...where, customerId: { not: null } },
+        _count: { _all: true },
+      }),
       this.prisma.lead.count({ where: leadWhere }),
       this.prisma.conversion.count({
         where: { ...conversionWhere, status: 'confirmed' },
@@ -73,6 +80,9 @@ export class ReportingService {
       this.prisma.conversion.aggregate({
         where: { ...conversionWhere, status: 'confirmed' },
         _sum: { valueCents: true },
+      }),
+      this.prisma.couponRedemption.count({
+        where: this.couponRedemptionWhere(filters, businessId, range),
       }),
     ]);
 
@@ -88,15 +98,89 @@ export class ReportingService {
       impressions: count('IMPRESSION'),
       views: count('OFFER_VIEW'),
       clicks: count('CLICK'),
+      saves: count('SAVE'),
       leads,
       redemptions: count('REDEMPTION'),
+      couponRedemptions,
       conversions,
       conversionValueCents: conversionValue._sum.valueCents ?? 0,
       uniqueSessions: sessions.filter((row) => row.sessionId).length,
+      identifiedCustomers: customers.filter((row) => row.customerId).length,
+      returningCustomers: customers.filter(
+        (row) => (row._count?._all ?? 0) > 1,
+      ).length,
       byType: byType.map((row) => ({
         eventType: row.eventType,
         count: row._count._all,
       })),
+    };
+  }
+
+  /**
+   * Phase 5 funnel. Redemptions are coupon-redemption records when available;
+   * confirmed sales remain Conversion rows and are never inferred.
+   */
+  async funnel(filters: AnalyticsFiltersDto, businessId?: string) {
+    const overview = await this.overview(filters, businessId);
+    const steps = [
+      { key: 'impressions', label: 'Impressions', value: overview.impressions },
+      { key: 'views', label: 'Offer views', value: overview.views },
+      { key: 'clicks', label: 'Clicks', value: overview.clicks },
+      { key: 'saves', label: 'Saves', value: overview.saves },
+      { key: 'leads', label: 'Leads', value: overview.leads },
+      { key: 'redemptions', label: 'Coupon redemptions', value: overview.couponRedemptions },
+      { key: 'conversions', label: 'Confirmed sales', value: overview.conversions },
+    ];
+
+    return {
+      from: overview.from,
+      to: overview.to,
+      steps,
+      rates: {
+        viewRate: this.rate(overview.views, overview.impressions),
+        clickRate: this.rate(overview.clicks, overview.views),
+        leadRate: this.rate(overview.leads, overview.clicks),
+        redemptionRate: this.rate(
+          overview.couponRedemptions,
+          overview.clicks,
+        ),
+        conversionRate: this.rate(
+          overview.conversions,
+          overview.couponRedemptions || overview.leads,
+        ),
+      },
+      definitions: {
+        impressions: 'Rendered rotator deliveries, not people',
+        views: 'Items visible long enough to count as engagement',
+        clicks: 'CTA clicks',
+        saves: 'Explicit customer saves',
+        leads: 'Consented lead records',
+        redemptions: 'Recorded coupon redemptions, not confirmed sales',
+        conversions: 'Confirmed sales only',
+      },
+    };
+  }
+
+  private rate(numerator: number, denominator: number): number {
+    if (!denominator) return 0;
+    return Math.round((numerator / denominator) * 10000) / 100;
+  }
+
+  private couponRedemptionWhere(
+    filters: AnalyticsFiltersDto,
+    businessId: string | undefined,
+    range: { gte: Date; lte: Date },
+  ): Prisma.CouponRedemptionWhereInput {
+    return {
+      status: 'recorded',
+      redeemedAt: { gte: range.gte, lte: range.lte },
+      ...(businessId ? { businessId } : {}),
+      ...(filters.businessId ? { businessId: filters.businessId } : {}),
+      ...(filters.campaignId ? { campaignId: filters.campaignId } : {}),
+      ...(filters.groupId ? { groupId: filters.groupId } : {}),
+      ...(filters.promotionalItemId
+        ? { promotionalItemId: filters.promotionalItemId }
+        : {}),
     };
   }
 
@@ -127,6 +211,7 @@ export class ReportingService {
         impressions: number;
         views: number;
         clicks: number;
+        saves: number;
         leads: number;
         redemptions: number;
         conversions: number;
@@ -143,6 +228,7 @@ export class ReportingService {
           impressions: 0,
           views: 0,
           clicks: 0,
+          saves: 0,
           leads: 0,
           redemptions: 0,
           conversions: 0,
@@ -166,6 +252,9 @@ export class ReportingService {
           break;
         case 'CLICK':
           bucket.clicks += 1;
+          break;
+        case 'SAVE':
+          bucket.saves += 1;
           break;
         case 'LEAD':
           bucket.leads += 1;
@@ -212,6 +301,7 @@ export class ReportingService {
         impressions: number;
         views: number;
         clicks: number;
+        saves: number;
         leads: number;
         redemptions: number;
         conversions: number;
@@ -227,6 +317,7 @@ export class ReportingService {
         impressions: 0,
         views: 0,
         clicks: 0,
+        saves: 0,
         leads: 0,
         redemptions: 0,
         conversions: 0,
@@ -245,6 +336,9 @@ export class ReportingService {
           break;
         case 'CLICK':
           entry.clicks += count;
+          break;
+        case 'SAVE':
+          entry.saves += count;
           break;
         case 'LEAD':
           entry.leads += count;
@@ -279,6 +373,7 @@ export class ReportingService {
           impressions: 0,
           views: 0,
           clicks: 0,
+          saves: 0,
           leads: 0,
           redemptions: 0,
           conversions: 0,
@@ -320,9 +415,13 @@ export class ReportingService {
     lines.push(`Impressions,${overview.impressions}`);
     lines.push(`Offer views,${overview.views}`);
     lines.push(`Clicks,${overview.clicks}`);
+    lines.push(`Saves,${overview.saves}`);
     lines.push(`Unique sessions,${overview.uniqueSessions}`);
+    lines.push(`Identified customers,${overview.identifiedCustomers}`);
+    lines.push(`Returning customers,${overview.returningCustomers}`);
     lines.push(`Leads,${overview.leads}`);
     lines.push(`Redemptions,${overview.redemptions}`);
+    lines.push(`Coupon redemptions,${overview.couponRedemptions}`);
     lines.push(`Confirmed sales,${overview.conversions}`);
     lines.push(`Confirmed value (pence),${overview.conversionValueCents}`);
     lines.push('');

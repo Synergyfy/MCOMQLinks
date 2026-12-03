@@ -44,15 +44,19 @@ The following are no longer part of MCOM Links:
 - `AgentCommLog` and `PromotionalItem.preparedByAgentId`.
 - Agent/Account Manager roles in MCOM Links role constants.
 
-The business-facing support chat was removed from navigation because it
-represented local business ↔ agent communication. Business ↔ agent / Account
-Manager work must go through 247GBS Affiliates via a backend integration.
+The original business-facing support chat was removed because it represented
+local business ↔ agent communication. Phase 5 reintroduces a deliberately
+different **247GBS support desk**: threaded business ↔ support conversations
+handled by admins, with no Agent/Account Manager identity, assignment or
+performance data. Business ↔ agent / Account Manager work still goes through
+247GBS Affiliates via a backend integration.
 
 ## 3. What stays in MCOM Links
 
 - Business profile, catalog, offers/coupons, approvals, campaign requests.
 - Business participation visibility (High Street / group status, without
   configuring rotators).
+- The 247GBS support desk (business ↔ support, admin-handled).
 - Notifications and audit logging for business/admin actions.
 - The local ADMIN console.
 

@@ -9,6 +9,8 @@ import { JwtService } from '@nestjs/jwt';
 import axios from 'axios';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { DevCustomerLoginDto } from './dto/dev-customer-login.dto';
+import { FEATURES } from '../config/feature-flags';
 import { PrismaService } from '../prisma/prisma.service';
 import { hashPassword, verifyPassword } from './password.util';
 
@@ -85,6 +87,53 @@ export class AuthService {
         name: user.name,
         role: user.role,
         postalCode: user.postalCode,
+      },
+    };
+  }
+
+  /**
+   * Local-only customer login for acceptance and demos. This endpoint is
+   * hard-disabled in production and requires FEATURE_CUSTOMER_DEV_LOGIN.
+   */
+  async customerDevLogin(dto: DevCustomerLoginDto) {
+    if (
+      process.env.NODE_ENV === 'production' ||
+      !FEATURES.customerDevLogin ||
+      !FEATURES.customerAccounts
+    ) {
+      throw new ForbiddenException('Not available');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.toLowerCase() },
+    });
+    if (
+      !user ||
+      user.role !== 'CUSTOMER' ||
+      !(await verifyPassword(dto.password, user.password))
+    ) {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+
+    const profile = await this.prisma.customerProfile.findUnique({
+      where: { userId: user.id },
+    });
+    if (!profile || profile.status !== 'active') {
+      throw new ForbiddenException('Customer account is not active');
+    }
+
+    return {
+      access_token: this.jwtService.sign({
+        email: user.email,
+        sub: user.id,
+        role: user.role,
+      }),
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        permissions: {},
       },
     };
   }

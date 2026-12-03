@@ -87,6 +87,9 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
         { label: 'Campaigns', path: '/dashboard/campaigns', icon: 'campaigns' },
         { label: 'QR & Links', path: '/dashboard/qr-codes', icon: 'qr' },
         { label: 'Performance', path: '/dashboard/analytics', icon: 'analytics' },
+        { label: 'Support', path: '/dashboard/support', icon: 'settings' },
+        { label: 'Notifications', path: '/dashboard/notifications', icon: 'offers' },
+        { label: 'Audit history', path: '/dashboard/audit', icon: 'analytics' },
         { label: 'Plans & Billing', path: '/dashboard/billing', icon: 'billing' },
         { label: 'Settings', path: '/dashboard/settings', icon: 'settings' },
     ]

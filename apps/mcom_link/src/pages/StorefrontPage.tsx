@@ -15,6 +15,7 @@ import StorefrontHeader from '../components/StorefrontHeader'
 import OfferCard from '../components/OfferCard'
 import CTAButton from '../components/CTAButton'
 import TrustBadge from '../components/TrustBadge'
+import ConsentBanner from '../components/ConsentBanner'
 import StorefrontFooter from '../components/StorefrontFooter'
 import LoadingScreen from './LoadingScreen'
 import FallbackPage from './FallbackPage'
@@ -343,6 +344,7 @@ export default function StorefrontPage() {
                 <TrustBadge />
                 <StorefrontFooter />
             </div>
+            <ConsentBanner />
         </div>
     )
 }

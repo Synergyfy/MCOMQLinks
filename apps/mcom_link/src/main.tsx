@@ -24,6 +24,20 @@ import LoginPage from './pages/LoginPage.tsx'
 import AdminLoginPage from './pages/AdminLoginPage.tsx'
 import McomCallbackPage from './pages/McomCallbackPage.tsx'
 import PricingPage from './pages/PricingPage.tsx'
+import PrivacyPage from './pages/PrivacyPage.tsx'
+
+// Customer Pages
+import CustomerLoginPage from './pages/customer/CustomerLoginPage.tsx'
+import CustomerDashboardPage from './pages/customer/CustomerDashboardPage.tsx'
+import CustomerDiscoverPage from './pages/customer/CustomerDiscoverPage.tsx'
+import CustomerSavedOffersPage from './pages/customer/CustomerSavedOffersPage.tsx'
+import CustomerCouponsPage from './pages/customer/CustomerCouponsPage.tsx'
+import CustomerRedemptionsPage from './pages/customer/CustomerRedemptionsPage.tsx'
+import CustomerActivityPage from './pages/customer/CustomerActivityPage.tsx'
+import CustomerFollowsPage from './pages/customer/CustomerFollowsPage.tsx'
+import CustomerNotificationsPage from './pages/customer/CustomerNotificationsPage.tsx'
+import CustomerPrivacyPage from './pages/customer/CustomerPrivacyPage.tsx'
+import CustomerSettingsPage from './pages/customer/CustomerSettingsPage.tsx'
 
 // Dashboard Pages
 import DashboardHome from './pages/dashboard/DashboardHome.tsx'
@@ -35,6 +49,9 @@ import AnalyticsPage from './pages/dashboard/AnalyticsPage.tsx'
 import QrCodesPage from './pages/dashboard/QrCodesPage.tsx'
 import SettingsPage from './pages/dashboard/SettingsPage.tsx'
 import BillingPage from './pages/dashboard/BillingPage.tsx'
+import SupportPage from './pages/dashboard/SupportPage.tsx'
+import BusinessAuditPage from './pages/dashboard/BusinessAuditPage.tsx'
+import BusinessNotificationsPage from './pages/dashboard/BusinessNotificationsPage.tsx'
 
 // Admin Pages
 import AdminDashboard from './pages/admin/AdminDashboard.tsx'
@@ -59,6 +76,9 @@ import AdApprovalPage from './pages/admin/AdApproval.tsx'
 import PlanConfig from './pages/admin/PlanConfig.tsx'
 import AdminPromoControl from './pages/admin/AdminPromoControl.tsx'
 import AdminHomePageCMS from './pages/admin/AdminHomePageCMS.tsx'
+import AdminCustomersPage from './pages/admin/AdminCustomersPage.tsx'
+import AdminSupportPage from './pages/admin/AdminSupportPage.tsx'
+import AdminOperationsPage from './pages/admin/AdminOperationsPage.tsx'
 import PromoPricingPage from './pages/PromoPricingPage.tsx'
 
 createRoot(document.getElementById('root')!).render(
@@ -71,8 +91,10 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/pricing" element={<PricingPage />} />
           <Route path="/pricing/promo" element={<PromoPricingPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/customer/login" element={<CustomerLoginPage />} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/auth/mcom/callback" element={<McomCallbackPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
 
           {/* Rotator Storefront Routes (Dynamic) */}
           <Route path="/h/:slug" element={<StorefrontPage />} />
@@ -88,6 +110,19 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/redeem/:offerId" element={<RedeemPage />} />
           <Route path="/confirmed/:offerId" element={<ConfirmationPage />} />
 
+          {/* Customer Account Routes (optional; public browsing never requires auth) */}
+          <Route path="/account" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerDashboardPage /></ProtectedRoute>} />
+          <Route path="/account/discover" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerDiscoverPage /></ProtectedRoute>} />
+          <Route path="/account/saved" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerSavedOffersPage /></ProtectedRoute>} />
+          <Route path="/account/coupons" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerCouponsPage /></ProtectedRoute>} />
+          <Route path="/account/redemptions" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerRedemptionsPage /></ProtectedRoute>} />
+          <Route path="/account/activity" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerActivityPage /></ProtectedRoute>} />
+          <Route path="/account/businesses" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerFollowsPage kind="businesses" /></ProtectedRoute>} />
+          <Route path="/account/groups" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerFollowsPage kind="groups" /></ProtectedRoute>} />
+          <Route path="/account/notifications" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerNotificationsPage /></ProtectedRoute>} />
+          <Route path="/account/privacy" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerPrivacyPage /></ProtectedRoute>} />
+          <Route path="/account/settings" element={<ProtectedRoute roles={['CUSTOMER']} loginPath="/customer/login"><CustomerSettingsPage /></ProtectedRoute>} />
+
           {/* Business Owner Dashboard Routes */}
           <Route path="/dashboard" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><DashboardHome /></ProtectedRoute>} />
           <Route path="/dashboard/products" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><ProductsServicesPage /></ProtectedRoute>} />
@@ -98,6 +133,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/dashboard/analytics" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><AnalyticsPage /></ProtectedRoute>} />
           <Route path="/dashboard/settings" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><SettingsPage /></ProtectedRoute>} />
           <Route path="/dashboard/billing" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><BillingPage /></ProtectedRoute>} />
+          <Route path="/dashboard/support" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><SupportPage /></ProtectedRoute>} />
+          <Route path="/dashboard/audit" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><BusinessAuditPage /></ProtectedRoute>} />
+          <Route path="/dashboard/notifications" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><BusinessNotificationsPage /></ProtectedRoute>} />
           <Route path="/dashboard/membership" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><BillingPage /></ProtectedRoute>} />
 
           {/* Admin Platform Routes */}
@@ -123,6 +161,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/admin/plans" element={<ProtectedRoute roles={['ADMIN']}><PlanConfig /></ProtectedRoute>} />
           <Route path="/admin/promo" element={<ProtectedRoute roles={['ADMIN']}><AdminPromoControl /></ProtectedRoute>} />
           <Route path="/admin/home-cms" element={<ProtectedRoute roles={['ADMIN']}><AdminHomePageCMS /></ProtectedRoute>} />
+          <Route path="/admin/customers" element={<ProtectedRoute roles={['ADMIN']}><AdminCustomersPage /></ProtectedRoute>} />
+          <Route path="/admin/support" element={<ProtectedRoute roles={['ADMIN']}><AdminSupportPage /></ProtectedRoute>} />
+          <Route path="/admin/operations" element={<ProtectedRoute roles={['ADMIN']}><AdminOperationsPage /></ProtectedRoute>} />
 
           {/* Global Fallback Route */}
           <Route path="*" element={<FallbackPage />} />

@@ -554,6 +554,77 @@ export const CONVERSION_SOURCE = {
   WEBHOOK: 'WEBHOOK',
 } as const;
 
+// ---------------------------------------------------------------------------
+// Phase 5: customer accounts, consent, coupons and support
+// ---------------------------------------------------------------------------
+
+export const CUSTOMER_STATUS = {
+  ACTIVE: 'active',
+  SUSPENDED: 'suspended',
+  DELETED: 'deleted',
+} as const;
+
+export const CUSTOMER_STATUSES: readonly string[] = Object.values(
+  CUSTOMER_STATUS,
+);
+
+export const CONSENT_PURPOSE = {
+  ANALYTICS: 'analytics',
+  MARKETING: 'marketing',
+  ACCOUNT: 'account',
+} as const;
+
+export const CONSENT_PURPOSES: readonly string[] = Object.values(CONSENT_PURPOSE);
+
+export const CONSENT_RECORD_STATE = {
+  GRANTED: 'granted',
+  DENIED: 'denied',
+  WITHDRAWN: 'withdrawn',
+} as const;
+
+export const CONSENT_RECORD_STATES: readonly string[] = Object.values(
+  CONSENT_RECORD_STATE,
+);
+
+export const COUPON_REDEMPTION_STATUS = {
+  RECORDED: 'recorded',
+  VOIDED: 'voided',
+} as const;
+
+export const COUPON_REDEMPTION_SOURCE = {
+  CUSTOMER: 'CUSTOMER',
+  PUBLIC: 'PUBLIC',
+  ADMIN: 'ADMIN',
+} as const;
+
+export const SUPPORT_THREAD_STATUS = {
+  OPEN: 'open',
+  WAITING_BUSINESS: 'waiting_business',
+  WAITING_SUPPORT: 'waiting_support',
+  RESOLVED: 'resolved',
+} as const;
+
+export const SUPPORT_THREAD_STATUSES: readonly string[] = Object.values(
+  SUPPORT_THREAD_STATUS,
+);
+
+export const SUPPORT_AUTHOR_ROLE = {
+  BUSINESS: 'business',
+  SUPPORT: 'support',
+} as const;
+
+export function isCustomerStatus(value: string): boolean {
+  return CUSTOMER_STATUSES.includes(value);
+}
+
+export function isConsentPurpose(value: string): boolean {
+  return CONSENT_PURPOSES.includes(value);
+}
+
+export function isSupportThreadStatus(value: string): boolean {
+  return SUPPORT_THREAD_STATUSES.includes(value);
+}
+
 /** Legacy tracking aliases accepted by the old public routes. */
 export const LEGACY_TRACKING_EVENT_TYPE: Record<string, TrackingEventType> = {
   SCAN: TRACKING_EVENT_TYPE.IMPRESSION,

@@ -20,6 +20,11 @@ import { CampaignsModule } from './campaigns/campaigns.module';
 import { TrackingModule } from './tracking/tracking.module';
 import { QrModule } from './qr/qr.module';
 import { ReportingModule } from './analytics/reporting.module';
+import { CustomerModule } from './customer/customer.module';
+import { BusinessAuditModule } from './dashboard/audit/business-audit.module';
+import { AdminCustomersModule } from './admin/customers/admin-customers.module';
+import { AdminSupportModule } from './admin/support/admin-support.module';
+import { AdminOperationsModule } from './admin/operations/admin-operations.module';
 
 @Module({
   imports: [
@@ -43,6 +48,11 @@ import { ReportingModule } from './analytics/reporting.module';
     TrackingModule,
     QrModule,
     ReportingModule,
+    CustomerModule,
+    BusinessAuditModule,
+    AdminCustomersModule,
+    AdminSupportModule,
+    AdminOperationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

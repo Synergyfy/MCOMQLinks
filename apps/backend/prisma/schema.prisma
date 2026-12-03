@@ -24,6 +24,7 @@ model User {
   membership         Membership?
   membershipPayments MembershipPayment[]
   notifications      Notification[]
+  customerProfile    CustomerProfile?
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 }
@@ -175,6 +176,8 @@ model TrackingEvent {
   @@index([promotionalItemId, eventType, occurredAt])
   @@index([rotatorItemId, eventType, occurredAt])
   @@index([sessionId, occurredAt])
+  @@index([customerId, occurredAt])
+  @@index([customerId, eventType, occurredAt])
   @@index([occurredAt])
 }
 
@@ -194,6 +197,7 @@ model Lead {
   status            String   @default("new") // new | contacted | qualified | converted | invalid | withdrawn
   source            String   @default("CLAIM") // CLAIM | QUICK_CLAIM | MANUAL
   metadata          String?
+  customerId        String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -201,6 +205,7 @@ model Lead {
   @@index([campaignId, createdAt])
   @@index([qrCodeId, createdAt])
   @@index([status, createdAt])
+  @@index([customerId, createdAt])
 }
 
 model Conversion {
@@ -217,6 +222,7 @@ model Conversion {
   currency          String   @default("GBP")
   source            String   @default("MANUAL") // REDEMPTION | MANUAL | WEBHOOK
   externalReference String?
+  customerId        String?
   occurredAt        DateTime @default(now())
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
@@ -225,6 +231,7 @@ model Conversion {
   @@index([businessId, occurredAt])
   @@index([campaignId, occurredAt])
   @@index([status, occurredAt])
+  @@index([customerId, occurredAt])
 }
 
 model Offer {
@@ -266,12 +273,19 @@ model Offer {
 }
 
 model SupportMessage {
-  id        String   @id @default(uuid())
-  text      String
-  sender    String // 'user' or 'agent'
-  time      String // Using string for now to match frontend mock "Yesterday, 2:30 PM", or we could use DateTime
-  userId    String? // Optional for now, link to User if needed later
-  createdAt DateTime @default(now())
+  id         String         @id @default(uuid())
+  text       String
+  sender     String // legacy: 'user' or 'agent'; new rows also set authorRole
+  time       String // Using string for now to match frontend mock "Yesterday, 2:30 PM", or we could use DateTime
+  userId     String? // Optional for now, link to User if needed later
+  threadId   String?
+  thread     SupportThread? @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  authorRole String? // business | support
+  readAt     DateTime?
+  createdAt  DateTime       @default(now())
+
+  @@index([threadId, createdAt])
+  @@index([userId, createdAt])
 }
 
 model BusinessProfile {
@@ -310,6 +324,8 @@ model BusinessProfile {
   campaignParticipants CampaignParticipant[]
   businessRotators     Rotator[]
   campaignRequestItems CampaignRequestItem[]
+  customerFollows      CustomerBusinessFollow[]
+  supportThreads       SupportThread[]
   createdAt            DateTime              @default(now())
   updatedAt            DateTime              @updatedAt
 
@@ -401,6 +417,7 @@ model PromotionalItem {
   rotatorItems           RotatorItem[]
   campaignParticipants   CampaignParticipant[]
   campaignRequestItems   CampaignRequestItem[]
+  savedBy                SavedOffer[]
 
   @@index([businessId])
   @@index([brandId])
@@ -527,9 +544,10 @@ model Group {
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  memberships GroupMembership[]
-  campaigns   Campaign[]
-  rotators    Rotator[]
+  memberships     GroupMembership[]
+  campaigns       Campaign[]
+  rotators        Rotator[]
+  customerFollows CustomerGroupFollow[]
 
   @@index([status])
   @@index([highStreetId])
@@ -666,11 +684,13 @@ model Notification {
   title     String
   body      String?
   link      String?
+  dedupeKey String?   @unique
   readAt    DateTime?
   createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
   @@index([createdAt])
+  @@index([type, createdAt])
 }
 
 model AuditLog {
@@ -1009,4 +1029,129 @@ model AdUnit {
   clicks          Int      @default(0)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5: optional customer accounts, saved content, coupons and support
+// ---------------------------------------------------------------------------
+
+model CustomerProfile {
+  id              String   @id @default(uuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chsCustomerId   String?  @unique
+  displayName     String?
+  avatarUrl       String?
+  status          String   @default("active") // active | suspended | deleted
+  analyticsOptIn  Boolean  @default(false)
+  marketingOptIn  Boolean  @default(false)
+  accountOptIn    Boolean  @default(true)
+  lastLoginAt     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  savedOffers     SavedOffer[]
+  businessFollows CustomerBusinessFollow[]
+  groupFollows    CustomerGroupFollow[]
+  consents        CustomerConsent[]
+
+  @@index([status])
+}
+
+model SavedOffer {
+  id                String           @id @default(uuid())
+  customerId        String
+  customer          CustomerProfile  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  promotionalItemId String
+  promotionalItem   PromotionalItem  @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
+  createdAt         DateTime         @default(now())
+
+  @@unique([customerId, promotionalItemId])
+  @@index([customerId, createdAt])
+  @@index([promotionalItemId])
+}
+
+model CustomerBusinessFollow {
+  id         String          @id @default(uuid())
+  customerId String
+  customer   CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  businessId String
+  business   BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now())
+
+  @@unique([customerId, businessId])
+  @@index([customerId, createdAt])
+  @@index([businessId])
+}
+
+model CustomerGroupFollow {
+  id         String          @id @default(uuid())
+  customerId String
+  customer   CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  groupId    String
+  group      Group           @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now())
+
+  @@unique([customerId, groupId])
+  @@index([customerId, createdAt])
+  @@index([groupId])
+}
+
+model CouponRedemption {
+  id                String   @id @default(uuid())
+  customerId        String?
+  businessId        String?
+  campaignId        String?
+  groupId           String?
+  couponId          String
+  promotionalItemId String
+  code              String
+  status            String   @default("recorded") // recorded | voided
+  source            String   @default("CUSTOMER") // CUSTOMER | PUBLIC | ADMIN
+  idempotencyKey    String?
+  trackingEventId   String?  @unique
+  redeemedAt        DateTime @default(now())
+  voidedAt          DateTime?
+  voidedById        String?
+  metadata          String?
+  createdAt         DateTime @default(now())
+
+  @@unique([customerId, idempotencyKey])
+  @@index([customerId, redeemedAt])
+  @@index([couponId, customerId])
+  @@index([promotionalItemId, redeemedAt])
+  @@index([businessId, redeemedAt])
+  @@index([campaignId, redeemedAt])
+  @@index([status, redeemedAt])
+}
+
+model CustomerConsent {
+  id         String          @id @default(uuid())
+  customerId String
+  customer   CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  purpose    String // analytics | marketing | account
+  state      String // granted | denied | withdrawn
+  version    String
+  source     String // registration | account | storefront | admin
+  createdAt  DateTime        @default(now())
+
+  @@index([customerId, purpose, createdAt])
+}
+
+model SupportThread {
+  id            String          @id @default(uuid())
+  businessId    String
+  business      BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  subject       String
+  status        String          @default("open") // open | waiting_business | waiting_support | resolved
+  lastMessageAt DateTime        @default(now())
+  createdById   String?
+  resolvedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  messages SupportMessage[]
+
+  @@index([businessId, status])
+  @@index([status, lastMessageAt])
 }

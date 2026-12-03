@@ -51,6 +51,7 @@ export interface CreateLeadInput {
   consentState: string;
   consentVersion?: string;
   source?: 'CLAIM' | 'QUICK_CLAIM' | 'MANUAL';
+  customerId?: string | null;
   sessionId?: string;
   attributionToken?: string;
   rotatorItemId?: string;

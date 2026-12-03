@@ -6,6 +6,8 @@ import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import { api } from '../api/apiClient'
 import { getAttribution, recordRedemption } from '../api/tracking'
+import { customerApi, isCustomer, newIdempotencyKey } from '../api/customer'
+import ConsentBanner from '../components/ConsentBanner'
 import type { Offer } from '../types'
 import StorefrontFooter from '../components/StorefrontFooter'
 import FallbackPage from './FallbackPage'
@@ -24,6 +26,8 @@ export default function RedeemPage() {
 
     const [offer, setOffer] = useState<Offer | null>(null)
     const [loading, setLoading] = useState(true)
+    const [remaining, setRemaining] = useState<number | null>(null)
+    const [idempotencyKey] = useState(() => newIdempotencyKey())
 
     useEffect(() => {
         if (!offerId) return
@@ -42,14 +46,34 @@ export default function RedeemPage() {
                         isActive: data.status === 'approved',
                     })
 
-                    // Log canonical redemption event (STEP 8)
+                    // Log the redemption. Authenticated customers get a wallet
+                    // record with limits and idempotency; anonymous visitors
+                    // keep the privacy-safe public tracking event.
                     const attribution = getAttribution()
-                    recordRedemption({
-                        sessionId: attribution?.sessionId,
-                        attributionToken: attribution?.token,
-                        offerId,
-                        rotatorItemId: navigationState.rotatorItemId,
-                    }).catch(() => undefined)
+                    if (isCustomer() && data.couponId) {
+                        try {
+                            const result = await customerApi.redeemCoupon(
+                                data.couponId,
+                                {
+                                    idempotencyKey,
+                                    sessionId: attribution?.sessionId,
+                                    attributionToken: attribution?.token,
+                                },
+                            )
+                            if (typeof result?.remainingForCustomer === 'number') {
+                                setRemaining(result.remainingForCustomer)
+                            }
+                        } catch (error) {
+                            console.warn('Customer redemption failed:', error)
+                        }
+                    } else {
+                        recordRedemption({
+                            sessionId: attribution?.sessionId,
+                            attributionToken: attribution?.token,
+                            offerId,
+                            rotatorItemId: navigationState.rotatorItemId,
+                        }).catch(() => undefined)
+                    }
                 }
             } catch (e) {
                 console.error('Failed to fetch offer:', e)
@@ -118,6 +142,20 @@ export default function RedeemPage() {
                                 <p>{offer.redemptionInstructions}</p>
                             </div>
                         )}
+
+                        {remaining !== null && (
+                            <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.75rem' }}>
+                                Saved to your coupon wallet. {remaining} use{remaining === 1 ? '' : 's'} remaining for you.
+                            </p>
+                        )}
+                        {!isCustomer() && (
+                            <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.75rem' }}>
+                                <a href={`/customer/login?next=${encodeURIComponent(window.location.pathname)}`} style={{ color: '#2563eb', fontWeight: 700 }}>
+                                    Sign in
+                                </a>{' '}
+                                to keep this coupon and see it later.
+                            </p>
+                        )}
                     </div>
 
                     {/* Secondary suggestion (STEP 7: Optional secondary offer suggestion) */}
@@ -128,6 +166,7 @@ export default function RedeemPage() {
 
                 <StorefrontFooter />
             </div>
+            <ConsentBanner />
         </div>
     )
 }

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { TrackingService } from './tracking.service';
 import {
   PublicLeadDto,
@@ -31,7 +32,7 @@ function safeDestination(value?: string): string | null {
 
 @ApiTags('Public Tracking')
 @Controller('public')
-@UseGuards(ThrottlerGuard)
+@UseGuards(ThrottlerGuard, OptionalJwtAuthGuard)
 export class PublicTrackingController {
   constructor(private readonly tracking: TrackingService) {}
 
@@ -59,17 +60,21 @@ export class PublicTrackingController {
       ipHash: this.tracking.hashValue(req?.ip),
       consentState: dto.consentState,
       consentVersion: dto.consentVersion,
+      customerUserId: req?.user?.id ?? null,
       metadata,
     });
   }
 
   @Post('leads')
   @ApiOperation({ summary: 'Capture a consenting lead' })
-  createLead(
+  async createLead(
     @Body() dto: PublicLeadDto,
     @Req() req: any,
     @Headers('user-agent') userAgent?: string,
   ) {
+    const customerId = await this.tracking.resolveConsentedCustomerId(
+      req?.user?.id,
+    );
     return this.tracking.createLead({
       name: dto.name,
       email: dto.email,
@@ -77,6 +82,7 @@ export class PublicTrackingController {
       consentState: dto.consentState,
       consentVersion: dto.consentVersion,
       source: dto.source,
+      customerId,
       sessionId: dto.sessionId,
       attributionToken: dto.attributionToken,
       rotatorItemId: dto.rotatorItemId,
@@ -101,6 +107,7 @@ export class PublicTrackingController {
       device: dto.device ?? userAgent,
       userAgentHash: this.tracking.hashValue(userAgent),
       ipHash: this.tracking.hashValue(req?.ip),
+      customerUserId: req?.user?.id ?? null,
       metadata: dto.metadata,
     });
   }

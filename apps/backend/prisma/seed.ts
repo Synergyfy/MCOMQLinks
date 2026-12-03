@@ -239,6 +239,14 @@ async function main() {
     // 2. Clear old data
     await prisma.notification.deleteMany();
     await prisma.auditLog.deleteMany();
+    await prisma.couponRedemption.deleteMany();
+    await prisma.savedOffer.deleteMany();
+    await prisma.customerBusinessFollow.deleteMany();
+    await prisma.customerGroupFollow.deleteMany();
+    await prisma.customerConsent.deleteMany();
+    await prisma.supportMessage.deleteMany();
+    await prisma.supportThread.deleteMany();
+    await prisma.customerProfile.deleteMany();
     await prisma.conversion.deleteMany();
     await prisma.lead.deleteMany();
     await prisma.trackingEvent.deleteMany();
@@ -265,7 +273,6 @@ async function main() {
     await prisma.businessProfile.deleteMany();
     await prisma.activity.deleteMany();
     await prisma.offer.deleteMany();
-    await prisma.supportMessage.deleteMany();
 
     // 2. Business fixtures and a real High Street. Agents and Account
     // Managers live in the 247GBS Affiliates platform, not here.
@@ -1080,6 +1087,288 @@ async function main() {
             },
         });
     }
+
+    // 6. Phase 5 fixtures: optional customer accounts, saved content,
+    // coupon wallet, support desk and operational alerts.
+    const customerUser = await prisma.user.upsert({
+        where: { email: 'customer@mcomlinks.com' },
+        update: { role: 'CUSTOMER', name: 'Demo Customer' },
+        create: {
+            email: 'customer@mcomlinks.com',
+            password: seededPassword,
+            name: 'Demo Customer',
+            role: 'CUSTOMER',
+        },
+    });
+    const secondCustomerUser = await prisma.user.upsert({
+        where: { email: 'customer2@mcomlinks.com' },
+        update: { role: 'CUSTOMER', name: 'Second Customer' },
+        create: {
+            email: 'customer2@mcomlinks.com',
+            password: seededPassword,
+            name: 'Second Customer',
+            role: 'CUSTOMER',
+        },
+    });
+
+    const customer = await prisma.customerProfile.create({
+        data: {
+            userId: customerUser.id,
+            displayName: 'Demo Customer',
+            analyticsOptIn: true,
+            marketingOptIn: false,
+            accountOptIn: true,
+            lastLoginAt: new Date(),
+        },
+    });
+    await prisma.customerProfile.create({
+        data: {
+            userId: secondCustomerUser.id,
+            displayName: 'Second Customer',
+            analyticsOptIn: false,
+            marketingOptIn: false,
+            accountOptIn: true,
+        },
+    });
+
+    await prisma.customerConsent.createMany({
+        data: [
+            {
+                customerId: customer.id,
+                purpose: 'analytics',
+                state: 'granted',
+                version: '2026-12-03',
+                source: 'registration',
+            },
+            {
+                customerId: customer.id,
+                purpose: 'marketing',
+                state: 'denied',
+                version: '2026-12-03',
+                source: 'registration',
+            },
+            {
+                customerId: customer.id,
+                purpose: 'account',
+                state: 'granted',
+                version: '2026-12-03',
+                source: 'registration',
+            },
+        ],
+    });
+
+    await prisma.savedOffer.createMany({
+        data: [
+            { customerId: customer.id, promotionalItemId: fashionCouponPromotion.id },
+            { customerId: customer.id, promotionalItemId: bellaSpringPromotion.id },
+        ],
+    });
+
+    await prisma.customerBusinessFollow.create({
+        data: { customerId: customer.id, businessId: businesses.bella.profileId },
+    });
+    await prisma.customerGroupFollow.create({
+        data: { customerId: customer.id, groupId: group.id },
+    });
+
+    const fashionCoupon = await prisma.coupon.findUnique({
+        where: { promotionalItemId: fashionCouponPromotion.id },
+    });
+    if (fashionCoupon) {
+        await prisma.couponRedemption.create({
+            data: {
+                customerId: customer.id,
+                businessId: businesses.fashion.profileId,
+                couponId: fashionCoupon.id,
+                promotionalItemId: fashionCouponPromotion.id,
+                code: fashionCoupon.code,
+                status: 'recorded',
+                source: 'CUSTOMER',
+                metadata: JSON.stringify({ businessId: businesses.fashion.profileId }),
+            },
+        });
+    }
+
+    const expiringPromotion = await prisma.promotionalItem.create({
+        data: {
+            businessId: businesses.bella.profileId,
+            itemType: 'OFFER',
+            title: 'Weekend Flash Discount',
+            shortDescription: 'A short-lived offer used to exercise expiry reminders.',
+            status: 'approved',
+            startDate: new Date(now - 2 * 24 * 60 * 60 * 1000),
+            endDate: new Date(now + 5 * 24 * 60 * 60 * 1000),
+            submittedAt: new Date(now - 3 * 24 * 60 * 60 * 1000),
+            approvedAt: new Date(now - 2 * 24 * 60 * 60 * 1000),
+            approvedById: demoAdmin.id,
+            createdById: businesses.bella.userId,
+        },
+    });
+
+    await prisma.campaign.create({
+        data: {
+            slug: 'bella-flash-weekend-alert',
+            name: 'Bella Flash Weekend',
+            campaignType: 'BUSINESS',
+            businessId: businesses.bella.profileId,
+            status: 'active',
+            startDate: new Date(now - 2 * 24 * 60 * 60 * 1000),
+            endDate: new Date(now + 5 * 24 * 60 * 60 * 1000),
+            createdById: demoAdmin.id,
+        },
+    });
+
+    await prisma.approval.create({
+        data: {
+            entityType: 'PROMOTIONAL_ITEM',
+            entityId: expiringPromotion.id,
+            status: 'pending',
+            requestedById: businesses.bella.userId,
+            createdAt: new Date(now - 3 * 24 * 60 * 60 * 1000),
+        },
+    });
+
+    await prisma.rotator.create({
+        data: {
+            // A deliberately empty SPECIAL rotator used only to exercise the
+            // zero-content operations alert. It must not share a High Street
+            // context with the live Phase 2 rotator.
+            slug: 'seed-empty-rotator',
+            name: 'Empty Alert Rotator',
+            rotatorType: 'SPECIAL',
+            status: 'active',
+            strategy: 'sequential',
+            createdById: demoAdmin.id,
+        },
+    });
+
+    const supportThread = await prisma.supportThread.create({
+        data: {
+            businessId: businesses.bella.profileId,
+            subject: 'Help updating our spring offer',
+            status: 'waiting_support',
+            createdById: businesses.bella.userId,
+            lastMessageAt: new Date(now - 2 * 24 * 60 * 60 * 1000),
+            messages: {
+                create: [
+                    {
+                        text: 'Could you help us update the spring offer image?',
+                        sender: 'user',
+                        authorRole: 'business',
+                        userId: businesses.bella.userId,
+                        time: '2 days ago, 10:15 AM',
+                        createdAt: new Date(now - 2 * 24 * 60 * 60 * 1000),
+                    },
+                    {
+                        text: 'We are checking the artwork now and will confirm today.',
+                        sender: 'agent',
+                        authorRole: 'support',
+                        userId: demoAdmin.id,
+                        time: '2 days ago, 2:30 PM',
+                        createdAt: new Date(now - 2 * 24 * 60 * 60 * 1000 + 4 * 60 * 60 * 1000),
+                    },
+                ],
+            },
+        },
+    });
+
+    await prisma.auditLog.create({
+        data: {
+            actorId: demoAdmin.id,
+            actorRole: 'ADMIN',
+            action: 'PROMOTIONAL_ITEM_APPROVED',
+            entityType: 'PromotionalItem',
+            entityId: bellaSpringPromotion.id,
+            businessId: businesses.bella.profileId,
+        },
+    });
+
+    await prisma.notification.createMany({
+        data: [
+            {
+                userId: customerUser.id,
+                type: 'customer_welcome',
+                title: 'Welcome to MCOMLinks',
+                body: 'Save offers, follow businesses and keep your coupons in one place.',
+                link: '/account',
+            },
+            {
+                userId: customerUser.id,
+                type: 'coupon_expiring',
+                title: 'Your STYLE10 coupon is still available',
+                body: 'Check the terms before it expires.',
+                link: '/account/coupons',
+            },
+            {
+                userId: businesses.bella.userId,
+                type: 'support_reply',
+                title: '247GBS Support replied: Help updating our spring offer',
+                body: 'We are checking the artwork now and will confirm today.',
+                link: `/dashboard/support/${supportThread.id}`,
+            },
+        ],
+    });
+
+    const customerEvents = [
+        {
+            eventKey: 'seed-customer-qr-scan',
+            eventType: 'QR_SCAN',
+            occurredAt: new Date(now - 6 * 60 * 60 * 1000),
+            sessionId: 'seed-customer-session',
+            customerId: customer.id,
+            qrCodeId: peckhamQr?.id ?? null,
+            dynamicLinkId: peckhamQr?.currentDynamicLinkId ?? null,
+            consentState: 'granted',
+        },
+        {
+            eventKey: 'seed-customer-offer-view',
+            eventType: 'OFFER_VIEW',
+            occurredAt: new Date(now - 5 * 60 * 60 * 1000),
+            sessionId: 'seed-customer-session',
+            customerId: customer.id,
+            promotionalItemId: fashionCouponPromotion.id,
+            businessId: businesses.fashion.profileId,
+            consentState: 'granted',
+        },
+        {
+            eventKey: 'seed-customer-click',
+            eventType: 'CLICK',
+            occurredAt: new Date(now - 4 * 60 * 60 * 1000),
+            sessionId: 'seed-customer-session',
+            customerId: customer.id,
+            promotionalItemId: fashionCouponPromotion.id,
+            businessId: businesses.fashion.profileId,
+            consentState: 'granted',
+        },
+        {
+            eventKey: 'seed-customer-save',
+            eventType: 'SAVE',
+            occurredAt: new Date(now - 3 * 60 * 60 * 1000),
+            sessionId: 'seed-customer-session',
+            customerId: customer.id,
+            promotionalItemId: fashionCouponPromotion.id,
+            businessId: businesses.fashion.profileId,
+            consentState: 'granted',
+        },
+        {
+            eventKey: 'seed-customer-redemption',
+            eventType: 'REDEMPTION',
+            occurredAt: new Date(now - 2 * 60 * 60 * 1000),
+            sessionId: 'seed-customer-session',
+            customerId: customer.id,
+            promotionalItemId: fashionCouponPromotion.id,
+            businessId: businesses.fashion.profileId,
+            consentState: 'granted',
+        },
+    ];
+    await prisma.trackingEvent.createMany({
+        data: customerEvents,
+        skipDuplicates: true,
+    });
+
+    console.log(
+        'Created Phase 5 fixtures: customer, saved offers, follows, coupon wallet, support thread and operations alerts.',
+    );
 
     console.log('Seeding finished.');
 }

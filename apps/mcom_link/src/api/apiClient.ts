@@ -28,10 +28,19 @@ export async function apiRequest<T>(
     });
 
     if (!response.ok) {
-        if (response.status === 401) {
+        if (response.status === 401 && !endpoint.startsWith('/auth/')) {
+            let loginPath = '/login';
+            try {
+                const stored = localStorage.getItem('user');
+                const role = stored ? JSON.parse(stored)?.role : null;
+                if (role === 'CUSTOMER') loginPath = '/customer/login';
+                else if (role === 'ADMIN') loginPath = '/admin/login';
+            } catch {
+                // fall through to the business login
+            }
             localStorage.removeItem('access_token');
             localStorage.removeItem('user');
-            window.location.href = '/login';
+            window.location.href = loginPath;
         }
         const error = await response.json().catch(() => ({ message: 'An unknown error occurred' }));
         throw new Error(error.message || 'API request failed');

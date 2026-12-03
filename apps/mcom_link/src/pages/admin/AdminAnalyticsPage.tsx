@@ -5,9 +5,11 @@ import {
     downloadAnalyticsCsv,
     getAdminBreakdown,
     getAdminConversions,
+    getAdminFunnel,
     getAdminLeads,
     getAdminOverview,
     getAdminTimeseries,
+    type AnalyticsFunnel,
     type AnalyticsOverview,
 } from '../../api/analytics'
 
@@ -22,9 +24,13 @@ const METRICS: Array<{ key: keyof AnalyticsOverview; label: string }> = [
     { key: 'impressions', label: 'Impressions' },
     { key: 'views', label: 'Offer views' },
     { key: 'clicks', label: 'Clicks' },
+    { key: 'saves', label: 'Saves' },
     { key: 'uniqueSessions', label: 'Unique sessions' },
+    { key: 'identifiedCustomers', label: 'Signed-in customers' },
+    { key: 'returningCustomers', label: 'Returning customers' },
     { key: 'leads', label: 'Leads' },
     { key: 'redemptions', label: 'Redemptions' },
+    { key: 'couponRedemptions', label: 'Coupon redemptions' },
     { key: 'conversions', label: 'Confirmed sales' },
 ]
 
@@ -35,6 +41,7 @@ export default function AdminAnalyticsPage() {
     const [overview, setOverview] = useState<AnalyticsOverview | null>(null)
     const [series, setSeries] = useState<any[]>([])
     const [breakdown, setBreakdown] = useState<any>(null)
+    const [funnel, setFunnel] = useState<AnalyticsFunnel | null>(null)
     const [leads, setLeads] = useState<any[]>([])
     const [conversions, setConversions] = useState<any[]>([])
     const [tab, setTab] = useState<'overview' | 'leads' | 'conversions'>('overview')
@@ -57,17 +64,19 @@ export default function AdminAnalyticsPage() {
     const load = async () => {
         try {
             setLoading(true)
-            const [overviewData, seriesData, breakdownData, leadData, conversionData] =
+            const [overviewData, seriesData, breakdownData, funnelData, leadData, conversionData] =
                 await Promise.all([
                     getAdminOverview(filters),
                     getAdminTimeseries({ from, to, interval: 'day' }),
                     getAdminBreakdown(filters),
+                    getAdminFunnel({ from, to }),
                     getAdminLeads({ from, to, limit: 50 }),
                     getAdminConversions({ from, to }),
                 ])
             setOverview(overviewData)
             setSeries(seriesData)
             setBreakdown(breakdownData)
+            setFunnel(funnelData)
             setLeads(leadData.items ?? [])
             setConversions(conversionData)
             setError(null)
@@ -191,6 +200,23 @@ export default function AdminAnalyticsPage() {
                             </div>
                         ))}
                     </div>
+
+                    {funnel && (
+                        <div className="db-card" style={{ marginBottom: '1rem' }}>
+                            <h2 className="db-card-title">Customer funnel</h2>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.5rem' }}>
+                                {funnel.steps.map((step) => (
+                                    <div key={step.key} style={{ padding: '0.7rem', background: '#f8fafc', borderRadius: '0.6rem' }}>
+                                        <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 800 }}>{step.label}</div>
+                                        <div style={{ fontSize: '1.25rem', fontWeight: 900 }}>{step.value.toLocaleString()}</div>
+                                    </div>
+                                ))}
+                            </div>
+                            <p style={{ fontSize: '0.7rem', color: '#94a3b8', marginBottom: 0 }}>
+                                Redemptions are recorded coupon uses, not confirmed sales.
+                            </p>
+                        </div>
+                    )}
 
                     <div className="db-card" style={{ marginBottom: '1rem' }}>
                         <h2 className="db-card-title">Daily trend</h2>

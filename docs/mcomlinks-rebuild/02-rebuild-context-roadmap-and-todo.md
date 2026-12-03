@@ -969,6 +969,10 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 
 ## Phase 5 — Customer and Operational Improvements (source Phase 5)
 
+**Status:** ✅ Complete 2026-12-03, including product-owner sign-off. See
+[`19-phase-5-implementation.md`](./19-phase-5-implementation.md) and
+[`20-phase-5-acceptance-report.md`](./20-phase-5-acceptance-report.md).
+
 **Goal:** Add optional customer accounts and complete operational support.
 
 **Scope:**
@@ -977,8 +981,8 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 - Optional customer dashboard.
 - Saved offers, coupons, redemptions, followed businesses, groups, QR activity, notifications.
 - Coupon management and redemption integration.
-- Business ↔ AM/Agent messaging and support improvements.
-- Agent/AM performance reporting.
+- Business ↔ 247GBS support desk (AM/Agent identities remain in 247GBS
+  Affiliates under D10).
 - Advanced campaign analytics.
 - Privacy/consent UX.
 
@@ -987,8 +991,10 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 - Public browsing remains available without registration.
 - Registered customers can save/revisit offers and view coupons/redemptions.
 - Redemption activity is recorded where supported.
-- AM/Agent performance and business support are visible.
+- Business support, operational alerts and business audit views are visible.
 - Consent and privacy behavior is documented and tested.
+- AM/Agent performance reporting remains an `INT-01` deliverable, not a local
+  MCOM Links surface.
 
 ## Phase 6 — Launch Readiness and Hardening
 
@@ -1330,39 +1336,39 @@ Evidence: [13-phase-3-implementation.md](./13-phase-3-implementation.md) · [14-
 
 ### Customer accounts
 
-- [ ] **P5-01** Confirm customer identity source and CHS consumer registration flow.
-- [ ] **P5-02** Add `CUSTOMER` role and `CustomerProfile`.
-- [ ] **P5-03** Add optional registration without blocking public browsing.
-- [ ] **P5-04** Build customer dashboard: Overview, Discover Offers, Saved Offers, QR Activity, Coupons, Redemptions, Followed Businesses, Groups, Notifications, Account.
-- [ ] **P5-05** Add saved offers.
-- [ ] **P5-06** Add coupon wallet and conditions.
-- [ ] **P5-07** Add redemption records where supported.
-- [ ] **P5-08** Add followed businesses.
-- [ ] **P5-09** Add customer group discovery/following.
-- [ ] **P5-10** Add customer QR activity with privacy controls.
-- [ ] **P5-11** Add customer notifications.
+- [x] **P5-01** Confirm customer identity source and CHS consumer registration flow. Implemented with a distinct CHS consumer intent and feature flag.
+- [x] **P5-02** Add `CUSTOMER` role and `CustomerProfile`.
+- [x] **P5-03** Add optional registration without blocking public browsing.
+- [x] **P5-04** Build customer dashboard: Overview, Discover Offers, Saved Offers, QR Activity, Coupons, Redemptions, Followed Businesses, Groups, Notifications, Account.
+- [x] **P5-05** Add saved offers.
+- [x] **P5-06** Add coupon wallet and conditions.
+- [x] **P5-07** Add redemption records where supported, with limits and idempotency.
+- [x] **P5-08** Add followed businesses.
+- [x] **P5-09** Add customer group discovery/following.
+- [x] **P5-10** Add customer QR activity with privacy controls.
+- [x] **P5-11** Add customer notifications.
 
 ### Operations and support
 
-- [ ] **P5-12** Add AM/Agent messaging and support conversation improvements.
-- [ ] **P5-13** Add AM performance reporting across portfolio.
-- [ ] **P5-14** Add Agent performance reporting.
-- [ ] **P5-15** Add advanced campaign analytics.
-- [ ] **P5-16** Add expiry and renewal reminders for content/campaigns.
-- [ ] **P5-17** Add operational alerts for zero-content rotators and stalled tasks.
-- [ ] **P5-18** Add business and task audit views.
-- [ ] **P5-19** Add privacy policy/consent UX and data export/delete workflows where required.
-- [ ] **P5-20** Verify customer data access is scoped and auditable.
+- [x] **P5-12** Add business ↔ 247GBS support threads, admin replies, statuses and notifications. **Revised by D10/D14: no AM/Agent messaging.**
+- [ ] **P5-13** Add AM performance reporting across portfolio. **Deferred to `INT-01`; requires reversing D10.**
+- [ ] **P5-14** Add Agent performance reporting. **Deferred to `INT-01`; requires reversing D10.**
+- [x] **P5-15** Add advanced campaign analytics: funnel, saves/follows, coupon redemptions and returning customers.
+- [x] **P5-16** Add expiry and renewal reminders for content, campaigns and subscriptions.
+- [x] **P5-17** Add operational alerts for zero-content rotators, overdue approvals and support queues. **Revised: no local tasks exist.**
+- [x] **P5-18** Add business audit views. **Revised: task audit is out of scope because tasks were removed by D10.**
+- [x] **P5-19** Add privacy policy/consent UX and data export/delete workflows.
+- [x] **P5-20** Verify customer data access is scoped and auditable.
 
 ### Phase 5 verification
 
-- [ ] **P5-21** Browse offers without registering.
-- [ ] **P5-22** Register and save/revisit an offer.
-- [ ] **P5-23** View coupons and redemptions.
-- [ ] **P5-24** Follow a business and a group.
-- [ ] **P5-25** Verify AM/Agent performance views.
-- [ ] **P5-26** Verify consent and privacy behavior.
-- [ ] **P5-27** Obtain product owner sign-off.
+- [x] **P5-21** Browse offers without registering.
+- [x] **P5-22** Register and save/revisit an offer.
+- [x] **P5-23** View coupons and redemptions.
+- [x] **P5-24** Follow a business and a group.
+- [x] **P5-25** Verify the support desk, notifications, business audit and operations views.
+- [x] **P5-26** Verify consent and privacy behavior.
+- [x] **P5-27** Obtain product owner sign-off. Signed off 2026-12-03; evidence in [`20-phase-5-acceptance-report.md`](./20-phase-5-acceptance-report.md).
 
 ## Phase 6 — Launch Readiness and Hardening
 

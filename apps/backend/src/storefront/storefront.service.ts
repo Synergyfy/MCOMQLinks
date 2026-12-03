@@ -90,6 +90,7 @@ export class StorefrontService {
       ctaType: item.ctaType,
       leadDestination: item.destinationUrl ?? '',
       redirectUrl: item.destinationUrl ?? '',
+      couponId: item.coupon?.id ?? null,
       redemptionCode: item.coupon?.code ?? null,
       redemptionInstructions:
         item.offerDetail?.redemptionInstructions ?? null,

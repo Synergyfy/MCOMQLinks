@@ -39,6 +39,12 @@ export class AdminAnalyticsController {
     return this.reporting.overview(filters);
   }
 
+  @Get('funnel')
+  @ApiOperation({ summary: 'Network funnel including coupon redemptions' })
+  funnel(@Query() filters: AnalyticsFiltersDto) {
+    return this.reporting.funnel(filters);
+  }
+
   @Get('timeseries')
   @ApiOperation({ summary: 'Network metric series' })
   timeseries(@Query() filters: AnalyticsFiltersDto) {

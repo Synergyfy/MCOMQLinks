@@ -283,16 +283,40 @@ export class TrackingService {
     );
   }
 
+  /**
+   * Resolves the optional authenticated customer for a public event. The
+   * customer ID is never accepted from the client; it is derived from a
+   * validated JWT and only returned when analytics consent is granted.
+   */
+  async resolveConsentedCustomerId(
+    userId?: string | null,
+  ): Promise<string | null> {
+    if (!userId || !FEATURES.customerAccounts) return null;
+    const profile = await this.prisma.customerProfile.findUnique({
+      where: { userId },
+      select: { id: true, status: true, analyticsOptIn: true },
+    });
+    if (!profile || profile.status !== 'active' || !profile.analyticsOptIn) {
+      return null;
+    }
+    return profile.id;
+  }
+
   async recordPublicEvent(
     input: Omit<RecordTrackingInput, 'eventType'> & {
       eventType: string;
       attributionToken?: string | null;
+      customerUserId?: string | null;
     },
   ): Promise<RecordTrackingResult> {
     const attribution = this.attributionContext(input.attributionToken);
+    const customerId = await this.resolveConsentedCustomerId(
+      input.customerUserId,
+    );
     const base = {
       ...input,
       eventType: this.normalizeType(input.eventType),
+      customerId,
       sessionId: input.sessionId ?? attribution.sessionId ?? null,
       qrCodeId: attribution.qrCodeId,
       dynamicLinkId: attribution.dynamicLinkId,
@@ -379,6 +403,7 @@ export class TrackingService {
         {
           eventType: TRACKING_EVENT_TYPE.LEAD,
           sessionId: input.sessionId ?? attribution.sessionId ?? null,
+          customerId: input.customerId ?? null,
           businessId:
             context?.businessId ??
             offer?.businessId ??
@@ -438,6 +463,7 @@ export class TrackingService {
           campaignId: context?.campaignId ?? input.campaignId ?? null,
           qrCodeId: attribution.qrCodeId ?? input.qrCodeId ?? null,
           trackingEventId: event.trackingEventId,
+          customerId: input.customerId ?? null,
           name: input.name ?? null,
           email: input.email ?? null,
           phone: input.phone ?? null,

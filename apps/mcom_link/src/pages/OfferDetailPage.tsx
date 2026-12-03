@@ -7,6 +7,9 @@ import CTAButton from '../components/CTAButton'
 import StorefrontFooter from '../components/StorefrontFooter'
 import LoadingScreen from './LoadingScreen'
 import FallbackPage from './FallbackPage'
+import ConsentBanner from '../components/ConsentBanner'
+import SaveOfferButton from '../components/SaveOfferButton'
+import FollowBusinessButton from '../components/FollowBusinessButton'
 import { getAttribution, trackPublicEvent } from '../api/tracking'
 
 export default function OfferDetailPage() {
@@ -93,10 +96,21 @@ export default function OfferDetailPage() {
                     </div>
                     <div className="sf-cta-section">
                         <CTAButton offer={offer} locationId={offer.highStreetId || ''} />
+                        <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', marginTop: '0.75rem', flexWrap: 'wrap' }}>
+                            <SaveOfferButton promotionalItemId={dataPromotionalItemId(offer)} />
+                            {offer.businessId && (
+                                <FollowBusinessButton businessId={offer.businessId} />
+                            )}
+                        </div>
                     </div>
                 </main>
                 <StorefrontFooter />
             </div>
+            <ConsentBanner />
         </div>
     )
+}
+
+function dataPromotionalItemId(offer: Offer) {
+    return offer.promotionalItemId || offer.id
 }

@@ -47,6 +47,18 @@ export class BusinessAnalyticsController {
     return this.reporting.overview(filters, businessId);
   }
 
+  @Get('funnel')
+  @RequireActiveSubscription()
+  @ApiOperation({ summary: 'Business funnel (advanced plans)' })
+  async funnel(
+    @GetUser() user: AuthenticatedUser,
+    @Query() filters: AnalyticsFiltersDto,
+  ) {
+    await this.assertAdvanced(user);
+    const businessId = await this.businessId(user);
+    return this.reporting.funnel(filters, businessId);
+  }
+
   @Get('timeseries')
   @RequireActiveSubscription()
   @ApiOperation({ summary: 'Business metric series (advanced plans)' })

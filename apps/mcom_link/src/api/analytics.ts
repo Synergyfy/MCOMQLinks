@@ -26,12 +26,24 @@ export interface AnalyticsOverview {
     impressions: number;
     views: number;
     clicks: number;
+    saves: number;
     leads: number;
     redemptions: number;
+    couponRedemptions: number;
     conversions: number;
     conversionValueCents: number;
     uniqueSessions: number;
+    identifiedCustomers: number;
+    returningCustomers: number;
     byType: Array<{ eventType: string; count: number }>;
+}
+
+export interface AnalyticsFunnel {
+    from: string;
+    to: string;
+    steps: Array<{ key: string; label: string; value: number }>;
+    rates: Record<string, number>;
+    definitions: Record<string, string>;
 }
 
 function queryString(filters: Record<string, unknown>): string {
@@ -49,6 +61,10 @@ export function getAdminOverview(filters: AnalyticsFilters = {}) {
 
 export function getAdminTimeseries(filters: AnalyticsFilters = {}) {
     return api.get<any[]>(`/admin/analytics/timeseries${queryString(filters)}`);
+}
+
+export function getAdminFunnel(filters: AnalyticsFilters = {}) {
+    return api.get<AnalyticsFunnel>(`/admin/analytics/funnel${queryString(filters)}`);
 }
 
 export function getAdminBreakdown(filters: AnalyticsFilters = {}) {
@@ -69,6 +85,10 @@ export function getBusinessOverview(filters: AnalyticsFilters = {}) {
 
 export function getBusinessTimeseries(filters: AnalyticsFilters = {}) {
     return api.get<any[]>(`/dashboard/analytics/timeseries${queryString(filters)}`);
+}
+
+export function getBusinessFunnel(filters: AnalyticsFilters = {}) {
+    return api.get<AnalyticsFunnel>(`/dashboard/analytics/funnel${queryString(filters)}`);
 }
 
 export function getBusinessBreakdown(filters: AnalyticsFilters = {}) {

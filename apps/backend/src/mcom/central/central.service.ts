@@ -10,6 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hashPassword } from '../../auth/password.util';
 import { encryptToken, decryptToken } from '../crypto.util';
+import { FEATURES } from '../../config/feature-flags';
 
 const DEFAULT_CENTRAL_URL = 'https://auth.mcomsolutions.com';
 
@@ -34,12 +35,20 @@ export interface McomUserInfo {
   [key: string]: any;
 }
 
-/** Central Hub roles allowed to sign in to MCOM Links. */
-export const ALLOWED_LINKS_ROLES = ['BUSINESS'] as const;
+/**
+ * Central Hub roles allowed to sign in to MCOM Links.
+ *
+ * BUSINESS accounts use the business dashboard. CUSTOMER accounts are optional
+ * and use the customer dashboard. Every other CHS role (AGENT, CONSULTANT,
+ * ACCOUNT_MANAGER, PARTNER, ADMIN) belongs to another surface.
+ */
+export const ALLOWED_LINKS_ROLES = ['BUSINESS', 'CUSTOMER'] as const;
+
+export type LinksRole = (typeof ALLOWED_LINKS_ROLES)[number];
 
 export function isAllowedLinksRole(role: string | null | undefined): boolean {
   return ALLOWED_LINKS_ROLES.includes(
-    (role || '').toUpperCase() as (typeof ALLOWED_LINKS_ROLES)[number],
+    (role || '').toUpperCase() as LinksRole,
   );
 }
 
@@ -235,71 +244,161 @@ export class McomCentralService {
    * Upserts a local user from Central Hub identity and returns a local JWT
    * session payload (matching the /auth/login response shape).
    */
-  async linkUserFromCentral(userInfo: McomUserInfo, tokenSet: McomTokenSet) {
-    // MCOM Links is a business-only platform. Agents, Account Managers,
-    // consultants, affiliates, partners, customers and admins all have their
-    // own surfaces elsewhere in the ecosystem (247GBS Affiliates or the local
-    // admin login), so they must never be provisioned here.
+  async linkUserFromCentral(
+    userInfo: McomUserInfo,
+    tokenSet: McomTokenSet,
+    intent: 'business' | 'customer' = 'business',
+  ) {
+    // Agents, Account Managers, consultants, affiliates, partners and admins
+    // all have their own surfaces elsewhere in the ecosystem. Only BUSINESS and
+    // CUSTOMER identities may be provisioned here.
     if (!isAllowedLinksRole(userInfo.role)) {
+      await this.auditIdentity('SSO_ROLE_REJECTED', userInfo, { intent });
       throw new ForbiddenException(
-        'MCOM Links is for business accounts only. Agents, Account Managers and affiliates should sign in to the 247GBS Affiliates dashboard. Admins should use the MCOM Links admin login.',
+        'MCOM Links supports business and customer accounts only. Agents, Account Managers and affiliates should sign in to the 247GBS Affiliates dashboard. Admins should use the MCOM Links admin login.',
       );
     }
 
     const role = this.mapCentralRole(userInfo.role, userInfo.permissions);
-    const email = userInfo.email?.toLowerCase() || '';
 
-    const existing = await this.prisma.user.findFirst({
-      where: {
-        OR: [{ mcomUserId: userInfo.sub }, ...(email ? [{ email }] : [])],
-      },
-    });
-
-    if (existing?.role === 'ADMIN') {
+    if (role === 'CUSTOMER' && !FEATURES.customerAccounts) {
+      await this.auditIdentity('SSO_CUSTOMER_DISABLED', userInfo, { intent });
       throw new ForbiddenException(
-        'Admin accounts must use the MCOM Links admin login, not Central Hub SSO.',
+        'Customer accounts are not enabled yet. You can continue browsing offers without signing in.',
       );
     }
 
-    // SSO-only users get a random password so they can never email/password
-    // login (only ADMIN accounts may do that).
+    const email = userInfo.email?.toLowerCase() || '';
     const randomPassword = await hashPassword(
       crypto.randomBytes(32).toString('hex'),
     );
 
-    let localUser = existing;
+    // Match the canonical CHS identity first. Email is only a one-time bridge
+    // for legacy same-role rows that were created before mcomUserId existed.
+    const existingByMcom = await this.prisma.user.findUnique({
+      where: { mcomUserId: userInfo.sub },
+    });
+    const existingByEmail = email
+      ? await this.prisma.user.findUnique({ where: { email } })
+      : null;
+
+    if (existingByMcom && existingByMcom.role !== role) {
+      await this.auditIdentity('SSO_ROLE_COLLISION', userInfo, {
+        intent,
+        existingUserId: existingByMcom.id,
+        existingRole: existingByMcom.role,
+      });
+      throw new ForbiddenException(
+        'This Central Hub identity is already linked to a different MCOM Links account type. Contact support.',
+      );
+    }
+
+    if (existingByEmail) {
+      if (existingByEmail.role === 'ADMIN') {
+        throw new ForbiddenException(
+          'Admin accounts must use the MCOM Links admin login, not Central Hub SSO.',
+        );
+      }
+      if (existingByEmail.role !== role) {
+        await this.auditIdentity('SSO_EMAIL_ROLE_COLLISION', userInfo, {
+          intent,
+          existingUserId: existingByEmail.id,
+          existingRole: existingByEmail.role,
+        });
+        throw new ForbiddenException(
+          'This email is already linked to a different MCOM Links account type. Contact support.',
+        );
+      }
+      if (
+        existingByEmail.mcomUserId &&
+        existingByEmail.mcomUserId !== userInfo.sub
+      ) {
+        await this.auditIdentity('SSO_EMAIL_LINK_COLLISION', userInfo, {
+          intent,
+          existingUserId: existingByEmail.id,
+        });
+        throw new ForbiddenException(
+          'This email is already linked to another Central Hub identity. Contact support.',
+        );
+      }
+      if (
+        existingByMcom &&
+        existingByEmail.id !== existingByMcom.id
+      ) {
+        throw new ForbiddenException(
+          'This Central Hub identity conflicts with an existing MCOM Links account. Contact support.',
+        );
+      }
+    }
+
+    const existing = existingByMcom ?? existingByEmail ?? null;
+    const baseData = {
+      mcomUserId: userInfo.sub,
+      name: userInfo.name || existing?.name || email,
+      role,
+      mcomAccessToken: encryptToken(tokenSet.accessToken),
+      mcomRefreshToken: tokenSet.refreshToken
+        ? encryptToken(tokenSet.refreshToken)
+        : existing?.mcomRefreshToken ?? null,
+      mcomPermissions: JSON.stringify(userInfo.permissions || {}),
+    };
+
+    let localUser;
     if (existing) {
       localUser = await this.prisma.user.update({
         where: { id: existing.id },
         data: {
-          mcomUserId: userInfo.sub,
+          ...baseData,
+          // Changing a verified email is allowed only when it is not owned by
+          // another local user (the unique constraint is the final guard).
           email: email || existing.email,
-          name: userInfo.name || existing.name,
-          role,
-          mcomAccessToken: encryptToken(tokenSet.accessToken),
-          mcomRefreshToken: tokenSet.refreshToken
-            ? encryptToken(tokenSet.refreshToken)
-            : existing.mcomRefreshToken,
-          mcomPermissions: JSON.stringify(userInfo.permissions || {}),
         },
       });
     } else {
       localUser = await this.prisma.user.create({
         data: {
+          ...baseData,
           email: email || `${userInfo.sub}@central.mcomsolutions.com`,
           password: randomPassword,
-          name: userInfo.name || email,
-          role,
-          mcomUserId: userInfo.sub,
-          mcomAccessToken: encryptToken(tokenSet.accessToken),
-          mcomRefreshToken: tokenSet.refreshToken
-            ? encryptToken(tokenSet.refreshToken)
-            : null,
-          mcomPermissions: JSON.stringify(userInfo.permissions || {}),
         },
       });
     }
 
+    if (role === 'BUSINESS') {
+      await this.linkBusinessProfile(localUser, userInfo);
+    } else {
+      await this.linkCustomerProfile(localUser, userInfo);
+    }
+
+    const access_token = this.jwtService.sign({
+      email: localUser.email,
+      sub: localUser.id,
+      role: localUser.role,
+    });
+
+    return {
+      access_token,
+      user: {
+        id: localUser.id,
+        email: localUser.email,
+        name: localUser.name,
+        role: localUser.role,
+        mcomUserId: localUser.mcomUserId,
+        mcomRole: userInfo.role,
+        // Customers never receive business permissions.
+        permissions: role === 'BUSINESS' ? userInfo.permissions || {} : {},
+        membershipLevel:
+          role === 'BUSINESS' ? userInfo.membershipLevel : undefined,
+        membershipStatus:
+          role === 'BUSINESS' ? userInfo.membershipStatus : undefined,
+      },
+    };
+  }
+
+  private async linkBusinessProfile(
+    localUser: { id: string; name: string | null; email: string },
+    userInfo: McomUserInfo,
+  ) {
     // Ensure BusinessProfile exists and reflects any active packages from Central
     const linksPackage = (userInfo.packages || []).find(
       (p: any) => p.platform === 'links' && p.status === 'active',
@@ -330,27 +429,54 @@ export class McomCentralService {
 
     // Reuse the canonical CHS business data on every SSO (P1-03).
     await this.syncBusinessProfile(localUser.id, userInfo);
+  }
 
-    const access_token = this.jwtService.sign({
-      email: localUser.email,
-      sub: localUser.id,
-      role: localUser.role,
-    });
+  private async linkCustomerProfile(
+    localUser: { id: string; name: string | null; email: string },
+    userInfo: McomUserInfo,
+  ) {
+    const displayName =
+      userInfo.name || localUser.name || localUser.email.split('@')[0];
 
-    return {
-      access_token,
-      user: {
-        id: localUser.id,
-        email: localUser.email,
-        name: localUser.name,
-        role: localUser.role,
-        mcomUserId: localUser.mcomUserId,
-        mcomRole: userInfo.role,
-        permissions: userInfo.permissions || {},
-        membershipLevel: userInfo.membershipLevel,
-        membershipStatus: userInfo.membershipStatus,
+    await this.prisma.customerProfile.upsert({
+      where: { userId: localUser.id },
+      create: {
+        userId: localUser.id,
+        chsCustomerId: userInfo.sub,
+        displayName,
+        lastLoginAt: new Date(),
       },
-    };
+      update: {
+        chsCustomerId: userInfo.sub,
+        displayName,
+        lastLoginAt: new Date(),
+      },
+    });
+  }
+
+  private async auditIdentity(
+    action: string,
+    userInfo: McomUserInfo,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      await this.prisma.auditLog.create({
+        data: {
+          actorRole: (userInfo.role || 'UNKNOWN').toUpperCase(),
+          action,
+          entityType: 'CHS_IDENTITY',
+          entityId: userInfo.sub,
+          metadata: JSON.stringify({
+            email: userInfo.email,
+            ...metadata,
+          }),
+        },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to audit ${action}: ${(error as Error).message}`,
+      );
+    }
   }
 
   /**
@@ -395,11 +521,13 @@ export class McomCentralService {
   private mapCentralRole(
     centralRole: string,
     _permissions: Record<string, boolean>,
-  ): 'BUSINESS' {
-    if (centralRole.toUpperCase() === 'BUSINESS') return 'BUSINESS';
+  ): 'BUSINESS' | 'CUSTOMER' {
+    const role = centralRole.toUpperCase();
+    if (role === 'BUSINESS') return 'BUSINESS';
+    if (role === 'CUSTOMER') return 'CUSTOMER';
     // Defense in depth: callers must validate with isAllowedLinksRole first.
     throw new ForbiddenException(
-      'MCOM Links only supports business accounts.',
+      'MCOM Links only supports business and customer accounts.',
     );
   }
 

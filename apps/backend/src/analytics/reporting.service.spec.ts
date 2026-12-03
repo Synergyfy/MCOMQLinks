@@ -13,6 +13,10 @@ function makeService() {
         .mockResolvedValueOnce([
           { sessionId: 'a', _count: { _all: 1 } },
           { sessionId: 'b', _count: { _all: 1 } },
+        ])
+        .mockResolvedValueOnce([
+          { customerId: 'c1', _count: { _all: 3 } },
+          { customerId: 'c2', _count: { _all: 1 } },
         ]),
     },
     lead: { count: jest.fn().mockResolvedValue(4) },
@@ -20,6 +24,7 @@ function makeService() {
       count: jest.fn().mockResolvedValue(2),
       aggregate: jest.fn().mockResolvedValue({ _sum: { valueCents: 5000 } }),
     },
+    couponRedemption: { count: jest.fn().mockResolvedValue(7) },
     highStreet: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const service = new ReportingService(
@@ -46,6 +51,10 @@ describe('ReportingService metric denominators', () => {
     expect(result.leads).toBe(4);
     expect(result.conversions).toBe(2);
     expect(result.conversionValueCents).toBe(5000);
+    expect(result.saves).toBe(0);
+    expect(result.couponRedemptions).toBe(7);
+    expect(result.identifiedCustomers).toBe(2);
+    expect(result.returningCustomers).toBe(1);
     // Impressions are never treated as unique people.
     expect(result.uniqueSessions).not.toBe(result.impressions);
   });

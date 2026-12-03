@@ -208,7 +208,12 @@ export default function AdminDashboard() {
                     </div>
                     <div style={{ padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
                         <strong style={{ fontSize: '0.85rem' }}>Customer accounts</strong>
-                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>Phase 5 — saved offers, coupons and customer dashboard.</div>
+                        <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>Phase 5 — saved offers, coupons, customer dashboard, support and operations.</div>
+                        <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+                            <Link to="/admin/customers" className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem', display: 'inline-flex' }}>Customers</Link>
+                            <Link to="/admin/support" className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem', display: 'inline-flex' }}>Support</Link>
+                            <Link to="/admin/operations" className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem', display: 'inline-flex' }}>Operations</Link>
+                        </div>
                     </div>
                 </div>
             </div>

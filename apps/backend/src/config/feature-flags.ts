@@ -40,6 +40,27 @@ export const FEATURES = {
 
   /** Phase 4 signed partner conversion webhook. */
   conversionWebhook: envBool('FEATURE_CONVERSION_WEBHOOK', false),
+
+  /** Phase 5 optional customer accounts and CHS consumer SSO. */
+  customerAccounts: envBool('FEATURE_CUSTOMER_ACCOUNTS', false),
+
+  /** Phase 5 customer dashboard surfaces. */
+  customerDashboard: envBool('FEATURE_CUSTOMER_DASHBOARD', false),
+
+  /** Phase 5 customer notifications. */
+  customerNotifications: envBool('FEATURE_CUSTOMER_NOTIFICATIONS', true),
+
+  /** Phase 5 customer data export. */
+  customerDataExport: envBool('FEATURE_CUSTOMER_DATA_EXPORT', true),
+
+  /** Phase 5 business <-> 247GBS support desk. */
+  supportDesk: envBool('FEATURE_SUPPORT_DESK', true),
+
+  /** Phase 5 operational alerts and reminders. */
+  operationalAlerts: envBool('FEATURE_OPERATIONAL_ALERTS', true),
+
+  /** Dev-only customer login. Hard-disabled in production regardless of env. */
+  customerDevLogin: envBool('FEATURE_CUSTOMER_DEV_LOGIN', false),
 };
 
 export type FeatureName = keyof typeof FEATURES;

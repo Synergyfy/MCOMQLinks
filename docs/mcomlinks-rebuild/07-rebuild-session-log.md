@@ -435,7 +435,10 @@ the completion addendum above.
 - Phase 2: High Street Rotator — complete
 - Phase 3: Campaigns — complete, including product-owner sign-off
 - Phase 4: QR codes and analytics — complete, including product-owner sign-off
-- Phase 5: Customer and operational improvements
+- Phase 5: Customer and operational improvements — complete, including
+  product-owner sign-off. Evidence:
+  [`19-phase-5-implementation.md`](./19-phase-5-implementation.md) ·
+  [`20-phase-5-acceptance-report.md`](./20-phase-5-acceptance-report.md).
 - Phase 6: Launch readiness
 
 ---
@@ -453,10 +456,12 @@ the completion addendum above.
 7. `phase2-migration.sql`
 8. `phase3-migration.sql`
 9. `phase4-migration.sql`
-10. `db:backfill-phase2` (fresh legacy data)
-11. `db:backfill-phase3` (validation/reporting)
-12. `db:backfill-phase4` (QR contexts + legacy event import)
-13. `pnpm --filter backend run seed`
+10. `phase5-migration.sql`
+11. `db:backfill-phase2` (fresh legacy data)
+12. `db:backfill-phase3` (validation/reporting)
+13. `db:backfill-phase4` (QR contexts + legacy event import)
+14. `db:backfill-phase5` (customer profiles + legacy support threads)
+15. `pnpm --filter backend run seed`
 
 Never use `prisma db push` as the migration or verification mechanism in this
 repository. Use the read-only `prisma migrate diff` check instead.
@@ -475,5 +480,7 @@ pnpm --filter backend run seed
 - `admin@mcomlinks.com` — admin (local login only)
 - `bella@mcomlinks.com`, `fashion@mcomlinks.com`, `tech@mcomlinks.com` —
   businesses (CHS in production)
+- `customer@mcomlinks.com`, `customer2@mcomlinks.com` — optional customers
+  (local dev login only; customer CHS SSO in production)
 
 Agents and Account Managers are not seeded in MCOM Links.

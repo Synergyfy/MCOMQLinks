@@ -8,6 +8,7 @@ interface ProtectedRouteProps {
     children: React.ReactNode;
     roles?: string[];
     requireLinksAccess?: boolean;
+    loginPath?: string;
 }
 
 const getSessionUser = (): SessionUser | null => {
@@ -45,7 +46,7 @@ const AccessDenied: React.FC = () => (
     </div>
 );
 
-const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, roles, requireLinksAccess }) => {
+const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, roles, requireLinksAccess, loginPath = '/login' }) => {
     const location = useLocation();
 
     // Mock-mode auto-auth must happen in an effect (side effects are not allowed
@@ -68,7 +69,13 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, roles, requir
     const authed = Boolean(localStorage.getItem('access_token')) || USE_MOCK;
 
     if (!authed) {
-        return <Navigate to="/login" state={{ from: location }} replace />;
+        return (
+            <Navigate
+                to={`${loginPath}?next=${encodeURIComponent(location.pathname)}`}
+                state={{ from: location }}
+                replace
+            />
+        );
     }
 
     const user = getSessionUser();

@@ -3,6 +3,27 @@ import { api } from './apiClient';
 
 const SESSION_KEY = 'mcom-storefront-session';
 const ATTRIBUTION_KEY = 'mcom-qr-attribution';
+const CONSENT_KEY = 'mcom-consent';
+export const CONSENT_VERSION = '2026-12-03';
+
+export type ConsentChoice = 'granted' | 'denied' | 'unknown';
+
+export function getConsentChoice(): ConsentChoice {
+    try {
+        const value = localStorage.getItem(CONSENT_KEY);
+        return value === 'granted' || value === 'denied' ? value : 'unknown';
+    } catch {
+        return 'unknown';
+    }
+}
+
+export function setConsentChoice(value: Exclude<ConsentChoice, 'unknown'>): void {
+    try {
+        localStorage.setItem(CONSENT_KEY, value);
+    } catch {
+        // ignore storage failures
+    }
+}
 
 export interface QrAttribution {
     sessionId: string;
@@ -79,7 +100,11 @@ export async function resolveQrCode(publicCode: string, sessionId?: string) {
 }
 
 export async function trackPublicEvent(payload: Record<string, unknown>) {
-    return api.post('/public/tracking/events', payload);
+    return api.post('/public/tracking/events', {
+        consentState: getConsentChoice(),
+        consentVersion: CONSENT_VERSION,
+        ...payload,
+    });
 }
 
 export async function createLead(payload: Record<string, unknown>) {

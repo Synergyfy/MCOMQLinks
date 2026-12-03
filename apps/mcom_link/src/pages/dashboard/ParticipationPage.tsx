@@ -94,14 +94,19 @@ function Metric({ label, value }: { label: string; value: number }) {
 
 export default function ParticipationPage() {
     const [data, setData] = useState<Participation | null>(null)
+    const [groupRows, setGroupRows] = useState<Array<Record<string, unknown>>>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
 
     const refresh = async () => {
         try {
             setError(null)
-            const participation = await coreApi.participation()
+            const [participation, groups] = await Promise.all([
+                coreApi.participation(),
+                coreApi.groups.list(),
+            ])
             setData(participation)
+            setGroupRows(groups)
         } catch (e) {
             setError((e as Error).message)
         } finally {
@@ -170,16 +175,19 @@ export default function ParticipationPage() {
 
                 <div className="db-card">
                     <h2 className="db-card-title" style={{ marginBottom: '0.75rem' }}>Groups</h2>
-                    {data?.groups?.length ? (
-                        data.groups.map((group) => (
-                            <div key={group.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0' }}>
-                                <span style={{ fontWeight: 700 }}>{group.name}</span>
-                                <StatusBadge status={group.status} />
-                            </div>
-                        ))
+                    {groupRows.length ? (
+                        groupRows.map((group) => {
+                            const membership = group.membership as Record<string, unknown> | undefined
+                            return (
+                                <div key={String(group.id)} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0', gap: '0.5rem' }}>
+                                    <span style={{ fontWeight: 700 }}>{String(group.name ?? 'Group')}</span>
+                                    <StatusBadge status={String(membership?.status ?? 'active')} />
+                                </div>
+                            )
+                        })
                     ) : (
                         <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>
-                            You are not a member of a group campaign yet. Group participation opens in Phase 3.
+                            You are not a member of a group campaign yet. 247GBS can add your business to a group.
                         </p>
                     )}
                 </div>

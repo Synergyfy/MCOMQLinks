@@ -2,7 +2,10 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
+  CAMPAIGN_STATUS,
+  CAMPAIGN_TYPE,
   CONTENT_STATUS,
+  PUBLIC_CAMPAIGN_STATUSES,
   PUBLIC_ROTATOR_STATUSES,
   ROTATION_STRATEGIES,
   ROTATOR_ITEM_STATUS,
@@ -19,10 +22,17 @@ import {
 import type {
   EligibleRotatorItem,
   PublicHighStreetExperience,
+  PublicRotatorExperience,
   PublicRotatorItem,
+  PublicRotatorNextResult,
+  RotatorBrandSummary,
+  RotatorBusinessSummary,
+  RotatorCampaignSummary,
+  RotatorContextType,
   RotatorDefinition,
   RotatorDynamicState,
   RotatorFallback,
+  RotatorGroupSummary,
   RotatorItemDefinition,
   RotatorNextResult,
   RotatorTrackingContext,
@@ -43,6 +53,16 @@ const highStreetInclude = {
           promotionalItem: {
             include: { offerDetail: true, coupon: true },
           },
+          campaign: {
+            select: {
+              id: true,
+              campaignType: true,
+              status: true,
+              disclosure: true,
+              startDate: true,
+              endDate: true,
+            },
+          },
           business: {
             include: {
               user: {
@@ -54,6 +74,7 @@ const highStreetInclude = {
               },
             },
           },
+          brand: true,
         },
       },
     },
@@ -62,6 +83,176 @@ const highStreetInclude = {
 
 type HighStreetWithRotator = Prisma.HighStreetGetPayload<{
   include: typeof highStreetInclude;
+}>;
+
+const rotatorItemInclude = {
+  promotionalItem: {
+    include: { offerDetail: true, coupon: true },
+  },
+  campaign: {
+    select: {
+      id: true,
+      campaignType: true,
+      status: true,
+      disclosure: true,
+      startDate: true,
+      endDate: true,
+    },
+  },
+  business: {
+    include: {
+      user: {
+        include: {
+          membership: {
+            include: { planVariant: true },
+          },
+        },
+      },
+    },
+  },
+  brand: true,
+} satisfies Prisma.RotatorItemInclude;
+
+const rotatorContextInclude = {
+  highStreet: true,
+  group: true,
+  business: {
+    include: {
+      user: {
+        include: {
+          membership: {
+            include: { planVariant: true },
+          },
+        },
+      },
+    },
+  },
+  brand: true,
+  campaign: {
+    include: {
+      group: true,
+      business: true,
+      brand: true,
+      targets: {
+        where: { status: 'active' },
+        select: { highStreetId: true, rotatorId: true },
+      },
+    },
+  },
+  items: {
+    orderBy: [
+      { priority: 'desc' as const },
+      { position: 'asc' as const },
+    ],
+    include: rotatorItemInclude,
+  },
+} satisfies Prisma.RotatorInclude;
+
+type RotatorWithContext = Prisma.RotatorGetPayload<{
+  include: typeof rotatorContextInclude;
+}>;
+
+type RotatorItemWithContext = Prisma.RotatorItemGetPayload<{
+  include: typeof rotatorItemInclude;
+}>;
+
+type RotatorSource = Pick<
+  RotatorWithContext,
+  | 'id'
+  | 'slug'
+  | 'name'
+  | 'rotatorType'
+  | 'status'
+  | 'strategy'
+  | 'fallbackBehavior'
+  | 'customLink'
+  | 'pointer'
+  | 'lastItemId'
+  | 'startDate'
+  | 'endDate'
+> & { items: RotatorItemWithContext[] };
+
+interface GroupSource {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  highStreetId: string | null;
+  status: string;
+  highStreet?: {
+    city: string | null;
+    borough: string | null;
+    postcode: string | null;
+  } | null;
+}
+
+interface CampaignSource {
+  id: string;
+  slug: string;
+  name: string;
+  campaignType: string;
+  status: string;
+  objective: string;
+  startDate: Date | null;
+  endDate: Date | null;
+  disclosure: string | null;
+}
+
+interface BrandSource {
+  id: string;
+  slug: string;
+  name: string;
+  logoUrl: string | null;
+  status: string;
+  disclosure: string | null;
+}
+
+interface BusinessSource {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  status: string;
+  subscriptionStatus: string;
+  planExpiresAt: Date | null;
+  user?: {
+    membership: {
+      isActive: boolean;
+      expiresAt: Date;
+      planVariant: { configuration: string } | null;
+    } | null;
+  } | null;
+}
+
+type GroupWithCampaign = Prisma.GroupGetPayload<{
+  include: {
+    highStreet: true;
+    campaigns: {
+      include: {
+        rotators: { include: typeof rotatorContextInclude };
+      };
+    };
+  };
+}>;
+
+type CampaignWithContext = Prisma.CampaignGetPayload<{
+  include: {
+    group: { include: { highStreet: true } };
+    business: true;
+    brand: true;
+    targets: { select: { highStreetId: true; rotatorId: true } };
+    rotators: { include: typeof rotatorContextInclude };
+  };
+}>;
+
+type BrandWithCampaign = Prisma.BrandGetPayload<{
+  include: {
+    campaigns: {
+      include: {
+        targets: { select: { highStreetId: true; rotatorId: true } };
+        rotators: { include: typeof rotatorContextInclude };
+      };
+    };
+  };
 }>;
 
 const TRACK_TYPES = new Set([
@@ -126,26 +317,160 @@ export class RotatorService {
     if (!highStreet) return null;
 
     const definition = this.toDefinition(highStreet);
-    this.cache.set(cacheKey, definition);
-    this.cache.set(`hs:id:${definition.highStreet.id}`, definition);
-    this.cache.set(`hs:slug:${definition.highStreet.slug}`, definition);
+    this.cacheDefinition(cacheKey, definition);
+    return definition;
+  }
+
+  async getGroupDefinition(
+    idOrSlug: string,
+  ): Promise<RotatorDefinition | null> {
+    const cacheKey = `group:${idOrSlug}`;
+    const cached = this.cache.get(cacheKey);
+    if (cached) return cached;
+
+    const group = await this.prisma.group.findFirst({
+      where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
+      include: {
+        highStreet: true,
+        campaigns: {
+          where: {
+            campaignType: CAMPAIGN_TYPE.GROUP,
+            status: { in: PUBLIC_CAMPAIGN_STATUSES as unknown as string[] },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: {
+            rotators: {
+              take: 1,
+              include: rotatorContextInclude,
+            },
+          },
+        },
+      },
+    });
+    if (!group) return null;
+
+    const [memberships, rotator] = await Promise.all([
+      this.prisma.groupMembership.findMany({
+        where: { groupId: group.id, status: 'active' },
+        select: { businessId: true },
+      }),
+      Promise.resolve(group.campaigns[0]?.rotators[0] ?? null),
+    ]);
+
+    const definition = this.buildGroupDefinition(
+      group,
+      rotator ?? undefined,
+      memberships.map((row) => row.businessId),
+    );
+    this.cacheDefinition(cacheKey, definition);
+    return definition;
+  }
+
+  async getCampaignDefinition(
+    idOrSlug: string,
+    campaignType: string = CAMPAIGN_TYPE.BUSINESS,
+  ): Promise<RotatorDefinition | null> {
+    const cacheKey = `campaign:${campaignType}:${idOrSlug}`;
+    const cached = this.cache.get(cacheKey);
+    if (cached) return cached;
+
+    const campaign = await this.prisma.campaign.findFirst({
+      where: {
+        OR: [{ id: idOrSlug }, { slug: idOrSlug }],
+        campaignType,
+      },
+      include: {
+        group: { include: { highStreet: true } },
+        business: true,
+        brand: true,
+        targets: {
+          where: { status: 'active' },
+          select: { highStreetId: true, rotatorId: true },
+        },
+        rotators: {
+          take: 1,
+          include: rotatorContextInclude,
+        },
+      },
+    });
+    if (!campaign) return null;
+
+    const definition = this.buildCampaignDefinition(
+      campaign,
+      campaign.rotators[0] ?? undefined,
+    );
+    this.cacheDefinition(cacheKey, definition);
+    return definition;
+  }
+
+  async getBrandDefinition(
+    idOrSlug: string,
+  ): Promise<RotatorDefinition | null> {
+    const cacheKey = `brand:${idOrSlug}`;
+    const cached = this.cache.get(cacheKey);
+    if (cached) return cached;
+
+    const brand = await this.prisma.brand.findFirst({
+      where: { OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
+      include: {
+        campaigns: {
+          where: {
+            campaignType: CAMPAIGN_TYPE.BRAND,
+            status: { in: PUBLIC_CAMPAIGN_STATUSES as unknown as string[] },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: {
+            targets: {
+              where: { status: 'active' },
+              select: { highStreetId: true, rotatorId: true },
+            },
+            rotators: {
+              take: 1,
+              include: rotatorContextInclude,
+            },
+          },
+        },
+      },
+    });
+    if (!brand) return null;
+
+    const campaign = brand.campaigns[0] ?? null;
+    const definition = this.buildBrandDefinition(
+      brand,
+      campaign,
+      campaign?.rotators[0] ?? undefined,
+    );
+    this.cacheDefinition(cacheKey, definition);
     return definition;
   }
 
   /**
-   * Admin preview uses a rotator id rather than a public High Street slug.
-   * The rotator's high street definition is reused so preview and live delivery
-   * share exactly the same eligibility and strategy code.
+   * Admin preview uses a rotator id rather than a public slug. The rotator's
+   * context is resolved from its type so preview and live delivery share the
+   * same eligibility and strategy code.
    */
   async getDefinitionByRotatorId(
     rotatorId: string,
   ): Promise<RotatorDefinition | null> {
     const rotator = await this.prisma.rotator.findUnique({
       where: { id: rotatorId },
-      select: { highStreetId: true },
+      include: rotatorContextInclude,
     });
-    if (!rotator?.highStreetId) return null;
-    return this.getDefinition(rotator.highStreetId);
+    if (!rotator) return null;
+
+    const groupMemberBusinessIds =
+      typeof rotator.groupId === 'string'
+        ? (
+            await this.prisma.groupMembership.findMany({
+              where: { groupId: rotator.groupId, status: 'active' },
+              select: { businessId: true },
+            })
+          ).map((row) => row.businessId)
+        : [];
+
+    return this.toDefinitionFromRotator(rotator, groupMemberBusinessIds);
   }
 
   // -------------------------------------------------------------------------
@@ -157,12 +482,67 @@ export class RotatorService {
     options: { now?: Date } = {},
   ): Promise<PublicHighStreetExperience> {
     const definition = await this.getDefinition(idOrSlug);
-    const now = options.now ?? new Date();
+    if (!definition) return this.emptyExperience(this.defaultFallback());
 
+    const experience = await this.getExperienceForDefinition(
+      definition,
+      options.now,
+    );
+    return {
+      highStreet: this.publicHighStreet(definition),
+      rotator: experience.rotator,
+      items: experience.items,
+      fallback: experience.fallback,
+    };
+  }
+
+  async getGroupExperience(
+    idOrSlug: string,
+    options: { now?: Date } = {},
+  ): Promise<PublicRotatorExperience> {
+    const definition = await this.getGroupDefinition(idOrSlug);
     if (!definition) {
-      return this.emptyExperience(this.defaultFallback());
+      return this.emptyPublicExperience('GROUP', this.defaultFallback());
     }
+    return this.getExperienceForDefinition(definition, options.now);
+  }
 
+  async getCampaignExperience(
+    idOrSlug: string,
+    campaignType: string,
+    options: { now?: Date } = {},
+  ): Promise<PublicRotatorExperience> {
+    const definition = await this.getCampaignDefinition(
+      idOrSlug,
+      campaignType,
+    );
+    if (!definition) {
+      return this.emptyPublicExperience(
+        campaignType === CAMPAIGN_TYPE.BRAND
+          ? 'BRAND'
+          : 'BUSINESS_CAMPAIGN',
+        this.defaultFallback(),
+      );
+    }
+    return this.getExperienceForDefinition(definition, options.now);
+  }
+
+  async getBrandExperience(
+    idOrSlug: string,
+    options: { now?: Date } = {},
+  ): Promise<PublicRotatorExperience> {
+    const definition = await this.getBrandDefinition(idOrSlug);
+    if (!definition) {
+      return this.emptyPublicExperience('BRAND', this.defaultFallback());
+    }
+    return this.getExperienceForDefinition(definition, options.now);
+  }
+
+  private async getExperienceForDefinition(
+    definition: RotatorDefinition,
+    nowInput?: Date,
+  ): Promise<PublicRotatorExperience> {
+    const now = nowInput ?? new Date();
     const state = definition.rotator
       ? await this.getDynamicState(definition.rotator.id)
       : null;
@@ -171,21 +551,17 @@ export class RotatorService {
       : [];
     const fallback = this.resolveFallback(definition);
 
-    if (!definition.rotator || eligible.length === 0) {
-      return {
-        highStreet: this.publicHighStreet(definition),
-        rotator: definition.rotator
-          ? this.publicRotator(definition)
-          : null,
-        items: [],
-        fallback,
-      };
-    }
-
     return {
-      highStreet: this.publicHighStreet(definition),
-      rotator: this.publicRotator(definition),
-      items: orderItems(eligible).map((item) => this.toPublicItem(item)),
+      context: definition.context,
+      group: definition.group,
+      campaign: definition.campaign,
+      brand: definition.brand,
+      business: definition.business,
+      rotator: definition.rotator ? this.publicRotator(definition) : null,
+      items:
+        definition.rotator && eligible.length > 0
+          ? orderItems(eligible).map((item) => this.toPublicItem(item))
+          : [],
       fallback,
     };
   }
@@ -203,17 +579,84 @@ export class RotatorService {
     options: SelectionOptions = {},
   ): Promise<RotatorNextResult> {
     const definition = await this.getDefinition(idOrSlug);
+    if (!definition) {
+      return this.fallbackNext(this.defaultFallback());
+    }
+    const result = await this.getNextForDefinition(definition, options);
+    return {
+      highStreet: this.publicHighStreet(definition),
+      rotator: result.rotator,
+      item: result.item,
+      totalEligible: result.totalEligible,
+      fallback: result.fallback,
+    };
+  }
+
+  async getGroupNext(
+    idOrSlug: string,
+    options: SelectionOptions = {},
+  ): Promise<PublicRotatorNextResult> {
+    const definition = await this.getGroupDefinition(idOrSlug);
+    if (!definition) {
+      return this.fallbackPublicNext('GROUP', this.defaultFallback());
+    }
+    return this.getNextForDefinition(definition, options);
+  }
+
+  async getCampaignNext(
+    idOrSlug: string,
+    campaignType: string,
+    options: SelectionOptions = {},
+  ): Promise<PublicRotatorNextResult> {
+    const definition = await this.getCampaignDefinition(
+      idOrSlug,
+      campaignType,
+    );
+    if (!definition) {
+      return this.fallbackPublicNext(
+        campaignType === CAMPAIGN_TYPE.BRAND
+          ? 'BRAND'
+          : 'BUSINESS_CAMPAIGN',
+        this.defaultFallback(),
+      );
+    }
+    return this.getNextForDefinition(definition, options);
+  }
+
+  async getBrandNext(
+    idOrSlug: string,
+    options: SelectionOptions = {},
+  ): Promise<PublicRotatorNextResult> {
+    const definition = await this.getBrandDefinition(idOrSlug);
+    if (!definition) {
+      return this.fallbackPublicNext('BRAND', this.defaultFallback());
+    }
+    return this.getNextForDefinition(definition, options);
+  }
+
+  private async getNextForDefinition(
+    definition: RotatorDefinition,
+    options: SelectionOptions = {},
+  ): Promise<PublicRotatorNextResult> {
     const now = options.now ?? new Date();
 
-    if (!definition?.rotator) {
-      return this.fallbackNext(this.defaultFallback());
+    if (!definition.rotator) {
+      return this.fallbackPublicNext(
+        definition.context.type,
+        this.defaultFallback(),
+      );
     }
 
     const strategy = definition.rotator.strategy;
 
     if (options.record === false) {
       const state = await this.getDynamicState(definition.rotator.id);
-      if (!state) return this.fallbackNext(this.defaultFallback());
+      if (!state) {
+        return this.fallbackPublicNext(
+          definition.context.type,
+          this.defaultFallback(),
+        );
+      }
       const eligible = this.buildEligibleItems(definition, state, now);
       const fallback = this.resolveFallback(definition);
       const selection = selectByStrategy(
@@ -223,7 +666,11 @@ export class RotatorService {
         options.random,
       );
       return {
-        highStreet: this.publicHighStreet(definition),
+        context: definition.context,
+        group: definition.group,
+        campaign: definition.campaign,
+        brand: definition.brand,
+        business: definition.business,
         rotator: this.publicRotator(definition),
         item: selection
           ? this.toPublicItem(selection.item)
@@ -241,7 +688,11 @@ export class RotatorService {
         options.tracking,
       );
       return {
-        highStreet: this.publicHighStreet(definition),
+        context: definition.context,
+        group: definition.group,
+        campaign: definition.campaign,
+        brand: definition.brand,
+        business: definition.business,
         rotator: this.publicRotator(definition),
         item: result.item
           ? this.toPublicItem(result.item)
@@ -255,15 +706,25 @@ export class RotatorService {
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       const state = await this.getDynamicState(definition.rotator.id);
       if (!state) {
-        return this.fallbackNext(this.defaultFallback());
+        return this.fallbackPublicNext(
+          definition.context.type,
+          this.defaultFallback(),
+        );
       }
 
       const eligible = this.buildEligibleItems(definition, state, now);
       const fallback = this.resolveFallback(definition);
 
-      if (!this.isRotatorPublic(definition, state, now) || eligible.length === 0) {
+      if (
+        !this.isRotatorPublic(definition, state, now) ||
+        eligible.length === 0
+      ) {
         return {
-          highStreet: this.publicHighStreet(definition),
+          context: definition.context,
+        group: definition.group,
+        campaign: definition.campaign,
+        brand: definition.brand,
+        business: definition.business,
           rotator: this.publicRotator(definition),
           item: this.buildFallbackItem(fallback),
           totalEligible: 0,
@@ -280,7 +741,11 @@ export class RotatorService {
 
       if (!selection) {
         return {
-          highStreet: this.publicHighStreet(definition),
+          context: definition.context,
+        group: definition.group,
+        campaign: definition.campaign,
+        brand: definition.brand,
+        business: definition.business,
           rotator: this.publicRotator(definition),
           item: this.buildFallbackItem(fallback),
           totalEligible: eligible.length,
@@ -301,7 +766,11 @@ export class RotatorService {
 
       if (committed) {
         return {
-          highStreet: this.publicHighStreet(definition),
+          context: definition.context,
+        group: definition.group,
+        campaign: definition.campaign,
+        brand: definition.brand,
+        business: definition.business,
           rotator: this.publicRotator(definition),
           item: this.toPublicItem(selection.item),
           totalEligible: eligible.length,
@@ -313,7 +782,10 @@ export class RotatorService {
     this.logger.warn(
       `Could not advance rotator ${definition.rotator.id} after ${maxAttempts} attempts`,
     );
-    return this.fallbackNext(this.resolveFallback(definition));
+    return this.fallbackPublicNext(
+      definition.context.type,
+      this.resolveFallback(definition),
+    );
   }
 
   private async selectAndCommitLocked(
@@ -447,13 +919,16 @@ export class RotatorService {
       await tx.activity.create({
         data: {
           type: 'IMPRESSION',
-          description: `Rotator impression: ${definition.highStreet.name}`,
+          description: `Rotator impression: ${definition.context.name}`,
           offerId: selected.content.legacyOfferId,
           businessId: selected.businessId,
-          highStreetId: definition.highStreet.id,
+          highStreetId: definition.highStreet?.id ?? null,
           rotatorId: rotator.id,
           rotatorItemId: selected.id,
           promotionalItemId: selected.promotionalItemId,
+          groupId: definition.group?.id ?? null,
+          campaignId: definition.campaign?.id ?? selected.campaignId,
+          brandId: definition.brand?.id ?? selected.brandId,
           sessionId: tracking?.sessionId ?? null,
           visitorId: tracking?.visitorId ?? 'Anonymous',
           device: tracking?.device ?? 'Unknown',
@@ -534,7 +1009,9 @@ export class RotatorService {
     let totalEligible = 0;
 
     for (let index = 0; index < count; index += 1) {
-      const eligible = this.buildEligibleItems(definition, localState, now);
+      const eligible = this.buildEligibleItems(definition, localState, now, {
+        ignoreStatus: true,
+      });
       totalEligible = eligible.length;
       if (eligible.length === 0) break;
 
@@ -568,8 +1045,77 @@ export class RotatorService {
   // Tracking
   // -------------------------------------------------------------------------
 
-  async trackAction(
+  trackAction(
     idOrSlug: string,
+    itemOrOfferId: string,
+    rawType: string,
+    context: RotatorTrackingContext = {},
+  ) {
+    return this.trackAnyAction(
+      idOrSlug,
+      itemOrOfferId,
+      rawType,
+      context,
+    );
+  }
+
+  /**
+   * Legacy claim/engagement pages use `/r/:contextId/track/...`. The context
+   * may now be a High Street, group, business campaign or brand, so resolve it
+   * without leaking one arrangement into another.
+   */
+  async trackAnyAction(
+    idOrSlug: string,
+    itemOrOfferId: string,
+    rawType: string,
+    context: RotatorTrackingContext = {},
+  ) {
+    const definition =
+      (await this.getDefinition(idOrSlug)) ??
+      (await this.getGroupDefinition(idOrSlug)) ??
+      (await this.getCampaignDefinition(idOrSlug, CAMPAIGN_TYPE.BUSINESS)) ??
+      (await this.getCampaignDefinition(idOrSlug, CAMPAIGN_TYPE.BRAND)) ??
+      (await this.getBrandDefinition(idOrSlug));
+    return this.recordAction(definition, itemOrOfferId, rawType, context);
+  }
+
+  trackGroupAction(
+    idOrSlug: string,
+    itemOrOfferId: string,
+    rawType: string,
+    context: RotatorTrackingContext = {},
+  ) {
+    return this.getGroupDefinition(idOrSlug).then((definition) =>
+      this.recordAction(definition, itemOrOfferId, rawType, context),
+    );
+  }
+
+  trackCampaignAction(
+    idOrSlug: string,
+    campaignType: string,
+    itemOrOfferId: string,
+    rawType: string,
+    context: RotatorTrackingContext = {},
+  ) {
+    return this.getCampaignDefinition(idOrSlug, campaignType).then(
+      (definition) =>
+        this.recordAction(definition, itemOrOfferId, rawType, context),
+    );
+  }
+
+  trackBrandAction(
+    idOrSlug: string,
+    itemOrOfferId: string,
+    rawType: string,
+    context: RotatorTrackingContext = {},
+  ) {
+    return this.getBrandDefinition(idOrSlug).then((definition) =>
+      this.recordAction(definition, itemOrOfferId, rawType, context),
+    );
+  }
+
+  private async recordAction(
+    definition: RotatorDefinition | null,
     itemOrOfferId: string,
     rawType: string,
     context: RotatorTrackingContext = {},
@@ -594,7 +1140,6 @@ export class RotatorService {
       }
     }
 
-    const definition = await this.getDefinition(idOrSlug);
     const item = definition
       ? this.findItem(definition, itemOrOfferId)
       : null;
@@ -607,7 +1152,8 @@ export class RotatorService {
 
     const metadata = this.trackingMetadata(type, context);
     const legacyOfferId = item?.content.legacyOfferId ?? legacyOffer?.id ?? null;
-    const businessId = item?.businessId ?? legacyOffer?.businessId ?? null;
+    const businessId =
+      item?.businessId ?? legacyOffer?.businessId ?? null;
 
     const activity = await this.prisma.$transaction(async (tx) => {
       if (item) {
@@ -662,10 +1208,14 @@ export class RotatorService {
           description: this.activityDescription(type, definition, item),
           offerId: legacyOfferId,
           businessId,
-          highStreetId: definition?.highStreet.id ?? null,
+          highStreetId: definition?.highStreet?.id ?? null,
           rotatorId: definition?.rotator?.id ?? null,
           rotatorItemId: item?.id ?? null,
           promotionalItemId: item?.promotionalItemId ?? null,
+          groupId: definition?.group?.id ?? null,
+          campaignId:
+            definition?.campaign?.id ?? item?.campaignId ?? null,
+          brandId: definition?.brand?.id ?? item?.brandId ?? null,
           sessionId: context.sessionId ?? null,
           visitorId: context.visitorId ?? 'Anonymous',
           device: context.device ?? 'Unknown',
@@ -752,13 +1302,16 @@ export class RotatorService {
         await tx.activity.create({
           data: {
             type: 'IMPRESSION',
-            description: `Rotator impression: ${definition.highStreet.name}`,
+            description: `Rotator impression: ${definition.context.name}`,
             offerId: item.content.legacyOfferId,
             businessId: item.businessId,
-            highStreetId: definition.highStreet.id,
+            highStreetId: definition.highStreet?.id ?? null,
             rotatorId: rotator.id,
             rotatorItemId: item.id,
             promotionalItemId: item.promotionalItemId,
+            groupId: definition.group?.id ?? null,
+            campaignId: definition.campaign?.id ?? item.campaignId,
+            brandId: definition.brand?.id ?? item.brandId,
             sessionId: tracking?.sessionId ?? null,
             visitorId: tracking?.visitorId ?? 'Anonymous',
             device: tracking?.device ?? 'Unknown',
@@ -829,9 +1382,11 @@ export class RotatorService {
     definition: RotatorDefinition,
     state: RotatorDynamicState,
     now: Date,
+    options: { ignoreStatus?: boolean } = {},
   ): EligibleRotatorItem[] {
-    if (!this.isRotatorPublic(definition, state, now)) return [];
-    if (!this.isHighStreetPublic(definition)) return [];
+    if (!options.ignoreStatus && !this.isRotatorPublic(definition, state, now)) {
+      return [];
+    }
 
     const eligible: EligibleRotatorItem[] = [];
 
@@ -846,7 +1401,26 @@ export class RotatorService {
         continue;
       }
       if (!this.isContentStatusEligible(item.content.status)) continue;
-      if (!this.isBusinessEligible(item.business, now)) continue;
+      if (
+        !this.isItemOwnerEligible(
+          definition,
+          item,
+          now,
+          options.ignoreStatus === true,
+        )
+      ) {
+        continue;
+      }
+      if (
+        !this.isItemCampaignEligible(
+          definition,
+          item,
+          now,
+          options.ignoreStatus === true,
+        )
+      ) {
+        continue;
+      }
 
       const scarcityLimit = dynamic.scarcityLimit ?? item.scarcityLimit;
       if (
@@ -882,14 +1456,133 @@ export class RotatorService {
     }
     if (state.startDate && state.startDate > now) return false;
     if (state.endDate && state.endDate < now) return false;
-    return true;
+    return this.isContextPublic(definition, now);
   }
 
-  private isHighStreetPublic(definition: RotatorDefinition): boolean {
-    return (
-      definition.highStreet.status === 'active' &&
-      definition.highStreet.isActive === true
+  private isContextPublic(definition: RotatorDefinition, now: Date): boolean {
+    const campaign = definition.campaign;
+    const campaignPublic =
+      !campaign ||
+      ((PUBLIC_CAMPAIGN_STATUSES as readonly string[]).includes(
+        campaign.status,
+      ) &&
+        this.isWithinWindow(campaign.startDate, campaign.endDate, now));
+
+    if (!campaignPublic) return false;
+
+    switch (definition.context.type) {
+      case 'HIGH_STREET':
+        return (
+          definition.highStreet?.status === 'active' &&
+          definition.highStreet.isActive === true
+        );
+      case 'GROUP':
+        return definition.group?.status === 'active';
+      case 'BUSINESS_CAMPAIGN':
+        return (
+          definition.campaign?.status !== CAMPAIGN_STATUS.CANCELLED &&
+          definition.campaign?.status !== CAMPAIGN_STATUS.COMPLETED
+        );
+      case 'BRAND':
+        return definition.brand?.status === 'active';
+      default:
+        return false;
+    }
+  }
+
+  private isItemOwnerEligible(
+    definition: RotatorDefinition,
+    item: RotatorItemDefinition,
+    now: Date,
+    ignoreStatus = false,
+  ): boolean {
+    if (item.business) {
+      if (!this.isBusinessEligible(item.business, now)) return false;
+
+      if (
+        definition.context.type === 'GROUP' &&
+        (!item.businessId ||
+          !definition.groupMemberBusinessIds.includes(item.businessId))
+      ) {
+        return false;
+      }
+
+      if (
+        definition.context.type === 'BUSINESS_CAMPAIGN' &&
+        item.businessId !== definition.business?.id
+      ) {
+        return false;
+      }
+
+      return true;
+    }
+
+    if (item.brand) {
+      if (item.brand.status !== 'active') return false;
+
+      if (
+        definition.context.type === 'BRAND' &&
+        item.brandId !== definition.brand?.id
+      ) {
+        return false;
+      }
+
+      // Brand items may only appear in a shared High Street rotator when the
+      // item itself is attached to an active campaign.
+      if (
+        definition.context.type === 'HIGH_STREET' &&
+        !this.isCampaignWindowEligible(
+          item.campaignStatus,
+          item.campaignStartDate,
+          item.campaignEndDate,
+          now,
+          ignoreStatus,
+        )
+      ) {
+        return false;
+      }
+
+      return true;
+    }
+
+    return false;
+  }
+
+  private isItemCampaignEligible(
+    definition: RotatorDefinition,
+    item: RotatorItemDefinition,
+    now: Date,
+    ignoreStatus = false,
+  ): boolean {
+    if (!definition.campaign) return true;
+    if (item.campaignId !== definition.campaign.id) return false;
+    if (!ignoreStatus && item.campaignStatus !== definition.campaign.status) {
+      return false;
+    }
+    return this.isCampaignWindowEligible(
+      item.campaignStatus,
+      item.campaignStartDate,
+      item.campaignEndDate,
+      now,
+      ignoreStatus,
     );
+  }
+
+  private isCampaignWindowEligible(
+    status: string | null,
+    startDate: Date | null,
+    endDate: Date | null,
+    now: Date,
+    ignoreStatus = false,
+  ): boolean {
+    if (!status) return false;
+    if (
+      !ignoreStatus &&
+      !(PUBLIC_CAMPAIGN_STATUSES as readonly string[]).includes(status)
+    ) {
+      return false;
+    }
+    return this.isWithinWindow(startDate, endDate, now);
   }
 
   private isWithinWindow(
@@ -914,6 +1607,7 @@ export class RotatorService {
     business: RotatorItemDefinition['business'],
     now: Date,
   ): boolean {
+    if (!business) return false;
     if (business.status !== 'active') return false;
     if (business.subscriptionStatus !== 'active') return false;
     if (business.planExpiresAt && business.planExpiresAt < now) return false;
@@ -935,20 +1629,352 @@ export class RotatorService {
 
   private toDefinition(highStreet: HighStreetWithRotator): RotatorDefinition {
     const rotator = highStreet.rotators[0] ?? null;
+    const highStreetSummary = {
+      id: highStreet.id,
+      slug: highStreet.slug,
+      name: highStreet.name,
+      campaignName: highStreet.campaignName,
+      city: highStreet.city,
+      borough: highStreet.borough,
+      postcode: highStreet.postcode,
+      status: highStreet.status,
+      isActive: highStreet.isActive,
+      scope: highStreet.scope,
+    };
 
-    return {
-      highStreet: {
+    return this.buildDefinition({
+      context: {
+        type: 'HIGH_STREET',
         id: highStreet.id,
         slug: highStreet.slug,
         name: highStreet.name,
         campaignName: highStreet.campaignName,
+        status: highStreet.status,
         city: highStreet.city,
         borough: highStreet.borough,
         postcode: highStreet.postcode,
-        status: highStreet.status,
-        isActive: highStreet.isActive,
         scope: highStreet.scope,
+        disclosure: null,
       },
+      highStreet: highStreetSummary,
+      group: null,
+      campaign: null,
+      brand: null,
+      business: null,
+      rotator: rotator as unknown as RotatorSource | null,
+    });
+  }
+
+  private buildGroupDefinition(
+    group: GroupWithCampaign,
+    rotator?: RotatorWithContext,
+    groupMemberBusinessIds: string[] = [],
+  ): RotatorDefinition {
+    const campaign = group.campaigns[0] ?? null;
+    return this.buildDefinition({
+      context: {
+        type: 'GROUP',
+        id: group.id,
+        slug: group.slug,
+        name: group.name,
+        campaignName: campaign?.name ?? group.name,
+        status: group.status,
+        city: group.highStreet?.city ?? null,
+        borough: group.highStreet?.borough ?? null,
+        postcode: group.highStreet?.postcode ?? null,
+        scope: 'group',
+        disclosure: campaign?.disclosure ?? null,
+      },
+      highStreet: null,
+      group: this.mapGroup(group),
+      campaign: campaign ? this.mapCampaign(campaign) : null,
+      brand: null,
+      business: null,
+      rotator: rotator ?? null,
+      groupMemberBusinessIds,
+    });
+  }
+
+  private buildCampaignDefinition(
+    campaign: CampaignWithContext,
+    rotator?: RotatorWithContext,
+  ): RotatorDefinition {
+    const type =
+      campaign.campaignType === CAMPAIGN_TYPE.GROUP
+        ? 'GROUP'
+        : campaign.campaignType === CAMPAIGN_TYPE.BRAND
+          ? 'BRAND'
+          : 'BUSINESS_CAMPAIGN';
+
+    const context =
+      type === 'GROUP' && campaign.group
+        ? {
+            id: campaign.group.id,
+            slug: campaign.group.slug,
+            name: campaign.group.name,
+            campaignName: campaign.name,
+            status: campaign.status,
+            city: campaign.group.highStreet?.city ?? null,
+            borough: campaign.group.highStreet?.borough ?? null,
+            postcode: campaign.group.highStreet?.postcode ?? null,
+            scope: 'group',
+            disclosure: campaign.disclosure,
+          }
+        : type === 'BRAND' && campaign.brand
+          ? {
+              id: campaign.brand.id,
+              slug: campaign.brand.slug,
+              name: campaign.brand.name,
+              campaignName: campaign.name,
+              status: campaign.status,
+              city: null,
+              borough: null,
+              postcode: null,
+              scope: 'brand',
+              disclosure:
+                campaign.disclosure ?? campaign.brand.disclosure,
+            }
+          : {
+              id: campaign.id,
+              slug: campaign.slug,
+              name: campaign.name,
+              campaignName: campaign.name,
+              status: campaign.status,
+              city: null,
+              borough: null,
+              postcode: null,
+              scope: 'business',
+              disclosure: campaign.disclosure,
+            };
+
+    return this.buildDefinition({
+      context: {
+        type,
+        ...context,
+      },
+      highStreet: null,
+      group: campaign.group ? this.mapGroup(campaign.group) : null,
+      campaign: this.mapCampaign(campaign),
+      brand: campaign.brand ? this.mapBrand(campaign.brand) : null,
+      business: campaign.business
+        ? this.mapBusiness(campaign.business)
+        : null,
+      rotator: rotator ?? null,
+      targetHighStreetIds: campaign.targets
+        .map((target) => target.highStreetId)
+        .filter((id): id is string => Boolean(id)),
+      targetRotatorIds: campaign.targets
+        .map((target) => target.rotatorId)
+        .filter((id): id is string => Boolean(id)),
+    });
+  }
+
+  private buildBrandDefinition(
+    brand: BrandWithCampaign,
+    campaign: BrandWithCampaign['campaigns'][number] | null,
+    rotator?: RotatorWithContext,
+  ): RotatorDefinition {
+    return this.buildDefinition({
+      context: {
+        type: 'BRAND',
+        id: brand.id,
+        slug: brand.slug,
+        name: brand.name,
+        campaignName: campaign?.name ?? brand.name,
+        status: brand.status,
+        city: null,
+        borough: null,
+        postcode: null,
+        scope: 'brand',
+        disclosure: campaign?.disclosure ?? brand.disclosure,
+      },
+      highStreet: null,
+      group: null,
+      campaign: campaign ? this.mapCampaign(campaign) : null,
+      brand: this.mapBrand(brand),
+      business: null,
+      rotator: rotator ?? null,
+      targetHighStreetIds:
+        campaign?.targets
+          .map((target) => target.highStreetId)
+          .filter((id): id is string => Boolean(id)) ?? [],
+      targetRotatorIds:
+        campaign?.targets
+          .map((target) => target.rotatorId)
+          .filter((id): id is string => Boolean(id)) ?? [],
+    });
+  }
+
+  private toDefinitionFromRotator(
+    rotator: RotatorWithContext,
+    groupMemberBusinessIds: string[] = [],
+  ): RotatorDefinition {
+    if (rotator.rotatorType === ROTATOR_TYPE.GROUP && rotator.group) {
+      return this.buildDefinition({
+        context: {
+          type: 'GROUP',
+          id: rotator.group.id,
+          slug: rotator.group.slug,
+          name: rotator.group.name,
+          campaignName: rotator.campaign?.name ?? rotator.group.name,
+          status: rotator.group.status,
+          city: rotator.highStreet?.city ?? null,
+          borough: rotator.highStreet?.borough ?? null,
+          postcode: rotator.highStreet?.postcode ?? null,
+          scope: 'group',
+          disclosure: rotator.campaign?.disclosure ?? null,
+        },
+        highStreet: null,
+        group: this.mapGroup(rotator.group),
+        campaign: rotator.campaign
+          ? this.mapCampaign(rotator.campaign)
+          : null,
+        brand: null,
+        business: null,
+        rotator,
+        groupMemberBusinessIds,
+        targetHighStreetIds:
+          rotator.campaign?.targets
+            .map((target) => target.highStreetId)
+            .filter((id): id is string => Boolean(id)) ?? [],
+        targetRotatorIds:
+          rotator.campaign?.targets
+            .map((target) => target.rotatorId)
+            .filter((id): id is string => Boolean(id)) ?? [],
+      });
+    }
+
+    if (
+      rotator.rotatorType === ROTATOR_TYPE.BUSINESS_CAMPAIGN &&
+      rotator.campaign
+    ) {
+      return this.buildDefinition({
+        context: {
+          type: 'BUSINESS_CAMPAIGN',
+          id: rotator.campaign.id,
+          slug: rotator.campaign.slug,
+          name: rotator.campaign.name,
+          campaignName: rotator.campaign.name,
+          status: rotator.campaign.status,
+          city: null,
+          borough: null,
+          postcode: null,
+          scope: 'business',
+          disclosure: rotator.campaign.disclosure,
+        },
+        highStreet: null,
+        group: null,
+        campaign: this.mapCampaign(rotator.campaign),
+        brand: rotator.brand ? this.mapBrand(rotator.brand) : null,
+        business: rotator.business
+          ? this.mapBusiness(rotator.business)
+          : null,
+        rotator,
+        targetHighStreetIds:
+          rotator.campaign.targets
+            .map((target) => target.highStreetId)
+            .filter((id): id is string => Boolean(id)),
+        targetRotatorIds:
+          rotator.campaign.targets
+            .map((target) => target.rotatorId)
+            .filter((id): id is string => Boolean(id)),
+      });
+    }
+
+    if (rotator.rotatorType === ROTATOR_TYPE.BRAND && rotator.brand) {
+      return this.buildDefinition({
+        context: {
+          type: 'BRAND',
+          id: rotator.brand.id,
+          slug: rotator.brand.slug,
+          name: rotator.brand.name,
+          campaignName: rotator.campaign?.name ?? rotator.brand.name,
+          status: rotator.brand.status,
+          city: null,
+          borough: null,
+          postcode: null,
+          scope: 'brand',
+          disclosure:
+            rotator.campaign?.disclosure ?? rotator.brand.disclosure,
+        },
+        highStreet: null,
+        group: null,
+        campaign: rotator.campaign
+          ? this.mapCampaign(rotator.campaign)
+          : null,
+        brand: this.mapBrand(rotator.brand),
+        business: null,
+        rotator,
+        targetHighStreetIds:
+          rotator.campaign?.targets
+            .map((target) => target.highStreetId)
+            .filter((id): id is string => Boolean(id)) ?? [],
+        targetRotatorIds:
+          rotator.campaign?.targets
+            .map((target) => target.rotatorId)
+            .filter((id): id is string => Boolean(id)) ?? [],
+      });
+    }
+
+    // High Street fallback (also used by admin preview when the high street
+    // relation is loaded through rotatorContextInclude).
+    const highStreet = rotator.highStreet;
+    return this.buildDefinition({
+      context: {
+        type: 'HIGH_STREET',
+        id: highStreet?.id ?? rotator.id,
+        slug: highStreet?.slug ?? rotator.slug,
+        name: highStreet?.name ?? rotator.name,
+        campaignName: highStreet?.campaignName ?? rotator.name,
+        status: highStreet?.status ?? rotator.status,
+        city: highStreet?.city ?? null,
+        borough: highStreet?.borough ?? null,
+        postcode: highStreet?.postcode ?? null,
+        scope: highStreet?.scope ?? 'hyperlocal',
+        disclosure: null,
+      },
+      highStreet: highStreet
+        ? {
+            id: highStreet.id,
+            slug: highStreet.slug,
+            name: highStreet.name,
+            campaignName: highStreet.campaignName,
+            city: highStreet.city,
+            borough: highStreet.borough,
+            postcode: highStreet.postcode,
+            status: highStreet.status,
+            isActive: highStreet.isActive,
+            scope: highStreet.scope,
+          }
+        : null,
+      group: null,
+      campaign: null,
+      brand: null,
+      business: null,
+      rotator,
+    });
+  }
+
+  private buildDefinition(params: {
+    context: RotatorDefinition['context'];
+    highStreet: RotatorDefinition['highStreet'];
+    group: RotatorDefinition['group'];
+    campaign: RotatorDefinition['campaign'];
+    brand: RotatorDefinition['brand'];
+    business: RotatorDefinition['business'];
+    rotator: RotatorSource | null;
+    groupMemberBusinessIds?: string[];
+    targetHighStreetIds?: string[];
+    targetRotatorIds?: string[];
+  }): RotatorDefinition {
+    const { rotator } = params;
+    return {
+      context: params.context,
+      highStreet: params.highStreet,
+      group: params.group,
+      campaign: params.campaign,
+      brand: params.brand,
+      business: params.business,
       rotator: rotator
         ? {
             id: rotator.id,
@@ -965,71 +1991,132 @@ export class RotatorService {
             endDate: rotator.endDate,
           }
         : null,
-      items: (rotator?.items ?? []).map((item) => {
-        const membership = item.business.user?.membership ?? null;
-        const configuration = this.parseJson<{
-          featureFlags?: { priorityBoost?: boolean };
-        }>(membership?.planVariant?.configuration);
+      items: (rotator?.items ?? []).map((item) => this.mapItem(item)),
+      groupMemberBusinessIds: params.groupMemberBusinessIds ?? [],
+      targetHighStreetIds: params.targetHighStreetIds ?? [],
+      targetRotatorIds: params.targetRotatorIds ?? [],
+    };
+  }
 
-        return {
-          id: item.id,
-          promotionalItemId: item.promotionalItemId,
-          businessId: item.businessId,
-          position: item.position,
-          weight: item.weight,
-          priority: item.priority,
-          status: item.status,
-          startDate: item.startDate,
-          endDate: item.endDate,
-          scarcityLimit: item.scarcityLimit,
-          deliveredCount: item.deliveredCount,
-          claimCount: item.claimCount,
-          pausedAt: item.pausedAt,
-          pauseReason: item.pauseReason,
-          content: {
-            id: item.promotionalItem.id,
-            itemType: item.promotionalItem.itemType,
-            title: item.promotionalItem.title,
-            shortDescription: item.promotionalItem.shortDescription,
-            imageUrl: item.promotionalItem.imageUrl,
-            mediaType: item.promotionalItem.mediaType,
-            destinationType: item.promotionalItem.destinationType,
-            destinationUrl: item.promotionalItem.destinationUrl,
-            ctaLabel: item.promotionalItem.ctaLabel,
-            ctaType: item.promotionalItem.ctaType,
-            status: item.promotionalItem.status,
-            startDate: item.promotionalItem.startDate,
-            endDate: item.promotionalItem.endDate,
-            legacyOfferId: item.promotionalItem.legacyOfferId,
-            couponCode: item.promotionalItem.coupon?.code ?? null,
-          },
-          business: {
-            id: item.business.id,
-            name: item.business.name,
-            logoUrl: item.business.logoUrl,
-            status: item.business.status,
-            subscriptionStatus: item.business.subscriptionStatus,
-            planExpiresAt: item.business.planExpiresAt,
-            membershipActive: membership?.isActive ?? true,
-            membershipExpiresAt: membership?.expiresAt ?? null,
-            priorityBoost:
-              configuration?.featureFlags?.priorityBoost === true,
-          },
-        };
-      }),
+  private mapItem(item: RotatorItemWithContext): RotatorItemDefinition {
+    return {
+      id: item.id,
+      promotionalItemId: item.promotionalItemId,
+      businessId: item.businessId,
+      brandId: item.brandId,
+      campaignId: item.campaignId,
+      campaignStatus: item.campaign?.status ?? null,
+      campaignType: item.campaign?.campaignType ?? null,
+      campaignDisclosure: item.campaign?.disclosure ?? null,
+      campaignStartDate: item.campaign?.startDate ?? null,
+      campaignEndDate: item.campaign?.endDate ?? null,
+      position: item.position,
+      weight: item.weight,
+      priority: item.priority,
+      status: item.status,
+      startDate: item.startDate,
+      endDate: item.endDate,
+      scarcityLimit: item.scarcityLimit,
+      deliveredCount: item.deliveredCount,
+      claimCount: item.claimCount,
+      pausedAt: item.pausedAt,
+      pauseReason: item.pauseReason,
+      content: {
+        id: item.promotionalItem.id,
+        itemType: item.promotionalItem.itemType,
+        title: item.promotionalItem.title,
+        shortDescription: item.promotionalItem.shortDescription,
+        imageUrl: item.promotionalItem.imageUrl,
+        mediaType: item.promotionalItem.mediaType,
+        destinationType: item.promotionalItem.destinationType,
+        destinationUrl: item.promotionalItem.destinationUrl,
+        ctaLabel: item.promotionalItem.ctaLabel,
+        ctaType: item.promotionalItem.ctaType,
+        status: item.promotionalItem.status,
+        startDate: item.promotionalItem.startDate,
+        endDate: item.promotionalItem.endDate,
+        legacyOfferId: item.promotionalItem.legacyOfferId,
+        couponCode: item.promotionalItem.coupon?.code ?? null,
+      },
+      business: item.business ? this.mapBusiness(item.business) : null,
+      brand: item.brand ? this.mapBrand(item.brand) : null,
+    };
+  }
+
+  private mapBusiness(business: BusinessSource): RotatorBusinessSummary {
+    const membership = business.user?.membership ?? null;
+    const configuration = this.parseJson<{
+      featureFlags?: { priorityBoost?: boolean };
+    }>(membership?.planVariant?.configuration);
+
+    return {
+      id: business.id,
+      name: business.name,
+      logoUrl: business.logoUrl,
+      status: business.status,
+      subscriptionStatus: business.subscriptionStatus,
+      planExpiresAt: business.planExpiresAt,
+      membershipActive: membership?.isActive ?? true,
+      membershipExpiresAt: membership?.expiresAt ?? null,
+      priorityBoost: configuration?.featureFlags?.priorityBoost === true,
+    };
+  }
+
+  private mapBrand(brand: BrandSource): RotatorBrandSummary {
+    return {
+      id: brand.id,
+      slug: brand.slug,
+      name: brand.name,
+      logoUrl: brand.logoUrl,
+      status: brand.status,
+      disclosure: brand.disclosure,
+    };
+  }
+
+  private mapGroup(group: GroupSource): RotatorGroupSummary {
+    return {
+      id: group.id,
+      slug: group.slug,
+      name: group.name,
+      description: group.description,
+      highStreetId: group.highStreetId,
+      status: group.status,
+    };
+  }
+
+  private mapCampaign(campaign: CampaignSource): RotatorCampaignSummary {
+    return {
+      id: campaign.id,
+      slug: campaign.slug,
+      name: campaign.name,
+      campaignType: campaign.campaignType,
+      status: campaign.status,
+      objective: campaign.objective,
+      startDate: campaign.startDate,
+      endDate: campaign.endDate,
+      disclosure: campaign.disclosure,
     };
   }
 
   private toPublicItem(item: EligibleRotatorItem): PublicRotatorItem {
     const startDate = item.startDate ?? item.content.startDate;
     const endDate = item.endDate ?? item.content.endDate;
+    const owner = item.business ?? item.brand;
+    const disclosure =
+      item.campaignDisclosure ?? item.brand?.disclosure ?? null;
     return {
       rotatorItemId: item.id,
       promotionalItemId: item.promotionalItemId,
       offerId: item.content.legacyOfferId,
       businessId: item.businessId,
-      businessName: item.business.name,
-      businessLogoUrl: item.business.logoUrl,
+      businessName: owner?.name ?? 'MCOMLINKS',
+      businessLogoUrl: owner?.logoUrl ?? null,
+      brandId: item.brandId,
+      brandName: item.brand?.name ?? null,
+      groupId: null,
+      campaignId: item.campaignId,
+      campaignType: item.campaignType,
+      ownerType: item.business ? 'BUSINESS' : 'BRAND',
       itemType: item.content.itemType,
       title: item.content.title,
       description: item.content.shortDescription || item.content.title,
@@ -1039,7 +2126,8 @@ export class RotatorService {
       destinationUrl: item.content.destinationUrl,
       ctaLabel: item.content.ctaLabel,
       ctaType: item.content.ctaType,
-      isPremium: item.business.priorityBoost,
+      isPremium: item.business?.priorityBoost ?? false,
+      disclosure,
       startDate: startDate ? startDate.toISOString() : null,
       endDate: endDate ? endDate.toISOString() : null,
     };
@@ -1048,6 +2136,9 @@ export class RotatorService {
   private publicHighStreet(
     definition: RotatorDefinition,
   ): PublicHighStreetExperience['highStreet'] {
+    if (!definition.highStreet) {
+      throw new Error('High Street definition is missing its high street');
+    }
     return {
       ...definition.highStreet,
       highStreetId: definition.highStreet.id,
@@ -1145,6 +2236,12 @@ export class RotatorService {
         businessId: 'mcomlinks',
         businessName: 'MCOMLINKS',
         businessLogoUrl: null,
+        brandId: null,
+        brandName: null,
+        groupId: null,
+        campaignId: null,
+        campaignType: null,
+        ownerType: 'BUSINESS',
         itemType: 'ANNOUNCEMENT',
         title: 'Continue to our partner',
         description: 'You are being redirected.',
@@ -1155,6 +2252,7 @@ export class RotatorService {
         ctaLabel: 'Continue',
         ctaType: 'redirect',
         isPremium: false,
+        disclosure: null,
         startDate: null,
         endDate: null,
       };
@@ -1167,6 +2265,12 @@ export class RotatorService {
       businessId: 'mcomlinks',
       businessName: 'MCOMLINKS',
       businessLogoUrl: null,
+      brandId: null,
+      brandName: null,
+      groupId: null,
+      campaignId: null,
+      campaignType: null,
+      ownerType: 'BUSINESS',
       itemType: 'ANNOUNCEMENT',
       title:
         fallback.type === 'expired'
@@ -1183,8 +2287,73 @@ export class RotatorService {
       ctaLabel: 'Visit MCOMLINKS',
       ctaType: 'redirect',
       isPremium: true,
+      disclosure: null,
       startDate: null,
       endDate: null,
+    };
+  }
+
+  private cacheDefinition(
+    key: string,
+    definition: RotatorDefinition,
+  ): void {
+    this.cache.set(key, definition);
+    this.cache.set(
+      `context:${definition.context.type}:${definition.context.id}`,
+      definition,
+    );
+    this.cache.set(
+      `context:${definition.context.type}:${definition.context.slug}`,
+      definition,
+    );
+    if (definition.rotator) {
+      this.cache.set(`rotator:id:${definition.rotator.id}`, definition);
+    }
+  }
+
+  private emptyPublicExperience(
+    type: RotatorContextType,
+    fallback: RotatorFallback,
+  ): PublicRotatorExperience {
+    return {
+      context: {
+        type,
+        id: 'unknown',
+        slug: 'unknown',
+        name: 'MCOMLINKS',
+        campaignName: 'Universal Discovery',
+        status: 'active',
+        city: null,
+        borough: null,
+        postcode: null,
+        scope: type.toLowerCase(),
+        disclosure: null,
+      },
+      group: null,
+      campaign: null,
+      brand: null,
+      business: null,
+      rotator: null,
+      items: [],
+      fallback,
+    };
+  }
+
+  private fallbackPublicNext(
+    type: RotatorContextType,
+    fallback: RotatorFallback,
+  ): PublicRotatorNextResult {
+    const experience = this.emptyPublicExperience(type, fallback);
+    return {
+      context: experience.context,
+      group: null,
+      campaign: null,
+      brand: null,
+      business: null,
+      rotator: null,
+      item: this.buildFallbackItem(fallback),
+      totalEligible: 0,
+      fallback,
     };
   }
 
@@ -1215,9 +2384,9 @@ export class RotatorService {
       return `Lead captured for ${item?.content.title ?? 'offer'}`;
     }
     if (type === 'IMPRESSION') {
-      return `Rotator impression: ${definition?.highStreet.name ?? 'unknown'}`;
+      return `Rotator impression: ${definition?.context.name ?? 'unknown'}`;
     }
-    return `${type} event at ${definition?.highStreet.name ?? 'unknown'}`;
+    return `${type} event at ${definition?.context.name ?? 'unknown'}`;
   }
 
   private parseJson<T>(value?: string | null): T | null {

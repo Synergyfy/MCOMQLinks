@@ -53,6 +53,17 @@ export default function CampaignRequestsPage() {
         }
     }
 
+    const configure = async (request: CampaignRequest) => {
+        const name = window.prompt('Campaign name', request.title)
+        if (!name) return
+        try {
+            await adminApi.campaignRequests.configure(request.id, { name })
+            await load()
+        } catch (e) {
+            setError((e as Error).message)
+        }
+    }
+
     const pending = rows.filter((r) => ['submitted', 'under_review'].includes(r.status))
     const decided = rows.filter((r) => !['submitted', 'under_review'].includes(r.status))
 
@@ -82,11 +93,13 @@ export default function CampaignRequestsPage() {
                                             </div>
                                             <h3 style={{ margin: '0.5rem 0 0.3rem', fontSize: '1rem', fontWeight: 800 }}>{request.title}</h3>
                                             <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>{request.objective}</p>
+                                            {request.desiredOutcome && <p style={{ margin: '0.35rem 0 0', color: '#334155', fontSize: '0.8rem' }}><strong>Outcome:</strong> {request.desiredOutcome}</p>}
                                             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '0.5rem', fontSize: '0.73rem', color: '#94a3b8', fontWeight: 700 }}>
                                                 {request.audience && <span>Audience: {request.audience}</span>}
                                                 {request.budget != null && <span>Budget £{request.budget.toFixed(2)}</span>}
                                                 {request.requestedStartDate && <span>From {new Date(request.requestedStartDate).toLocaleDateString()}</span>}
                                                 {request.requestedEndDate && <span>To {new Date(request.requestedEndDate).toLocaleDateString()}</span>}
+                                                {request.items?.length ? <span>{request.items.length} content item(s)</span> : null}
                                             </div>
                                         </div>
                                         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -108,7 +121,7 @@ export default function CampaignRequestsPage() {
                             <div className="db-table-wrapper">
                                 <table className="db-table">
                                     <thead>
-                                        <tr><th>Request</th><th>Business</th><th>Status</th><th>Decision note</th></tr>
+                                        <tr><th>Request</th><th>Business</th><th>Status</th><th>Decision note</th><th>Actions</th></tr>
                                     </thead>
                                     <tbody>
                                         {decided.map((request) => (
@@ -117,6 +130,13 @@ export default function CampaignRequestsPage() {
                                                 <td>{request.business?.name}</td>
                                                 <td><StatusBadge status={request.status} /></td>
                                                 <td style={{ fontSize: '0.8rem', color: '#64748b' }}>{request.adminNotes || '—'}</td>
+                                                <td>
+                                                    {request.status === 'approved' && !request.campaignId ? (
+                                                        <button className="db-btn db-btn-primary" style={{ fontSize: '0.72rem' }} onClick={() => void configure(request)}>Configure</button>
+                                                    ) : request.campaignId ? (
+                                                        <a className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem', textDecoration: 'none' }} href={`/admin/campaigns?campaign=${request.campaignId}`}>Open campaign</a>
+                                                    ) : '—'}
+                                                </td>
                                             </tr>
                                         ))}
                                     </tbody>

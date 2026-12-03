@@ -15,6 +15,7 @@ import { McomModule } from './mcom/mcom.module';
 import { CommonModule } from './common/common.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { BusinessModule } from './business/business.module';
+import { CampaignsModule } from './campaigns/campaigns.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { BusinessModule } from './business/business.module';
     AdminModule,
     McomModule,
     BusinessModule,
+    CampaignsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

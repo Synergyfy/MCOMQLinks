@@ -3,8 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 
 interface ProjectableItem {
   id: string;
-  businessId: string;
-  business: { name: string };
+  businessId: string | null;
+  business: { name: string } | null;
   legacyOfferId: string | null;
   itemType: string;
   title: string;
@@ -38,8 +38,8 @@ export class LegacyOfferProjectionService {
       where: { id: itemId },
       include: { business: true, coupon: true, offerDetail: true },
     });
-    if (!item) return null;
-    return this.projectItem(item);
+    if (!item || !item.businessId || !item.business) return null;
+    return this.projectItem(item as ProjectableItem);
   }
 
   /**
@@ -50,6 +50,7 @@ export class LegacyOfferProjectionService {
     const items = await this.prisma.promotionalItem.findMany({
       where: {
         legacyOfferId: null,
+        businessId: { not: null },
         status: { in: ['approved', 'scheduled', 'active'] },
       },
       include: { business: true, coupon: true, offerDetail: true },
@@ -58,6 +59,7 @@ export class LegacyOfferProjectionService {
 
     let projected = 0;
     for (const item of items) {
+      if (!item.businessId || !item.business) continue;
       try {
         await this.projectItem(item);
         projected += 1;
@@ -72,6 +74,9 @@ export class LegacyOfferProjectionService {
   }
 
   private async projectItem(item: ProjectableItem): Promise<string> {
+    if (!item.businessId || !item.business) {
+      throw new Error('Brand-owned content cannot be projected to legacy Offer');
+    }
     const data = {
       businessId: item.businessId,
       businessName: item.business.name,

@@ -602,7 +602,7 @@ export class BusinessService {
 
     await this.notifyAdmins(
       'Promotion awaiting review',
-      `${item.business.name} submitted "${item.title}" for approval.`,
+      `${item.business?.name ?? 'A business'} submitted "${item.title}" for approval.`,
       '/admin/approvals',
     );
 
@@ -952,6 +952,15 @@ export class BusinessService {
     );
     return this.prisma.campaignRequest.findMany({
       where: { businessId },
+      include: {
+        items: {
+          include: {
+            promotionalItem: {
+              select: { id: true, title: true, status: true },
+            },
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -959,6 +968,15 @@ export class BusinessService {
   async getCampaignRequest(user: AuthenticatedUser, id: string) {
     const request = await this.prisma.campaignRequest.findUnique({
       where: { id },
+      include: {
+        items: {
+          include: {
+            promotionalItem: {
+              select: { id: true, title: true, status: true },
+            },
+          },
+        },
+      },
     });
     if (!request) throw new NotFoundException('Campaign request not found');
     await this.scope.assertBusinessAccess(user, request.businessId);
@@ -985,9 +1003,17 @@ export class BusinessService {
           : null,
         budget: dto.budget,
         notes: dto.notes,
+        desiredOutcome: dto.desiredOutcome,
+        destinationUrl: dto.destinationUrl,
+        contactDetails: dto.contactDetails,
         status: CAMPAIGN_REQUEST_STATUS.DRAFT,
       },
     });
+    await this.syncCampaignRequestItems(
+      businessId,
+      request.id,
+      dto.promotionalItemIds,
+    );
     await this.audit.record({
       actor: user,
       action: 'campaign_request.created',
@@ -1020,8 +1046,16 @@ export class BusinessService {
           : undefined,
         budget: dto.budget,
         notes: dto.notes,
+        desiredOutcome: dto.desiredOutcome,
+        destinationUrl: dto.destinationUrl,
+        contactDetails: dto.contactDetails,
       },
     });
+    await this.syncCampaignRequestItems(
+      request.businessId,
+      id,
+      dto.promotionalItemIds,
+    );
     await this.audit.record({
       actor: user,
       action: 'campaign_request.updated',
@@ -1105,6 +1139,55 @@ export class BusinessService {
       after: { status: updated.status },
     });
     return updated;
+  }
+
+  private async syncCampaignRequestItems(
+    businessId: string,
+    requestId: string,
+    promotionalItemIds?: string[],
+  ) {
+    if (promotionalItemIds === undefined) return;
+    const ids = Array.from(new Set(promotionalItemIds.filter(Boolean)));
+
+    if (ids.length > 0) {
+      const items = await this.prisma.promotionalItem.findMany({
+        where: { id: { in: ids }, businessId },
+        select: { id: true, status: true, title: true },
+      });
+      if (items.length !== ids.length) {
+        throw new BadRequestException(
+          'One or more selected promotions could not be found',
+        );
+      }
+      const ineligible = items.find(
+        (item) =>
+          ![CONTENT_STATUS.APPROVED, CONTENT_STATUS.ACTIVE].includes(
+            item.status as any,
+          ),
+      );
+      if (ineligible) {
+        throw new BadRequestException(
+          `"${ineligible.title}" is ${ineligible.status} and cannot be included`,
+        );
+      }
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.campaignRequestItem.deleteMany({
+        where: { requestId },
+      }),
+      ...(ids.length
+        ? [
+            this.prisma.campaignRequestItem.createMany({
+              data: ids.map((promotionalItemId) => ({
+                requestId,
+                promotionalItemId,
+                businessId,
+              })),
+            }),
+          ]
+        : []),
+    ]);
   }
 
   private async findCampaignForWrite(user: AuthenticatedUser, id: string) {

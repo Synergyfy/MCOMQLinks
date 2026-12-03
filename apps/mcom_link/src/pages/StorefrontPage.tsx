@@ -8,7 +8,7 @@
 // not re-roll the rotator when going back.
 
 import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import type { Offer } from '../types'
 import { fallbackOffer } from '../constants/fallbackOffer'
 import StorefrontHeader from '../components/StorefrontHeader'
@@ -19,11 +19,12 @@ import StorefrontFooter from '../components/StorefrontFooter'
 import LoadingScreen from './LoadingScreen'
 import FallbackPage from './FallbackPage'
 import {
-    fetchHighStreetNext,
+    fetchRotatorNext,
     toStorefrontOffer,
     type HighStreetFallback,
     type HighStreetRotatorSummary,
-    type HighStreetSummary,
+    type RotatorContextSummary,
+    type StorefrontContext,
 } from '../api/storefront'
 
 const SESSION_KEY = 'mcom-storefront-session'
@@ -48,13 +49,21 @@ export default function StorefrontPage() {
         locationId?: string
         slug?: string
     }>()
+    const { pathname } = useLocation()
     const identifier = slug || locationId
+    const contextType: StorefrontContext = pathname.startsWith('/g/')
+        ? 'group'
+        : pathname.startsWith('/c/')
+          ? 'business'
+          : pathname.startsWith('/b/')
+            ? 'brand'
+            : 'high-street'
 
     const [loading, setLoading] = useState(true)
     const [advancing, setAdvancing] = useState(false)
     const [history, setHistory] = useState<Offer[]>([])
     const [currentIndex, setCurrentIndex] = useState(0)
-    const [location, setLocation] = useState<HighStreetSummary | null>(null)
+    const [location, setLocation] = useState<RotatorContextSummary | null>(null)
     const [rotator, setRotator] = useState<HighStreetRotatorSummary | null>(null)
     const [fallback, setFallback] = useState<HighStreetFallback | null>(null)
     const [totalEligible, setTotalEligible] = useState(0)
@@ -68,34 +77,35 @@ export default function StorefrontPage() {
 
     useEffect(() => {
         if (!identifier) return
-        if (hasFetched.current === identifier) return
-        hasFetched.current = identifier
+        const fetchKey = `${contextType}:${identifier}`
+        if (hasFetched.current === fetchKey) return
+        hasFetched.current = fetchKey
         const requestId = ++requestSeq.current
 
         setLoading(true)
         setHistory([])
         setCurrentIndex(0)
 
-        fetchHighStreetNext(identifier, sessionId)
+        fetchRotatorNext(contextType, identifier, sessionId)
             .then((response) => {
                 if (requestSeq.current !== requestId) return
-                setLocation(response.highStreet)
+                setLocation(response.context)
                 setRotator(response.rotator)
                 setFallback(response.fallback)
                 setTotalEligible(response.totalEligible)
-                setHistory([toStorefrontOffer(response.item, response.highStreet)])
+                setHistory([toStorefrontOffer(response.item, response.context)])
                 setCurrentIndex(0)
             })
             .catch((error) => {
                 if (requestSeq.current !== requestId) return
-                console.error('Failed to load High Street rotator:', error)
+                console.error('Failed to load rotator:', error)
                 setHistory([fallbackOffer])
                 setCurrentIndex(0)
             })
             .finally(() => {
                 if (requestSeq.current === requestId) setLoading(false)
             })
-    }, [identifier, sessionId])
+    }, [identifier, sessionId, contextType])
 
     useEffect(() => {
         return () => {
@@ -123,12 +133,16 @@ export default function StorefrontPage() {
         setAdvancing(true)
         setAnimating('next')
         try {
-            const response = await fetchHighStreetNext(identifier, sessionId)
+            const response = await fetchRotatorNext(
+                contextType,
+                identifier,
+                sessionId,
+            )
             const nextOffer = toStorefrontOffer(
                 response.item,
-                response.highStreet,
+                response.context,
             )
-            setLocation(response.highStreet)
+            setLocation(response.context)
             setRotator(response.rotator)
             setFallback(response.fallback)
             setTotalEligible(response.totalEligible)
@@ -188,7 +202,13 @@ export default function StorefrontPage() {
     }
 
     const exposureType =
-        location?.scope === 'national' ? 'national' : 'hyperlocal'
+        location?.scope === 'national'
+            ? 'national'
+            : location?.type === 'GROUP'
+              ? 'group'
+              : location?.type === 'BRAND'
+                ? 'national'
+                : 'hyperlocal'
     const dotWindowStart = Math.max(0, history.length - 8)
     const canGoBack = currentIndex > 0
     const canAdvance = currentIndex < history.length - 1 || totalEligible > 1
@@ -250,9 +270,7 @@ export default function StorefrontPage() {
                     <div className="sf-cta-section">
                         <CTAButton
                             offer={currentOffer}
-                            locationId={
-                                location?.highStreetId ?? identifier ?? ''
-                            }
+                            locationId={location?.id ?? identifier ?? ''}
                         />
                     </div>
 

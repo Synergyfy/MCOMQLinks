@@ -318,3 +318,156 @@ export function canTransitionCampaignRequest(
     CAMPAIGN_REQUEST_TRANSITIONS[from as CampaignRequestStatus];
   return Boolean(allowed && allowed.includes(to as CampaignRequestStatus));
 }
+
+// ---------------------------------------------------------------------------
+// Phase 3: Groups, campaigns and brands
+// ---------------------------------------------------------------------------
+
+export const GROUP_STATUS = {
+  DRAFT: 'draft',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  ARCHIVED: 'archived',
+} as const;
+
+export type GroupStatus = (typeof GROUP_STATUS)[keyof typeof GROUP_STATUS];
+
+export const GROUP_MEMBERSHIP_STATUS = {
+  INVITED: 'invited',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  REMOVED: 'removed',
+} as const;
+
+export type GroupMembershipStatus =
+  (typeof GROUP_MEMBERSHIP_STATUS)[keyof typeof GROUP_MEMBERSHIP_STATUS];
+
+export const GROUP_MEMBERSHIP_ROLE = {
+  MEMBER: 'member',
+  COORDINATOR: 'coordinator',
+} as const;
+
+export type GroupMembershipRole =
+  (typeof GROUP_MEMBERSHIP_ROLE)[keyof typeof GROUP_MEMBERSHIP_ROLE];
+
+export const BRAND_STATUS = {
+  DRAFT: 'draft',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  ARCHIVED: 'archived',
+} as const;
+
+export type BrandStatus = (typeof BRAND_STATUS)[keyof typeof BRAND_STATUS];
+
+export const CAMPAIGN_TYPE = {
+  GROUP: 'GROUP',
+  BUSINESS: 'BUSINESS',
+  BRAND: 'BRAND',
+} as const;
+
+export type CampaignType =
+  (typeof CAMPAIGN_TYPE)[keyof typeof CAMPAIGN_TYPE];
+
+export const CAMPAIGN_STATUS = {
+  DRAFT: 'draft',
+  CONFIGURED: 'configured',
+  SCHEDULED: 'scheduled',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  COMPLETED: 'completed',
+  CANCELLED: 'cancelled',
+} as const;
+
+export type CampaignStatus =
+  (typeof CAMPAIGN_STATUS)[keyof typeof CAMPAIGN_STATUS];
+
+/** Statuses that make a campaign public, subject to its scheduling window. */
+export const PUBLIC_CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
+  CAMPAIGN_STATUS.ACTIVE,
+  CAMPAIGN_STATUS.SCHEDULED,
+];
+
+export const CAMPAIGN_TRANSITIONS: Record<
+  CampaignStatus,
+  readonly CampaignStatus[]
+> = {
+  [CAMPAIGN_STATUS.DRAFT]: [
+    CAMPAIGN_STATUS.CONFIGURED,
+    CAMPAIGN_STATUS.CANCELLED,
+  ],
+  [CAMPAIGN_STATUS.CONFIGURED]: [
+    CAMPAIGN_STATUS.SCHEDULED,
+    CAMPAIGN_STATUS.ACTIVE,
+    CAMPAIGN_STATUS.DRAFT,
+    CAMPAIGN_STATUS.CANCELLED,
+  ],
+  [CAMPAIGN_STATUS.SCHEDULED]: [
+    CAMPAIGN_STATUS.ACTIVE,
+    CAMPAIGN_STATUS.PAUSED,
+    CAMPAIGN_STATUS.COMPLETED,
+    CAMPAIGN_STATUS.CANCELLED,
+  ],
+  [CAMPAIGN_STATUS.ACTIVE]: [
+    CAMPAIGN_STATUS.PAUSED,
+    CAMPAIGN_STATUS.COMPLETED,
+  ],
+  [CAMPAIGN_STATUS.PAUSED]: [
+    CAMPAIGN_STATUS.ACTIVE,
+    CAMPAIGN_STATUS.COMPLETED,
+    CAMPAIGN_STATUS.CANCELLED,
+  ],
+  [CAMPAIGN_STATUS.COMPLETED]: [],
+  [CAMPAIGN_STATUS.CANCELLED]: [],
+};
+
+export function canTransitionCampaign(from: string, to: string): boolean {
+  const allowed = CAMPAIGN_TRANSITIONS[from as CampaignStatus];
+  return Boolean(allowed && allowed.includes(to as CampaignStatus));
+}
+
+export const CAMPAIGN_PARTICIPANT_STATUS = {
+  NOMINATED: 'nominated',
+  APPROVED: 'approved',
+  INCLUDED: 'included',
+  PAUSED: 'paused',
+  REMOVED: 'removed',
+  REJECTED: 'rejected',
+} as const;
+
+export type CampaignParticipantStatus =
+  (typeof CAMPAIGN_PARTICIPANT_STATUS)[keyof typeof CAMPAIGN_PARTICIPANT_STATUS];
+
+export const CAMPAIGN_PARTICIPANT_TRANSITIONS: Record<
+  CampaignParticipantStatus,
+  readonly CampaignParticipantStatus[]
+> = {
+  [CAMPAIGN_PARTICIPANT_STATUS.NOMINATED]: [
+    CAMPAIGN_PARTICIPANT_STATUS.APPROVED,
+    CAMPAIGN_PARTICIPANT_STATUS.REJECTED,
+    CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
+  ],
+  [CAMPAIGN_PARTICIPANT_STATUS.APPROVED]: [
+    CAMPAIGN_PARTICIPANT_STATUS.INCLUDED,
+    CAMPAIGN_PARTICIPANT_STATUS.PAUSED,
+    CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
+  ],
+  [CAMPAIGN_PARTICIPANT_STATUS.INCLUDED]: [
+    CAMPAIGN_PARTICIPANT_STATUS.PAUSED,
+    CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
+  ],
+  [CAMPAIGN_PARTICIPANT_STATUS.PAUSED]: [
+    CAMPAIGN_PARTICIPANT_STATUS.INCLUDED,
+    CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
+  ],
+  [CAMPAIGN_PARTICIPANT_STATUS.REMOVED]: [],
+  [CAMPAIGN_PARTICIPANT_STATUS.REJECTED]: [],
+};
+
+export function canTransitionCampaignParticipant(
+  from: string,
+  to: string,
+): boolean {
+  const allowed =
+    CAMPAIGN_PARTICIPANT_TRANSITIONS[from as CampaignParticipantStatus];
+  return Boolean(allowed && allowed.includes(to as CampaignParticipantStatus));
+}

@@ -4,7 +4,7 @@
 > **Companion documents:** [01-product-storyline-and-functional-requirements.md](./01-product-storyline-and-functional-requirements.md) · [03-phase-0-decisions.md](./03-phase-0-decisions.md) · [04-phase-0-audit-and-baseline.md](./04-phase-0-audit-and-baseline.md) · [05-phase-1-implementation.md](./05-phase-1-implementation.md) · [06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md) · [07-rebuild-session-log.md](./07-rebuild-session-log.md)
 > **Repository:** `mcom-links`
 > **Platform owner:** 247GBS
-> **Status:** Phase 0 and Phase 1 complete — 2026-12-03. The 247GBS live integration is tracked as `INT-01` in the cross-cutting backlog.
+> **Status:** Phase 0, Phase 1 and Phase 2 complete; Phase 3 implemented with product-owner sign-off pending — 2026-12-03. The 247GBS live integration is tracked as `INT-01` in the cross-cutting backlog.
 
 ---
 
@@ -918,7 +918,9 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 - The rotator works on mobile.
 - The core High Street rotator is demonstrated with real participating business content.
 
-## Phase 3 — Campaigns (source Phase 3)
+## Phase 3 — Campaigns (✅ implemented — 2026-12-03; sign-off pending)
+
+**Evidence:** [12-phase-3-implementation-plan.md](./12-phase-3-implementation-plan.md) · [13-phase-3-implementation.md](./13-phase-3-implementation.md) · [14-phase-3-acceptance-report.md](./14-phase-3-acceptance-report.md)
 
 **Goal:** Deliver Group Rotators, Individual Business Campaigns and Brand/Partner campaigns as distinct experiences.
 
@@ -1232,46 +1234,48 @@ Evidence: [09-phase-2-implementation.md](./09-phase-2-implementation.md)
 - [x] **P2-44** Verify no cross-high-street leakage.
 - [ ] **P2-45** Obtain product owner sign-off on rotator behavior and mobile UX. Acceptance evidence prepared in [11-phase-2-acceptance-report.md](./11-phase-2-acceptance-report.md); awaiting formal product-owner sign-off.
 
-## Phase 3 — Campaigns
+## Phase 3 — Campaigns (✅ implemented — 2026-12-03; sign-off pending)
+
+Evidence: [13-phase-3-implementation.md](./13-phase-3-implementation.md) · [14-phase-3-acceptance-report.md](./14-phase-3-acceptance-report.md)
 
 ### Groups
 
-- [ ] **P3-01** Add `Group` and `GroupMembership` models.
-- [ ] **P3-02** Add Admin group management and business membership management.
-- [ ] **P3-03** Add optional group administrator role/coordination, subject to Admin control.
-- [ ] **P3-04** Build group rotator/campaign configuration.
-- [ ] **P3-05** Ensure group participants are limited to approved group members and approved content.
-- [ ] **P3-06** Build group public experience at `/g/:groupSlug`.
-- [ ] **P3-07** Ensure group experience cannot fall back to the High Street rotator.
-- [ ] **P3-08** Add group performance reporting.
+- [x] **P3-01** Add `Group` and `GroupMembership` models.
+- [x] **P3-02** Add Admin group management and business membership management.
+- [x] **P3-03** Add optional group administrator role/coordination, subject to Admin control.
+- [x] **P3-04** Build group rotator/campaign configuration.
+- [x] **P3-05** Ensure group participants are limited to approved group members and approved content.
+- [x] **P3-06** Build group public experience at `/g/:groupSlug`.
+- [x] **P3-07** Ensure group experience cannot fall back to the High Street rotator.
+- [x] **P3-08** Add group performance reporting.
 
 ### Business campaigns
 
-- [ ] **P3-09** Add `Campaign` and `CampaignParticipant` models with campaign type.
-- [ ] **P3-10** Implement business campaign request review workflow.
-- [ ] **P3-11** Build admin campaign configuration, content assignment, scheduling and activation.
-- [ ] **P3-12** Build business campaign detail and performance view.
-- [ ] **P3-13** Build public business campaign at `/c/:campaignSlug`.
-- [ ] **P3-14** Ensure business campaigns have their own destination, QR/link and tracking identity.
-- [ ] **P3-15** Ensure business campaigns do not alter shared High Street configuration.
-- [ ] **P3-16** Add campaign status transitions, pause and completion.
+- [x] **P3-09** Add `Campaign` and `CampaignParticipant` models with campaign type.
+- [x] **P3-10** Implement business campaign request review workflow.
+- [x] **P3-11** Build admin campaign configuration, content assignment, scheduling and activation.
+- [x] **P3-12** Build business campaign detail and performance view.
+- [x] **P3-13** Build public business campaign at `/c/:campaignSlug`.
+- [x] **P3-14** Ensure business campaigns have their own destination, QR/link and tracking identity.
+- [x] **P3-15** Ensure business campaigns do not alter shared High Street configuration.
+- [x] **P3-16** Add campaign status transitions, pause and completion.
 
 ### Brand and partner campaigns
 
-- [ ] **P3-17** Add `Brand` model and partner/affiliate metadata.
-- [ ] **P3-18** Add brand campaign creation, targeting, dates, destination and attribution.
-- [ ] **P3-19** Allow brand content to be included in eligible rotators under Admin control.
-- [ ] **P3-20** Add required affiliate/sponsor disclosure fields.
-- [ ] **P3-21** Build public brand campaign at `/b/:brandSlug` where applicable.
-- [ ] **P3-22** Add brand campaign performance reporting.
+- [x] **P3-17** Add `Brand` model and partner/affiliate metadata.
+- [x] **P3-18** Add brand campaign creation, targeting, dates, destination and attribution.
+- [x] **P3-19** Allow brand content to be included in eligible rotators under Admin control.
+- [x] **P3-20** Add required affiliate/sponsor disclosure fields.
+- [x] **P3-21** Build public brand campaign at `/b/:brandSlug` where applicable.
+- [x] **P3-22** Add brand campaign performance reporting.
 
 ### Phase 3 verification
 
-- [ ] **P3-23** Verify High Street, Group and Business Campaign destinations are distinct.
-- [ ] **P3-24** Verify a group campaign contains only its participants.
-- [ ] **P3-25** Verify a business campaign cannot take over the High Street rotator.
-- [ ] **P3-26** Verify campaign scheduling and expiry.
-- [ ] **P3-27** Verify Admin preview before activation.
+- [x] **P3-23** Verify High Street, Group and Business Campaign destinations are distinct.
+- [x] **P3-24** Verify a group campaign contains only its participants.
+- [x] **P3-25** Verify a business campaign cannot take over the High Street rotator.
+- [x] **P3-26** Verify campaign scheduling and expiry.
+- [x] **P3-27** Verify Admin preview before activation.
 - [ ] **P3-28** Obtain product owner sign-off on the three scenarios.
 
 ## Phase 4 — QR Codes and Analytics

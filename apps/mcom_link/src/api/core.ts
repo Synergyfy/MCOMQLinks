@@ -1,10 +1,13 @@
 import { api } from './apiClient'
 import type {
+    Brand,
     BusinessMe,
     BusinessProduct,
     BusinessService,
+    Campaign,
     CampaignRequest,
     ContentStatus,
+    Group,
     PromotionalItem,
     PromotionVersion,
 } from '../types'
@@ -167,6 +170,28 @@ export const coreApi = {
             ),
     },
 
+    campaigns: {
+        list: () =>
+            api.get<{
+                businessCampaigns: Campaign[]
+                groupParticipations: Array<Record<string, unknown>>
+            }>('/businesses/me/campaigns'),
+        get: (id: string) =>
+            api.get<Campaign>(`/businesses/me/campaigns/${id}`),
+    },
+
+    groups: {
+        list: () => api.get<Array<Record<string, unknown>>>('/businesses/me/groups'),
+        nominate: (groupId: string, promotionalItemId: string) =>
+            api.post(`/businesses/me/groups/${groupId}/nominations`, {
+                promotionalItemId,
+            }),
+        withdraw: (groupId: string, participantId: string) =>
+            api.delete(
+                `/businesses/me/groups/${groupId}/nominations/${participantId}`,
+            ),
+    },
+
     notifications: {
         list: () => api.get<NotificationListResponse[]>('/notifications'),
     },
@@ -235,6 +260,143 @@ export const adminApi = {
                 `/admin/approvals${status ? `?status=${status}` : ''}`,
             ),
     },
+    groups: {
+        list: (search?: string, status?: string) => {
+            const params = new URLSearchParams()
+            if (search) params.set('search', search)
+            if (status) params.set('status', status)
+            const query = params.toString()
+            return api.get<Group[]>(
+                `/admin/groups${query ? `?${query}` : ''}`,
+            )
+        },
+        create: (data: Record<string, unknown>) =>
+            api.post<Group>('/admin/groups', data),
+        get: (id: string) => api.get<Group>(`/admin/groups/${id}`),
+        update: (id: string, data: Record<string, unknown>) =>
+            api.patch<Group>(`/admin/groups/${id}`, data),
+        eligibleContent: (id: string) =>
+            api.get<Record<string, unknown>>(
+                `/admin/groups/${id}/eligible-content`,
+            ),
+        addMembers: (id: string, businessIds: string[]) =>
+            api.post(`/admin/groups/${id}/members`, { businessIds }),
+        updateMembership: (
+            id: string,
+            membershipId: string,
+            data: Record<string, unknown>,
+        ) =>
+            api.patch(
+                `/admin/groups/${id}/members/${membershipId}`,
+                data,
+            ),
+        createCampaign: (id: string, data: Record<string, unknown>) =>
+            api.post<Campaign>(`/admin/groups/${id}/campaigns`, {
+                campaignType: 'GROUP',
+                ...data,
+            }),
+    },
+    campaigns: {
+        list: (filters: Record<string, string | undefined> = {}) => {
+            const params = new URLSearchParams()
+            Object.entries(filters).forEach(([key, value]) => {
+                if (value) params.set(key, value)
+            })
+            const query = params.toString()
+            return api.get<Campaign[]>(
+                `/admin/campaigns${query ? `?${query}` : ''}`,
+            )
+        },
+        create: (data: Record<string, unknown>) =>
+            api.post<Campaign>('/admin/campaigns', data),
+        get: (id: string) =>
+            api.get<Campaign>(`/admin/campaigns/${id}`),
+        update: (id: string, data: Record<string, unknown>) =>
+            api.patch<Campaign>(`/admin/campaigns/${id}`, data),
+        eligibleContent: (id: string) =>
+            api.get<Record<string, unknown>>(
+                `/admin/campaigns/${id}/eligible-content`,
+            ),
+        addParticipants: (id: string, promotionalItemIds: string[]) =>
+            api.post(`/admin/campaigns/${id}/participants`, {
+                promotionalItemIds,
+            }),
+        updateParticipant: (
+            id: string,
+            participantId: string,
+            data: Record<string, unknown>,
+        ) =>
+            api.patch(
+                `/admin/campaigns/${id}/participants/${participantId}`,
+                data,
+            ),
+        removeParticipant: (id: string, participantId: string) =>
+            api.delete(
+                `/admin/campaigns/${id}/participants/${participantId}`,
+            ),
+        addTarget: (id: string, data: Record<string, unknown>) =>
+            api.post(`/admin/campaigns/${id}/targets`, data),
+        removeTarget: (id: string, targetId: string) =>
+            api.delete(`/admin/campaigns/${id}/targets/${targetId}`),
+        placeItem: (
+            id: string,
+            rotatorId: string,
+            promotionalItemId: string,
+        ) =>
+            api.post(`/admin/campaigns/${id}/placements`, {
+                rotatorId,
+                promotionalItemId,
+            }),
+        activate: (id: string) =>
+            api.post<Campaign>(`/admin/campaigns/${id}/activate`, {}),
+        pause: (id: string, reason?: string) =>
+            api.post<Campaign>(`/admin/campaigns/${id}/pause`, { reason }),
+        resume: (id: string) =>
+            api.post<Campaign>(`/admin/campaigns/${id}/resume`, {}),
+        complete: (id: string) =>
+            api.post<Campaign>(`/admin/campaigns/${id}/complete`, {}),
+        cancel: (id: string) =>
+            api.post<Campaign>(`/admin/campaigns/${id}/cancel`, {}),
+        preview: (id: string, count = 8) =>
+            api.post(`/admin/campaigns/${id}/preview`, { count }),
+        fallbackTest: (id: string) =>
+            api.post(`/admin/campaigns/${id}/fallback-test`, {}),
+        performance: (id: string) =>
+            api.get<Record<string, unknown>>(
+                `/admin/campaigns/${id}/performance`,
+            ),
+    },
+    brands: {
+        list: (search?: string, status?: string) => {
+            const params = new URLSearchParams()
+            if (search) params.set('search', search)
+            if (status) params.set('status', status)
+            const query = params.toString()
+            return api.get<Brand[]>(
+                `/admin/brands${query ? `?${query}` : ''}`,
+            )
+        },
+        create: (data: Record<string, unknown>) =>
+            api.post<Brand>('/admin/brands', data),
+        get: (id: string) => api.get<Brand>(`/admin/brands/${id}`),
+        update: (id: string, data: Record<string, unknown>) =>
+            api.patch<Brand>(`/admin/brands/${id}`, data),
+        listItems: (id: string) =>
+            api.get<PromotionalItem[]>(`/admin/brands/${id}/items`),
+        createItem: (id: string, data: Record<string, unknown>) =>
+            api.post<PromotionalItem>(`/admin/brands/${id}/items`, data),
+        updateItem: (
+            id: string,
+            itemId: string,
+            data: Record<string, unknown>,
+        ) =>
+            api.patch<PromotionalItem>(
+                `/admin/brands/${id}/items/${itemId}`,
+                data,
+            ),
+        archiveItem: (id: string, itemId: string) =>
+            api.delete(`/admin/brands/${id}/items/${itemId}`),
+    },
     campaignRequests: {
         list: (status?: string) =>
             api.get<CampaignRequest[]>(
@@ -244,6 +406,11 @@ export const adminApi = {
             api.post<CampaignRequest>(
                 `/admin/campaign-requests/${id}/decision`,
                 { status, notes },
+            ),
+        configure: (id: string, data: Record<string, unknown> = {}) =>
+            api.post<Campaign>(
+                `/admin/campaign-requests/${id}/configure`,
+                data,
             ),
     },
     auditLogs: {

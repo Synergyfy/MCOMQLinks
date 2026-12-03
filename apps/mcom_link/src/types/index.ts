@@ -46,6 +46,7 @@ export interface Offer {
     highStreetSlug?: string
     rotatorItemId?: string
     promotionalItemId?: string
+    disclosure?: string | null
     performance?: {
         scans: number
         claims: number
@@ -375,12 +376,87 @@ export interface CampaignRequest {
     requestedEndDate?: string | null
     budget?: number | null
     notes?: string | null
+    desiredOutcome?: string | null
+    destinationUrl?: string | null
+    contactDetails?: string | null
+    campaignId?: string | null
+    convertedAt?: string | null
+    items?: CampaignRequestItem[]
     status: string
     adminNotes?: string | null
     submittedAt?: string | null
     decidedAt?: string | null
     createdAt: string
     business?: { id: string; name: string }
+}
+
+export interface CampaignRequestItem {
+    id: string
+    requestId: string
+    promotionalItemId: string
+    businessId: string
+    promotionalItem?: { id: string; title: string; status: string }
+}
+
+export interface Campaign {
+    id: string
+    slug: string
+    name: string
+    campaignType: 'GROUP' | 'BUSINESS' | 'BRAND'
+    status: string
+    objective: string
+    audience?: string | null
+    desiredOutcome?: string | null
+    budget?: number | null
+    disclosure?: string | null
+    startDate?: string | null
+    endDate?: string | null
+    group?: { id: string; name: string; slug: string } | null
+    business?: { id: string; name: string } | null
+    brand?: { id: string; name: string; slug: string } | null
+    rotators?: Array<{
+        id: string
+        slug: string
+        name: string
+        status: string
+        strategy?: string
+        _count?: { items: number }
+    }>
+    participants?: Array<Record<string, unknown>>
+    targets?: Array<Record<string, unknown>>
+    _count?: { participants: number; targets: number }
+    createdAt: string
+    updatedAt: string
+}
+
+export interface Group {
+    id: string
+    slug: string
+    name: string
+    description: string
+    imageUrl?: string | null
+    highStreet?: { id: string; name: string; slug: string } | null
+    status: string
+    memberCount?: number
+    campaignCount?: number
+    rotatorCount?: number
+    campaign?: Campaign | null
+    memberships?: Array<Record<string, unknown>>
+}
+
+export interface Brand {
+    id: string
+    slug: string
+    name: string
+    description: string
+    logoUrl?: string | null
+    websiteUrl?: string | null
+    partnerType: string
+    disclosure?: string | null
+    status: string
+    _count?: { campaigns: number; promotionalItems: number; rotators: number }
+    campaigns?: Campaign[]
+    promotionalItems?: PromotionalItem[]
 }
 
 export interface NotificationItem {

@@ -58,9 +58,11 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/phase1-migration.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/phase1-remove-agent-workspace.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/phase1-completion.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/phase2-migration.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/phase3-migration.sql
 
-# 4. Phase 2 fixtures (no-op on a fresh database with no legacy locations)
+# 4. Phase 2/3 fixture validation (read-only on a fresh database)
 pnpm db:backfill-phase2
+pnpm db:backfill-phase3
 
 # 5. Demo data
 pnpm seed

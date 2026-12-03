@@ -169,6 +169,12 @@ function makeHarness(options: HarnessOptions = {}) {
         }
         if (!highStreet.rotators.length || where.id !== 'rot-1') return null;
         return {
+          ...highStreet.rotators[0],
+          highStreet,
+          group: null,
+          business: null,
+          brand: null,
+          campaign: null,
           pointer: dynamic.pointer ?? 0,
           lastItemId: dynamic.lastItemId ?? null,
           status: dynamic.status ?? 'active',

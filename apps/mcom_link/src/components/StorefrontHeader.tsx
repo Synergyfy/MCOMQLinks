@@ -17,7 +17,8 @@ export default function StorefrontHeader({ locationName, campaignName, exposureT
                     </div>
                     {exposureType && (
                         <div className={`sf-exposure-badge ${exposureType}`} style={{ position: 'relative', top: 0, left: 0, fontSize: '0.55rem', padding: '0.2rem 0.5rem', width: 'fit-content' }}>
-                            {exposureType === 'hyperlocal' ? '📍 Local Offer' : 
+                            {exposureType === 'hyperlocal' ? '📍 Local Offer' :
+                             exposureType === 'group' ? '👥 Group Campaign' :
                              exposureType === 'nearby' ? '🚀 Nearby' : '🌐 National'}
                         </div>
                     )}

@@ -19,6 +19,15 @@ export const FEATURES = {
 
   /** Send notification emails through the configured email webhook. */
   emailNotifications: envBool('FEATURE_EMAIL_NOTIFICATIONS', false),
+
+  /** Phase 3 public group campaign experiences. */
+  groupCampaigns: envBool('FEATURE_GROUP_CAMPAIGNS', true),
+
+  /** Phase 3 public business campaign experiences. */
+  businessCampaigns: envBool('FEATURE_BUSINESS_CAMPAIGNS', true),
+
+  /** Phase 3 public brand campaign experiences. */
+  brandCampaigns: envBool('FEATURE_BRAND_CAMPAIGNS', true),
 };
 
 export type FeatureName = keyof typeof FEATURES;

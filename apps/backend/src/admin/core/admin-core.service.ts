@@ -450,7 +450,16 @@ export class AdminCoreService {
   listCampaignRequests(status?: string) {
     return this.prisma.campaignRequest.findMany({
       where: status ? { status } : undefined,
-      include: { business: { select: { id: true, name: true } } },
+      include: {
+        business: { select: { id: true, name: true } },
+        items: {
+          include: {
+            promotionalItem: {
+              select: { id: true, title: true, status: true },
+            },
+          },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -554,11 +563,12 @@ export class AdminCoreService {
   // -------------------------------------------------------------------------
 
   private async notifyBusiness(
-    businessId: string,
+    businessId: string | null,
     title: string,
     body: string,
     link: string,
   ) {
+    if (!businessId) return;
     const business = await this.prisma.businessProfile.findUnique({
       where: { id: businessId },
       select: { userId: true },

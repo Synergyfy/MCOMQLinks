@@ -79,6 +79,11 @@ const lookingNow = 2 + (offer.businessName.length % 4)
 
                 <h1 className="sf-offer-headline">{offer.headline}</h1>
                 <p className="sf-offer-description">{offer.description}</p>
+                {offer.disclosure && (
+                    <p style={{ margin: '0.4rem 0 0', fontSize: '0.7rem', fontWeight: 700, color: '#92400e' }}>
+                        {offer.disclosure}
+                    </p>
+                )}
 
                 {/* --- Intent Trigger Grid (STEP 2) --- */}
                 <div className="sf-intent-grid" style={{ display: 'flex', justifyContent: 'center' }}>

@@ -482,6 +482,27 @@ export class CreateCampaignRequestDto {
   @IsOptional()
   notes?: string;
 
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  desiredOutcome?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  destinationUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  contactDetails?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  promotionalItemIds?: string[];
+
   @ApiPropertyOptional({
     description: 'Workspace users only: create on behalf of this business',
   })
@@ -529,6 +550,27 @@ export class UpdateCampaignRequestDto {
   @IsString()
   @IsOptional()
   notes?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  desiredOutcome?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  destinationUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  contactDetails?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  promotionalItemIds?: string[];
 }
 
 export class ParticipationInterestDto {

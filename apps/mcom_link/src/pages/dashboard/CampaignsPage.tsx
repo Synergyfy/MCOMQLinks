@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import DashboardLayout from '../../components/DashboardLayout'
 import StatusBadge from '../../components/StatusBadge'
 import { coreApi } from '../../api/core'
-import type { CampaignRequest } from '../../types'
+import type { Campaign, CampaignRequest, PromotionalItem } from '../../types'
 
 interface FormState {
     title: string
@@ -12,6 +12,8 @@ interface FormState {
     requestedEndDate: string
     budget: string
     notes: string
+    desiredOutcome: string
+    promotionalItemIds: string[]
 }
 
 const emptyForm: FormState = {
@@ -22,10 +24,16 @@ const emptyForm: FormState = {
     requestedEndDate: '',
     budget: '',
     notes: '',
+    desiredOutcome: '',
+    promotionalItemIds: [],
 }
 
 export default function CampaignsPage() {
     const [requests, setRequests] = useState<CampaignRequest[]>([])
+    const [liveCampaigns, setLiveCampaigns] = useState<Campaign[]>([])
+    const [groups, setGroups] = useState<Array<Record<string, unknown>>>([])
+    const [promotions, setPromotions] = useState<PromotionalItem[]>([])
+    const [nominationSelection, setNominationSelection] = useState<Record<string, string>>({})
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [modalOpen, setModalOpen] = useState(false)
@@ -36,7 +44,17 @@ export default function CampaignsPage() {
     const load = async () => {
         try {
             setLoading(true)
-            setRequests(await coreApi.campaignRequests.list())
+            const [requestRows, campaignRows, groupRows, promotionRows] =
+                await Promise.all([
+                    coreApi.campaignRequests.list(),
+                    coreApi.campaigns.list(),
+                    coreApi.groups.list(),
+                    coreApi.promotions.list(),
+                ])
+            setRequests(requestRows)
+            setLiveCampaigns(campaignRows.businessCampaigns)
+            setGroups(groupRows)
+            setPromotions(promotionRows)
             setError(null)
         } catch (e) {
             setError((e as Error).message)
@@ -64,6 +82,11 @@ export default function CampaignsPage() {
                 requestedEndDate: form.requestedEndDate || undefined,
                 budget: form.budget ? Number(form.budget) : undefined,
                 notes: form.notes || undefined,
+                desiredOutcome: form.desiredOutcome || undefined,
+                promotionalItemIds:
+                    form.promotionalItemIds.length > 0
+                        ? form.promotionalItemIds
+                        : undefined,
             })
             setModalOpen(false)
             setForm(emptyForm)
@@ -88,6 +111,18 @@ export default function CampaignsPage() {
         if (!window.confirm(`Cancel "${request.title}"?`)) return
         try {
             await coreApi.campaignRequests.cancel(request.id)
+            await load()
+        } catch (e) {
+            setError((e as Error).message)
+        }
+    }
+
+    const nominate = async (groupId: string) => {
+        const itemId = nominationSelection[groupId]
+        if (!itemId) return
+        try {
+            await coreApi.groups.nominate(groupId, itemId)
+            setNominationSelection({ ...nominationSelection, [groupId]: '' })
             await load()
         } catch (e) {
             setError((e as Error).message)
@@ -164,6 +199,64 @@ export default function CampaignsPage() {
                 </div>
             )}
 
+            {liveCampaigns.length > 0 && (
+                <div className="db-card" style={{ marginTop: '1.5rem' }}>
+                    <h2 className="db-card-title">Live business campaigns</h2>
+                    <div style={{ display: 'grid', gap: '0.75rem', marginTop: '0.75rem' }}>
+                        {liveCampaigns.map((campaign) => (
+                            <div key={campaign.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem', padding: '0.85rem 1rem', flexWrap: 'wrap' }}>
+                                <div>
+                                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <strong>{campaign.name}</strong>
+                                        <StatusBadge status={campaign.status} />
+                                    </div>
+                                    <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.25rem' }}>{campaign.objective || 'No objective recorded.'}</div>
+                                </div>
+                                <a className="db-btn db-btn-ghost" style={{ fontSize: '0.75rem', textDecoration: 'none' }} href={`/c/${campaign.slug}`} target="_blank" rel="noreferrer">View campaign</a>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {groups.length > 0 && (
+                <div className="db-card" style={{ marginTop: '1.5rem' }}>
+                    <h2 className="db-card-title">My groups</h2>
+                    <div style={{ display: 'grid', gap: '0.75rem', marginTop: '0.75rem' }}>
+                        {groups.map((group) => {
+                            const groupCampaigns = (group.campaigns as Array<Record<string, unknown>> | undefined) ?? []
+                            return (
+                                <div key={String(group.id)} style={{ border: '1px solid #e2e8f0', borderRadius: '0.75rem', padding: '0.85rem 1rem' }}>
+                                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                        <strong>{String(group.name ?? 'Group')}</strong>
+                                        <StatusBadge status={String((group.membership as Record<string, unknown> | undefined)?.status ?? 'active')} />
+                                    </div>
+                                    {groupCampaigns.length > 0 ? groupCampaigns.map((campaign) => (
+                                        <div key={String(campaign.id)} style={{ marginTop: '0.45rem', fontSize: '0.8rem', color: '#475569' }}>
+                                            <div>{String(campaign.name ?? 'Group campaign')} · {String(campaign.status ?? '')}</div>
+                                            <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.4rem', flexWrap: 'wrap' }}>
+                                                <select
+                                                    className="db-input"
+                                                    style={{ maxWidth: 260, fontSize: '0.78rem' }}
+                                                    value={nominationSelection[String(group.id)] ?? ''}
+                                                    onChange={(e) => setNominationSelection({ ...nominationSelection, [String(group.id)]: e.target.value })}
+                                                >
+                                                    <option value="">Select approved content…</option>
+                                                    {promotions.filter((item) => ['approved', 'active'].includes(item.status)).map((item) => (
+                                                        <option key={item.id} value={item.id}>{item.title}</option>
+                                                    ))}
+                                                </select>
+                                                <button className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem' }} onClick={() => void nominate(String(group.id))}>Nominate</button>
+                                            </div>
+                                        </div>
+                                    )) : <div style={{ marginTop: '0.35rem', fontSize: '0.8rem', color: '#94a3b8' }}>No group campaign is open right now.</div>}
+                                </div>
+                            )
+                        })}
+                    </div>
+                </div>
+            )}
+
             {modalOpen && (
                 <div className="db-modal-overlay" onClick={() => setModalOpen(false)}>
                     <div className="db-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '620px' }}>
@@ -199,6 +292,36 @@ export default function CampaignsPage() {
                                     <span className="db-label">Requested end</span>
                                     <input className="db-input" type="date" value={form.requestedEndDate} onChange={(e) => setForm({ ...form, requestedEndDate: e.target.value })} />
                                 </label>
+                            </div>
+                            <label className="db-form-group">
+                                <span className="db-label">Desired outcome</span>
+                                <input className="db-input" value={form.desiredOutcome} onChange={(e) => setForm({ ...form, desiredOutcome: e.target.value })} placeholder="More footfall, sales, bookings…" />
+                            </label>
+                            <div className="db-form-group">
+                                <span className="db-label">Promotional content</span>
+                                <div style={{ display: 'grid', gap: '0.4rem', maxHeight: 180, overflowY: 'auto' }}>
+                                    {promotions.filter((item) => ['approved', 'active'].includes(item.status)).map((item) => {
+                                        const checked = form.promotionalItemIds.includes(item.id)
+                                        return (
+                                            <label key={item.id} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', fontSize: '0.82rem' }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={checked}
+                                                    onChange={() =>
+                                                        setForm({
+                                                            ...form,
+                                                            promotionalItemIds: checked
+                                                                ? form.promotionalItemIds.filter((id) => id !== item.id)
+                                                                : [...form.promotionalItemIds, item.id],
+                                                        })
+                                                    }
+                                                />
+                                                {item.title}
+                                            </label>
+                                        )
+                                    })}
+                                    {promotions.length === 0 && <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>No approved content available yet.</span>}
+                                </div>
                             </div>
                             <label className="db-form-group">
                                 <span className="db-label">Notes</span>

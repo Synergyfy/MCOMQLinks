@@ -35,6 +35,9 @@ import BillingPage from './pages/dashboard/BillingPage.tsx'
 
 // Admin Pages
 import AdminDashboard from './pages/admin/AdminDashboard.tsx'
+import AdminGroupsPage from './pages/admin/AdminGroupsPage.tsx'
+import AdminCampaignsPage from './pages/admin/AdminCampaignsPage.tsx'
+import AdminBrandsPage from './pages/admin/AdminBrandsPage.tsx'
 import BusinessesPage from './pages/admin/BusinessesPage.tsx'
 import AdminBusinessDetailPage from './pages/admin/AdminBusinessDetailPage.tsx'
 import ApprovalsPage from './pages/admin/ApprovalsPage.tsx'
@@ -68,6 +71,9 @@ createRoot(document.getElementById('root')!).render(
 
           {/* Rotator Storefront Routes (Dynamic) */}
           <Route path="/h/:slug" element={<StorefrontPage />} />
+          <Route path="/g/:slug" element={<StorefrontPage />} />
+          <Route path="/c/:slug" element={<StorefrontPage />} />
+          <Route path="/b/:slug" element={<StorefrontPage />} />
           <Route path="/r/:locationId" element={<StorefrontPage />} />
 
           {/* Engagement Routes */}
@@ -93,6 +99,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/admin/audit" element={<ProtectedRoute roles={['ADMIN']}><AuditLogPage /></ProtectedRoute>} />
           <Route path="/admin/approvals" element={<ProtectedRoute roles={['ADMIN']}><ApprovalsPage /></ProtectedRoute>} />
           <Route path="/admin/campaign-requests" element={<ProtectedRoute roles={['ADMIN']}><CampaignRequestsPage /></ProtectedRoute>} />
+          <Route path="/admin/groups" element={<ProtectedRoute roles={['ADMIN']}><AdminGroupsPage /></ProtectedRoute>} />
+          <Route path="/admin/campaigns" element={<ProtectedRoute roles={['ADMIN']}><AdminCampaignsPage /></ProtectedRoute>} />
+          <Route path="/admin/brands" element={<ProtectedRoute roles={['ADMIN']}><AdminBrandsPage /></ProtectedRoute>} />
           <Route path="/admin/rotators" element={<ProtectedRoute roles={['ADMIN']}><RotatorManager /></ProtectedRoute>} />
           <Route path="/admin/locations" element={<ProtectedRoute roles={['ADMIN']}><LocationManager /></ProtectedRoute>} />
           <Route path="/admin/offers" element={<ProtectedRoute roles={['ADMIN']}><AdminOfferManager /></ProtectedRoute>} />

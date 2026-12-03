@@ -373,6 +373,27 @@ Delivered:
 
 Evidence: [09-phase-2-implementation.md](./09-phase-2-implementation.md).
 
+## 7d. Phase 3 implementation addendum (2026-12-03)
+
+Phase 3 — Campaigns is implemented on `feat/phase-3-campaigns`.
+
+Delivered:
+
+- `Group`, `GroupMembership`, `Brand`, `Campaign`, `CampaignParticipant`,
+  `CampaignTarget` and `CampaignRequestItem`.
+- Brand-owned promotional content and campaign context on `Rotator`,
+  `RotatorItem` and `Activity`.
+- Generic rotator engine contexts for High Street, group, business campaign and
+  brand campaign while preserving `/h` and `/r`.
+- Admin Groups, Campaigns and Brands workspaces plus campaign-request
+  conversion.
+- Business group membership, nomination, live campaign and participation views.
+- Public `/g`, `/c` and `/b` experiences with campaign attribution.
+- Seed fixtures and acceptance evidence for all three arrangements.
+
+Evidence: [13-phase-3-implementation.md](./13-phase-3-implementation.md) ·
+[14-phase-3-acceptance-report.md](./14-phase-3-acceptance-report.md).
+
 ## 8. Remaining work
 
 ### Phase 1 remaining
@@ -389,8 +410,8 @@ the completion addendum above.
 
 ### Next phases
 
-- Phase 2: High Street Rotator
-- Phase 3: Campaigns
+- Phase 2: High Street Rotator — complete
+- Phase 3: Campaigns — implemented; product-owner sign-off pending
 - Phase 4: QR codes and analytics
 - Phase 5: Customer and operational improvements
 - Phase 6: Launch readiness
@@ -401,10 +422,20 @@ the completion addendum above.
 
 ### Migration order
 
-1. `phase1-migration.sql`
-2. `phase1-remove-agent-workspace.sql`
-3. `prisma db push` on a fresh environment
-4. `pnpm --filter backend run seed`
+1. `prisma migrate deploy`
+2. `baseline-schema-reconcile.sql`
+3. `phase0-migration.sql`
+4. `phase1-migration.sql`
+5. `phase1-remove-agent-workspace.sql`
+6. `phase1-completion.sql`
+7. `phase2-migration.sql`
+8. `phase3-migration.sql`
+9. `db:backfill-phase2` (fresh legacy data)
+10. `db:backfill-phase3` (validation/reporting)
+11. `pnpm --filter backend run seed`
+
+Never use `prisma db push` as the migration or verification mechanism in this
+repository. Use the read-only `prisma migrate diff` check instead.
 
 ### Commands
 
@@ -412,7 +443,6 @@ the completion addendum above.
 pnpm --filter backend build
 pnpm --filter backend test -- --runInBand
 pnpm --filter mcom_link build
-pnpm --filter backend exec prisma db push
 pnpm --filter backend run seed
 ```
 

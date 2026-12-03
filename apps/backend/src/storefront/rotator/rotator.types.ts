@@ -1,5 +1,11 @@
 import type { RotationStrategy } from '../../common/domain.constants';
 
+export type RotatorContextType =
+  | 'HIGH_STREET'
+  | 'GROUP'
+  | 'BUSINESS_CAMPAIGN'
+  | 'BRAND';
+
 export interface RotatorHighStreetSummary {
   id: string;
   slug: string;
@@ -13,6 +19,36 @@ export interface RotatorHighStreetSummary {
   scope: string;
 }
 
+export interface RotatorGroupSummary {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  highStreetId: string | null;
+  status: string;
+}
+
+export interface RotatorCampaignSummary {
+  id: string;
+  slug: string;
+  name: string;
+  campaignType: string;
+  status: string;
+  objective: string;
+  startDate: Date | null;
+  endDate: Date | null;
+  disclosure: string | null;
+}
+
+export interface RotatorBrandSummary {
+  id: string;
+  slug: string;
+  name: string;
+  logoUrl: string | null;
+  status: string;
+  disclosure: string | null;
+}
+
 export interface RotatorBusinessSummary {
   id: string;
   name: string;
@@ -23,6 +59,20 @@ export interface RotatorBusinessSummary {
   membershipActive: boolean;
   membershipExpiresAt: Date | null;
   priorityBoost: boolean;
+}
+
+export interface RotatorContextSummary {
+  type: RotatorContextType;
+  id: string;
+  slug: string;
+  name: string;
+  campaignName: string;
+  status: string;
+  city: string | null;
+  borough: string | null;
+  postcode: string | null;
+  scope: string;
+  disclosure: string | null;
 }
 
 export interface RotatorContentSummary {
@@ -46,7 +96,14 @@ export interface RotatorContentSummary {
 export interface RotatorItemDefinition {
   id: string;
   promotionalItemId: string;
-  businessId: string;
+  businessId: string | null;
+  brandId: string | null;
+  campaignId: string | null;
+  campaignStatus: string | null;
+  campaignType: string | null;
+  campaignDisclosure: string | null;
+  campaignStartDate: Date | null;
+  campaignEndDate: Date | null;
   position: number;
   weight: number;
   priority: number;
@@ -59,11 +116,17 @@ export interface RotatorItemDefinition {
   pausedAt: Date | null;
   pauseReason: string | null;
   content: RotatorContentSummary;
-  business: RotatorBusinessSummary;
+  business: RotatorBusinessSummary | null;
+  brand: RotatorBrandSummary | null;
 }
 
 export interface RotatorDefinition {
-  highStreet: RotatorHighStreetSummary;
+  context: RotatorContextSummary;
+  highStreet: RotatorHighStreetSummary | null;
+  group: RotatorGroupSummary | null;
+  campaign: RotatorCampaignSummary | null;
+  brand: RotatorBrandSummary | null;
+  business: RotatorBusinessSummary | null;
   rotator: {
     id: string;
     slug: string;
@@ -79,6 +142,11 @@ export interface RotatorDefinition {
     endDate: Date | null;
   } | null;
   items: RotatorItemDefinition[];
+  /** Active member business IDs for a group rotator. */
+  groupMemberBusinessIds: string[];
+  /** High Street IDs and rotator IDs explicitly targeted by a brand campaign. */
+  targetHighStreetIds: string[];
+  targetRotatorIds: string[];
 }
 
 /**
@@ -129,9 +197,15 @@ export interface PublicRotatorItem {
   rotatorItemId: string;
   promotionalItemId: string;
   offerId: string | null;
-  businessId: string;
+  businessId: string | null;
   businessName: string;
   businessLogoUrl: string | null;
+  brandId: string | null;
+  brandName: string | null;
+  groupId: string | null;
+  campaignId: string | null;
+  campaignType: string | null;
+  ownerType: 'BUSINESS' | 'BRAND';
   itemType: string;
   title: string;
   description: string;
@@ -142,12 +216,30 @@ export interface PublicRotatorItem {
   ctaLabel: string;
   ctaType: string;
   isPremium: boolean;
+  disclosure: string | null;
   startDate: string | null;
   endDate: string | null;
 }
 
 export interface PublicHighStreetExperience {
   highStreet: RotatorHighStreetSummary & { highStreetId: string };
+  rotator: {
+    id: string;
+    slug: string;
+    name: string;
+    strategy: RotationStrategy;
+    status: string;
+  } | null;
+  items: PublicRotatorItem[];
+  fallback: RotatorFallback;
+}
+
+export interface PublicRotatorExperience {
+  context: RotatorContextSummary;
+  group: RotatorGroupSummary | null;
+  campaign: RotatorCampaignSummary | null;
+  brand: RotatorBrandSummary | null;
+  business: RotatorBusinessSummary | null;
   rotator: {
     id: string;
     slug: string;
@@ -167,6 +259,18 @@ export interface RotatorNextResult {
   fallback: RotatorFallback;
 }
 
+export interface PublicRotatorNextResult {
+  context: RotatorContextSummary;
+  group: RotatorGroupSummary | null;
+  campaign: RotatorCampaignSummary | null;
+  brand: RotatorBrandSummary | null;
+  business: RotatorBusinessSummary | null;
+  rotator: PublicRotatorExperience['rotator'];
+  item: PublicRotatorItem;
+  totalEligible: number;
+  fallback: RotatorFallback;
+}
+
 export interface RotatorTrackingContext {
   email?: string;
   phone?: string;
@@ -175,4 +279,3 @@ export interface RotatorTrackingContext {
   device?: string;
   sessionId?: string;
 }
-

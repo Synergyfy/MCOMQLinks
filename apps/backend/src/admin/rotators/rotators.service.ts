@@ -506,13 +506,26 @@ export class RotatorsService {
       select: {
         id: true,
         highStreetId: true,
+        groupId: true,
+        businessId: true,
+        brandId: true,
+        campaignId: true,
+        rotatorType: true,
         status: true,
       },
     });
     if (!rotator) throw new NotFoundException('Rotator not found');
-    if (!rotator.highStreetId) {
-      throw new BadRequestException('Rotator is not attached to a High Street');
-    }
+
+    const memberBusinessIds = rotator.groupId
+      ? new Set(
+          (
+            await this.prisma.groupMembership.findMany({
+              where: { groupId: rotator.groupId, status: 'active' },
+              select: { businessId: true },
+            })
+          ).map((row) => row.businessId),
+        )
+      : null;
 
     const ids = Array.from(
       new Set(inputs.map((input) => input.promotionalItemId)),
@@ -550,11 +563,36 @@ export class RotatorsService {
         );
       }
       if (
-        item.business.highStreetId &&
+        rotator.highStreetId &&
+        item.business?.highStreetId &&
         item.business.highStreetId !== rotator.highStreetId
       ) {
         throw new BadRequestException(
           `"${item.title}" belongs to a business linked to another High Street`,
+        );
+      }
+      if (
+        rotator.rotatorType === 'GROUP' &&
+        (!item.businessId || !memberBusinessIds?.has(item.businessId))
+      ) {
+        throw new BadRequestException(
+          `"${item.title}" does not belong to an active group member`,
+        );
+      }
+      if (
+        rotator.rotatorType === 'BUSINESS_CAMPAIGN' &&
+        item.businessId !== rotator.businessId
+      ) {
+        throw new BadRequestException(
+          `"${item.title}" does not belong to this campaign business`,
+        );
+      }
+      if (
+        rotator.rotatorType === 'BRAND' &&
+        item.brandId !== rotator.brandId
+      ) {
+        throw new BadRequestException(
+          `"${item.title}" does not belong to this brand campaign`,
         );
       }
     }
@@ -581,7 +619,11 @@ export class RotatorsService {
         const item = itemById.get(input.promotionalItemId);
         if (!item) continue;
 
-        if (!item.business.highStreetId) {
+        if (
+          rotator.highStreetId &&
+          item.businessId &&
+          !item.business?.highStreetId
+        ) {
           await tx.businessProfile.update({
             where: { id: item.businessId },
             data: { highStreetId: rotator.highStreetId },
@@ -603,6 +645,8 @@ export class RotatorsService {
               rotatorId,
               promotionalItemId: item.id,
               businessId: item.businessId,
+              brandId: item.brandId,
+              campaignId: rotator.campaignId,
               position,
               weight: input.weight ?? 1,
               priority: input.priority ?? 0,
@@ -618,6 +662,8 @@ export class RotatorsService {
             },
             update: {
               status: ROTATOR_ITEM_STATUS.INCLUDED,
+              brandId: item.brandId,
+              campaignId: rotator.campaignId,
               pausedAt: null,
               pauseReason: null,
               ...(input.weight !== undefined ? { weight: input.weight } : {}),

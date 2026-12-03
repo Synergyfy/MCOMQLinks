@@ -46,11 +46,11 @@ export class BusinessScopeService {
 
   async assertBusinessAccess(
     user: AuthenticatedUser,
-    businessId: string,
+    businessId: string | null | undefined,
   ): Promise<void> {
     if (this.isAdmin(user)) return;
 
-    if (this.isBusiness(user)) {
+    if (this.isBusiness(user) && businessId) {
       const owned = await this.prisma.businessProfile.findFirst({
         where: { id: businessId, userId: user.id },
         select: { id: true },

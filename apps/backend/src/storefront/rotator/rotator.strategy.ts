@@ -24,7 +24,7 @@ export function orderItems(
 /** Effective weight used by random and split. Priority boost is a plan entitlement. */
 export function effectiveWeight(item: EligibleRotatorItem): number {
   const base = Math.max(1, item.weight || 1);
-  return item.business.priorityBoost ? base * 2 : base;
+  return item.business?.priorityBoost ? base * 2 : base;
 }
 
 export function withEffectiveWeights(

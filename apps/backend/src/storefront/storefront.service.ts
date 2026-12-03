@@ -74,14 +74,14 @@ export class StorefrontService {
     // can still resolve it by id.
     const item = await this.prisma.promotionalItem.findUnique({
       where: { id: offerId },
-      include: { business: true, coupon: true, offerDetail: true },
+      include: { business: true, brand: true, coupon: true, offerDetail: true },
     });
     if (!item) return null;
 
     return {
       id: item.id,
       businessId: item.businessId,
-      businessName: item.business.name,
+      businessName: item.business?.name ?? item.brand?.name ?? 'MCOMLINKS',
       headline: item.title,
       description: item.shortDescription || item.title,
       imageUrl: item.imageUrl || FALLBACK_IMAGE,

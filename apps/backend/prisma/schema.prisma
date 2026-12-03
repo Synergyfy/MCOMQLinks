@@ -9,23 +9,23 @@ datasource db {
 }
 
 model User {
-  id                 String           @id @default(uuid())
-  email              String           @unique
+  id                 String              @id @default(uuid())
+  email              String              @unique
   password           String
   name               String?
-  role               String           @default("BUSINESS")
+  role               String              @default("BUSINESS")
   postalCode         String?
   businessProfile    BusinessProfile?
-  mcomUserId         String?          @unique
+  mcomUserId         String?             @unique
   mcomAccessToken    String?
   mcomRefreshToken   String?
   mcomPermissions    String?
-  autoRenew          Boolean          @default(true)
+  autoRenew          Boolean             @default(true)
   membership         Membership?
   membershipPayments MembershipPayment[]
   notifications      Notification[]
-  createdAt          DateTime         @default(now())
-  updatedAt          DateTime         @updatedAt
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
 }
 
 model Activity {
@@ -39,14 +39,17 @@ model Activity {
   metadata          String?
   offerId           String?
   offer             Offer?   @relation(fields: [offerId], references: [id])
-  // Phase 2 rotator context. These are intentionally scalar (not relations):
-  // tracking rows are append-only and must remain readable even if a rotator
-  // or item is later removed.
+  // Phase 2/3 rotator context. These are intentionally scalar (not relations):
+  // tracking rows are append-only and must remain readable even if a rotator,
+  // campaign, group, brand or item is later removed.
   businessId        String?
   highStreetId      String?
   rotatorId         String?
   rotatorItemId     String?
   promotionalItemId String?
+  groupId           String?
+  campaignId        String?
+  brandId           String?
   sessionId         String?
   createdAt         DateTime @default(now())
 
@@ -56,41 +59,44 @@ model Activity {
   @@index([rotatorId, type, createdAt])
   @@index([rotatorItemId, type, createdAt])
   @@index([promotionalItemId, type, createdAt])
+  @@index([groupId, type, createdAt])
+  @@index([campaignId, type, createdAt])
+  @@index([brandId, type, createdAt])
 }
 
 model Offer {
-  id                     String        @id @default(uuid())
+  id                     String           @id @default(uuid())
   // Phase 0: nullable during the backfill window. New writes must always set
   // this. Ownership checks use this ID (never the display name).
   businessId             String?
   business               BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: SetNull)
-  businessName           String        @default("Unknown Business")
+  businessName           String           @default("Unknown Business")
   headline               String
   description            String
   imageUrl               String
-  scans                  Int           @default(0)
-  claims                 Int           @default(0)
-  activeViewers          Int           @default(0)
-  startDate              DateTime      @default(now())
+  scans                  Int              @default(0)
+  claims                 Int              @default(0)
+  activeViewers          Int              @default(0)
+  startDate              DateTime         @default(now())
   endDate                DateTime
-  ctaLabel               String        @default("Claim Offer") // e.g. "Save to Phone", "WhatsApp", "Getting Here"
-  ctaType                String        @default("claim") // claim, redeem, redirect
-  leadDestination        String        @default("") // e.g. URL, Phone number, Email
+  ctaLabel               String           @default("Claim Offer") // e.g. "Save to Phone", "WhatsApp", "Getting Here"
+  ctaType                String           @default("claim") // claim, redeem, redirect
+  leadDestination        String           @default("") // e.g. URL, Phone number, Email
   redemptionCode         String?
   redemptionInstructions String?
   googleMapsLocation     String?
-  mediaType              String        @default("image") // image, video
-  status                 String        @default("draft") // draft, submitted, approved, rejected, expired
+  mediaType              String           @default("image") // image, video
+  status                 String           @default("draft") // draft, submitted, approved, rejected, expired
   rejectionReason        String?
-  visibility             String        @default("national") // national, hyperlocal, nearby
+  visibility             String           @default("national") // national, hyperlocal, nearby
   targetPostcode         String?
   targetRadius           Int?
-  isPremium              Boolean       @default(false)
+  isPremium              Boolean          @default(false)
   seasonId               String?
-  season                 SeasonalRule? @relation(fields: [seasonId], references: [id])
+  season                 SeasonalRule?    @relation(fields: [seasonId], references: [id])
   activities             Activity[]
-  createdAt              DateTime      @default(now())
-  updatedAt              DateTime      @updatedAt
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
 
   @@index([businessId])
   @@index([status])
@@ -106,208 +112,399 @@ model SupportMessage {
 }
 
 model BusinessProfile {
-  id                 String  @id @default(uuid())
-  name               String
-  description        String
-  logoUrl            String?
-  contactEmail       String
-  contactPhone       String?
-  address            String?
-  primaryColor       String  @default("#2563eb")
-  secondaryColor     String  @default("#f8fafc")
-  ownerName          String  @default("")
-  plan               String  @default("None") // None, Hyper-local, Nearby, National
-  subscriptionStatus String  @default("pending") // active, suspended, pending
-  status             String  @default("active") // active, suspended, pending, archived
-  chsAccountId       String? @unique
-  highStreetId       String?
-  highStreet         HighStreet? @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
-  borough            String?
-  city               String?
-  postcode           String?
-  activePlanId       String?
-  activePlan         Plan?   @relation(fields: [activePlanId], references: [id])
-  planExpiresAt      DateTime?
-  user               User    @relation(fields: [userId], references: [id])
-  userId             String  @unique
-  offers             Offer[]
-  products           BusinessProduct[]
-  services           BusinessService[]
-  promotionalItems   PromotionalItem[]
-  rotatorItems       RotatorItem[]
-  campaignRequests   CampaignRequest[]
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  id                   String                @id @default(uuid())
+  name                 String
+  description          String
+  logoUrl              String?
+  contactEmail         String
+  contactPhone         String?
+  address              String?
+  primaryColor         String                @default("#2563eb")
+  secondaryColor       String                @default("#f8fafc")
+  ownerName            String                @default("")
+  plan                 String                @default("None") // None, Hyper-local, Nearby, National
+  subscriptionStatus   String                @default("pending") // active, suspended, pending
+  status               String                @default("active") // active, suspended, pending, archived
+  chsAccountId         String?               @unique
+  highStreetId         String?
+  highStreet           HighStreet?           @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
+  borough              String?
+  city                 String?
+  postcode             String?
+  activePlanId         String?
+  activePlan           Plan?                 @relation(fields: [activePlanId], references: [id])
+  planExpiresAt        DateTime?
+  user                 User                  @relation(fields: [userId], references: [id])
+  userId               String                @unique
+  offers               Offer[]
+  products             BusinessProduct[]
+  services             BusinessService[]
+  promotionalItems     PromotionalItem[]
+  rotatorItems         RotatorItem[]
+  campaignRequests     CampaignRequest[]
+  groupMemberships     GroupMembership[]
+  campaigns            Campaign[]
+  campaignParticipants CampaignParticipant[]
+  businessRotators     Rotator[]
+  campaignRequestItems CampaignRequestItem[]
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 
   @@index([highStreetId])
   @@index([status])
 }
 
 model BusinessProduct {
-  id          String   @id @default(uuid())
-  businessId  String
-  business    BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  name        String
-  description String   @default("")
-  category    String?
-  price       Float?
-  imageUrl    String?
+  id            String          @id @default(uuid())
+  businessId    String
+  business      BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name          String
+  description   String          @default("")
+  category      String?
+  price         Float?
+  imageUrl      String?
   mcomProductId String?
-  mcomMallUrl String?
-  status      String   @default("draft")
-  archivedAt  DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  mcomMallUrl   String?
+  status        String          @default("draft")
+  archivedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
 
   @@index([businessId])
   @@index([status])
 }
 
 model BusinessService {
-  id          String   @id @default(uuid())
-  businessId  String
-  business    BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  name        String
-  description String   @default("")
-  category    String?
-  price       Float?
-  duration    String?
-  imageUrl    String?
+  id            String          @id @default(uuid())
+  businessId    String
+  business      BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name          String
+  description   String          @default("")
+  category      String?
+  price         Float?
+  duration      String?
+  imageUrl      String?
   mcomServiceId String?
-  mcomMallUrl String?
-  status      String   @default("draft")
-  archivedAt  DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  mcomMallUrl   String?
+  status        String          @default("draft")
+  archivedAt    DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
 
   @@index([businessId])
   @@index([status])
 }
 
 model PromotionalItem {
-  id                String   @id @default(uuid())
-  businessId        String
-  business          BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  itemType          String   // PRODUCT | SERVICE | OFFER | COUPON | ANNOUNCEMENT
-  title             String
-  shortDescription  String   @default("")
-  imageUrl          String?
-  mediaType         String   @default("image")
-  destinationType   String   @default("INTERNAL") // INTERNAL | EXTERNAL | PHONE | EMAIL | BOOKING
-  destinationUrl    String?
-  ctaLabel          String   @default("Find out more")
-  ctaType           String   @default("redirect")
-  productId         String?
-  serviceId         String?
-  legacyOfferId     String?  @unique
-  status            String   @default("draft")
-  version           Int      @default(0)
-  participationInterest Boolean @default(false)
+  id                     String                @id @default(uuid())
+  // Phase 3: content is owned by exactly one business or brand. Brand-owned
+  // content is Admin-created and is not tied to a business subscription.
+  businessId             String?
+  business               BusinessProfile?      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  brandId                String?
+  brand                  Brand?                @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  itemType               String // PRODUCT | SERVICE | OFFER | COUPON | ANNOUNCEMENT
+  title                  String
+  shortDescription       String                @default("")
+  imageUrl               String?
+  mediaType              String                @default("image")
+  destinationType        String                @default("INTERNAL") // INTERNAL | EXTERNAL | PHONE | EMAIL | BOOKING
+  destinationUrl         String?
+  ctaLabel               String                @default("Find out more")
+  ctaType                String                @default("redirect")
+  productId              String?
+  serviceId              String?
+  legacyOfferId          String?               @unique
+  status                 String                @default("draft")
+  version                Int                   @default(0)
+  participationInterest  Boolean               @default(false)
   participationUpdatedAt DateTime?
-  startDate         DateTime @default(now())
-  endDate           DateTime?
-  submittedAt       DateTime?
-  approvedAt        DateTime?
-  approvedById      String?
-  rejectionReason   String?
-  changesRequested  String?
-  pausedAt          DateTime?
-  pauseReason       String?
-  publishedAt       DateTime?
-  archivedAt        DateTime?
-  createdById       String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-  offerDetail       PromotionalOffer?
-  coupon            Coupon?
-  rotatorItems      RotatorItem[]
+  startDate              DateTime              @default(now())
+  endDate                DateTime?
+  submittedAt            DateTime?
+  approvedAt             DateTime?
+  approvedById           String?
+  rejectionReason        String?
+  changesRequested       String?
+  pausedAt               DateTime?
+  pauseReason            String?
+  publishedAt            DateTime?
+  archivedAt             DateTime?
+  createdById            String?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+  offerDetail            PromotionalOffer?
+  coupon                 Coupon?
+  rotatorItems           RotatorItem[]
+  campaignParticipants   CampaignParticipant[]
+  campaignRequestItems   CampaignRequestItem[]
 
   @@index([businessId])
+  @@index([brandId])
   @@index([status])
   @@index([businessId, status])
+  @@index([brandId, status])
   @@index([participationInterest])
 }
 
 model PromotionalOffer {
-  id                     String   @id @default(uuid())
-  promotionalItemId      String   @unique
+  id                     String          @id @default(uuid())
+  promotionalItemId      String          @unique
   promotionalItem        PromotionalItem @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
   price                  Float?
   terms                  String?
   redemptionInstructions String?
   validityNotes          String?
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
 }
 
 model Coupon {
-  id                String   @id @default(uuid())
-  promotionalItemId String   @unique
+  id                String          @id @default(uuid())
+  promotionalItemId String          @unique
   promotionalItem   PromotionalItem @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
   code              String
   maxRedemptions    Int?
-  perCustomerLimit  Int      @default(1)
+  perCustomerLimit  Int             @default(1)
   terms             String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   @@index([code])
 }
 
 model Approval {
-  id               String   @id @default(uuid())
-  entityType       String   // PROMOTIONAL_ITEM | PRODUCT | SERVICE | CAMPAIGN_REQUEST
+  id               String    @id @default(uuid())
+  entityType       String // PROMOTIONAL_ITEM | PRODUCT | SERVICE | CAMPAIGN_REQUEST
   entityId         String
-  status           String   @default("pending") // pending | approved | rejected | changes_requested
-  version          Int      @default(1)
+  status           String    @default("pending") // pending | approved | rejected | changes_requested
+  version          Int       @default(1)
   snapshot         String?
   requestedById    String?
   reviewerId       String?
   decisionNotes    String?
   changesRequested String?
   decidedAt        DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@index([entityType, entityId])
   @@index([status])
 }
 
 model CampaignRequest {
-  id                 String   @id @default(uuid())
+  id                 String                @id @default(uuid())
   businessId         String
-  business           BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business           BusinessProfile       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   title              String
-  objective          String   @default("")
+  objective          String                @default("")
   audience           String?
   highStreetId       String?
-  highStreet         HighStreet? @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
+  highStreet         HighStreet?           @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
   requestedStartDate DateTime?
   requestedEndDate   DateTime?
   budget             Float?
   notes              String?
-  status             String   @default("draft") // draft | submitted | under_review | changes_requested | approved | rejected | cancelled
+  desiredOutcome     String?
+  destinationUrl     String?
+  contactDetails     String?
+  status             String                @default("draft") // draft | submitted | under_review | changes_requested | approved | rejected | cancelled
   adminNotes         String?
   reviewedById       String?
   submittedAt        DateTime?
   decidedAt          DateTime?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  campaignId         String?               @unique
+  campaign           Campaign?             @relation("CampaignRequestCampaign", fields: [campaignId], references: [id], onDelete: SetNull)
+  convertedAt        DateTime?
+  items              CampaignRequestItem[]
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
 
   @@index([businessId])
   @@index([status])
+  @@index([campaignId])
+  @@index([convertedAt])
+}
+
+model Brand {
+  id          String    @id @default(uuid())
+  slug        String    @unique
+  name        String
+  description String    @default("")
+  logoUrl     String?
+  websiteUrl  String?
+  partnerType String    @default("brand") // brand, partner, affiliate, platform
+  disclosure  String?
+  status      String    @default("draft") // draft, active, paused, archived
+  createdById String?
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  promotionalItems     PromotionalItem[]
+  campaigns            Campaign[]
+  campaignParticipants CampaignParticipant[]
+  rotators             Rotator[]
+  rotatorItems         RotatorItem[]
+
+  @@index([status])
+}
+
+model Group {
+  id           String      @id @default(uuid())
+  slug         String      @unique
+  name         String
+  description  String      @default("")
+  imageUrl     String?
+  highStreetId String?
+  highStreet   HighStreet? @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
+  status       String      @default("draft") // draft, active, paused, archived
+  createdById  String?
+  archivedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  memberships GroupMembership[]
+  campaigns   Campaign[]
+  rotators    Rotator[]
+
+  @@index([status])
+  @@index([highStreetId])
+}
+
+model GroupMembership {
+  id           String          @id @default(uuid())
+  groupId      String
+  group        Group           @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  businessId   String
+  business     BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  role         String          @default("member") // member, coordinator
+  status       String          @default("active") // invited, active, paused, removed
+  approvedById String?
+  joinedAt     DateTime        @default(now())
+  removedAt    DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@unique([groupId, businessId])
+  @@index([groupId, status])
+  @@index([businessId, status])
+}
+
+model Campaign {
+  id             String           @id @default(uuid())
+  slug           String           @unique
+  name           String
+  campaignType   String // GROUP | BUSINESS | BRAND
+  groupId        String?
+  group          Group?           @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  businessId     String?
+  business       BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  brandId        String?
+  brand          Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  status         String           @default("draft") // draft, configured, scheduled, active, paused, completed, cancelled
+  objective      String           @default("")
+  audience       String?
+  desiredOutcome String?
+  budget         Float?
+  disclosure     String?
+  startDate      DateTime?
+  endDate        DateTime?
+  createdById    String?
+  approvedById   String?
+  approvedAt     DateTime?
+  activatedById  String?
+  activatedAt    DateTime?
+  pausedAt       DateTime?
+  completedAt    DateTime?
+  closedAt       DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  sourceRequest CampaignRequest?      @relation("CampaignRequestCampaign")
+  rotators      Rotator[]
+  participants  CampaignParticipant[]
+  targets       CampaignTarget[]
+  rotatorItems  RotatorItem[]
+
+  @@index([campaignType, status])
+  @@index([groupId, status])
+  @@index([businessId, status])
+  @@index([brandId, status])
+  @@index([status, startDate, endDate])
+}
+
+model CampaignParticipant {
+  id                String           @id @default(uuid())
+  campaignId        String
+  campaign          Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  businessId        String?
+  business          BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  brandId           String?
+  brand             Brand?           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  promotionalItemId String
+  promotionalItem   PromotionalItem  @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
+  status            String           @default("nominated") // nominated, approved, included, paused, removed, rejected
+  source            String           @default("admin") // admin, business_nomination
+  notes             String?
+  createdById       String?
+  decidedById       String?
+  decidedAt         DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([campaignId, promotionalItemId])
+  @@index([campaignId, status])
+  @@index([businessId, status])
+  @@index([brandId, status])
+  @@index([promotionalItemId])
+}
+
+model CampaignTarget {
+  id           String      @id @default(uuid())
+  campaignId   String
+  campaign     Campaign    @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  highStreetId String?
+  highStreet   HighStreet? @relation(fields: [highStreetId], references: [id], onDelete: Cascade)
+  rotatorId    String?
+  rotator      Rotator?    @relation(fields: [rotatorId], references: [id], onDelete: Cascade)
+  status       String      @default("active") // active, paused
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@unique([campaignId, highStreetId])
+  @@unique([campaignId, rotatorId])
+  @@index([campaignId, status])
+  @@index([highStreetId])
+  @@index([rotatorId])
+}
+
+model CampaignRequestItem {
+  id                String          @id @default(uuid())
+  requestId         String
+  request           CampaignRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  promotionalItemId String
+  promotionalItem   PromotionalItem @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
+  businessId        String
+  business          BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  note              String?
+  createdAt         DateTime        @default(now())
+
+  @@unique([requestId, promotionalItemId])
+  @@index([requestId])
+  @@index([businessId])
 }
 
 model Notification {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type      String   @default("info")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String    @default("info")
   title     String
   body      String?
   link      String?
   readAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
   @@index([createdAt])
@@ -333,35 +530,37 @@ model AuditLog {
 }
 
 model HighStreet {
-  id            String         @id @default(uuid())
-  slug          String         @unique
-  name          String
-  campaignName  String
-  address       String
-  city          String?
-  borough       String?
-  postcode      String?
-  country       String         @default("United Kingdom")
-  scope         String         @default("hyperlocal") // hyperlocal, national
+  id               String            @id @default(uuid())
+  slug             String            @unique
+  name             String
+  campaignName     String
+  address          String
+  city             String?
+  borough          String?
+  postcode         String?
+  country          String            @default("United Kingdom")
+  scope            String            @default("hyperlocal") // hyperlocal, national
   // Phase 2 lifecycle. `isActive` is kept for compatibility with legacy code and
   // the pre-Phase-2 admin screen.
-  status        String         @default("active") // draft, active, paused, closed, archived
-  isActive      Boolean        @default(true)
-  parentId      String?
-  parent        HighStreet?    @relation("HighStreetHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
-  children      HighStreet[]   @relation("HighStreetHierarchy")
-  archivedAt    DateTime?
-  rotatorConfig RotatorConfig?
-  rotators      Rotator[]
-  businesses    BusinessProfile[]
+  status           String            @default("active") // draft, active, paused, closed, archived
+  isActive         Boolean           @default(true)
+  parentId         String?
+  parent           HighStreet?       @relation("HighStreetHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children         HighStreet[]      @relation("HighStreetHierarchy")
+  archivedAt       DateTime?
+  rotatorConfig    RotatorConfig?
+  rotators         Rotator[]
+  businesses       BusinessProfile[]
   campaignRequests CampaignRequest[]
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  groups           Group[]
+  campaignTargets  CampaignTarget[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
 
-  @@map("Location")
   @@index([status])
   @@index([city, borough])
   @@index([parentId])
+  @@map("Location")
 }
 
 model RotatorConfig {
@@ -383,22 +582,30 @@ model RotatorConfig {
 // creates one HIGH_STREET rotator per HighStreet; Phase 3 adds group, business
 // and brand rotators through the same model.
 model Rotator {
-  id               String        @id @default(uuid())
-  slug             String        @unique
+  id               String           @id @default(uuid())
+  slug             String           @unique
   name             String
-  rotatorType      String        @default("HIGH_STREET") // HIGH_STREET, GROUP, BUSINESS_CAMPAIGN, BRAND, SPECIAL
+  rotatorType      String           @default("HIGH_STREET") // HIGH_STREET, GROUP, BUSINESS_CAMPAIGN, BRAND, SPECIAL
   highStreetId     String?
-  highStreet       HighStreet?   @relation(fields: [highStreetId], references: [id], onDelete: Cascade)
+  highStreet       HighStreet?      @relation(fields: [highStreetId], references: [id], onDelete: Cascade)
+  groupId          String?
+  group            Group?           @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  businessId       String?
+  business         BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  brandId          String?
+  brand            Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  campaignId       String?          @unique
+  campaign         Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
   // Set only for rotators produced by the Phase 2 Location/RotatorConfig
   // migration. It makes the backfill idempotent and keeps the legacy config
   // traceable without making it a runtime dependency.
-  legacyConfigId   String?       @unique
-  status           String        @default("draft") // draft, configured, scheduled, active, paused, closed
-  strategy         String        @default("sequential") // sequential, random, scarcity, split
-  configuration    String        @default("{}") // JSON display rules
-  fallbackBehavior String        @default("default") // default, link, expired
+  legacyConfigId   String?          @unique
+  status           String           @default("draft") // draft, configured, scheduled, active, paused, closed
+  strategy         String           @default("sequential") // sequential, random, scarcity, split
+  configuration    String           @default("{}") // JSON display rules
+  fallbackBehavior String           @default("default") // default, link, expired
   customLink       String?
-  pointer          Int           @default(0)
+  pointer          Int              @default(0)
   // Stable sequential pointer: remembers the last item shown, so inserting or
   // removing other items does not skip a participant.
   lastItemId       String?
@@ -410,45 +617,56 @@ model Rotator {
   pausedAt         DateTime?
   pauseReason      String?
   closedAt         DateTime?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt @default(now())
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @default(now()) @updatedAt
   items            RotatorItem[]
+  CampaignTarget   CampaignTarget[]
 
   @@index([highStreetId, rotatorType, status])
   @@index([status])
   @@index([highStreetId, status])
+  @@index([groupId, rotatorType, status])
+  @@index([businessId, rotatorType, status])
+  @@index([brandId, rotatorType, status])
+  @@index([campaignId, status])
 }
 
 model RotatorItem {
-  id                String          @id @default(uuid())
+  id                String           @id @default(uuid())
   rotatorId         String
-  rotator           Rotator         @relation(fields: [rotatorId], references: [id], onDelete: Cascade)
+  rotator           Rotator          @relation(fields: [rotatorId], references: [id], onDelete: Cascade)
   promotionalItemId String
-  promotionalItem   PromotionalItem @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
-  businessId        String
-  business          BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  position          Int             @default(0)
-  weight            Int             @default(1)
-  priority          Int             @default(0)
-  status            String          @default("included") // eligible, included, paused, removed
+  promotionalItem   PromotionalItem  @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
+  businessId        String?
+  business          BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  brandId           String?
+  brand             Brand?           @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  campaignId        String?
+  campaign          Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  position          Int              @default(0)
+  weight            Int              @default(1)
+  priority          Int              @default(0)
+  status            String           @default("included") // eligible, included, paused, removed
   startDate         DateTime?
   endDate           DateTime?
   // Scarcity limit and delivery counters live on the item so the hot path does
   // not need to aggregate Activity. claimCount is maintained by tracking.
   scarcityLimit     Int?
-  deliveredCount    Int             @default(0)
-  claimCount        Int             @default(0)
+  deliveredCount    Int              @default(0)
+  claimCount        Int              @default(0)
   pausedAt          DateTime?
   pauseReason       String?
   createdById       String?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt @default(now())
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @default(now()) @updatedAt
 
   @@unique([rotatorId, promotionalItemId])
   @@index([rotatorId, status, position])
   @@index([rotatorId, position])
   @@index([promotionalItemId])
   @@index([businessId, status])
+  @@index([brandId, status])
+  @@index([campaignId, status])
 }
 
 model SystemLog {
@@ -484,22 +702,22 @@ model SeasonalRule {
 // MCOM Unified Membership & Plan Architecture
 // Plan Family (e.g. Starter, Hyper-local, Nearby Expansion, National Network, Gold)
 model Plan {
-  id                     String           @id @default(uuid())
+  id                     String            @id @default(uuid())
   name                   String
-  slug                   String           @unique
+  slug                   String            @unique
   description            String?
-  monthlyPrice           Float            @default(0)
-  quarterlyPrice         Float            @default(0)
-  annualPrice            Float            @default(0)
-  features               String           @default("[]") // JSON array of strings
-  limitations            String           @default("[]") // JSON array of strings
-  configuration          String           @default("{}") // JSON { quotas, featureFlags }
+  monthlyPrice           Float             @default(0)
+  quarterlyPrice         Float             @default(0)
+  annualPrice            Float             @default(0)
+  features               String            @default("[]") // JSON array of strings
+  limitations            String            @default("[]") // JSON array of strings
+  configuration          String            @default("{}") // JSON { quotas, featureFlags }
   tagline                String?
   bestFor                String?
-  isFree                 Boolean          @default(false)
-  isActive               Boolean          @default(true)
-  isDefault              Boolean          @default(false)
-  type                   String           @default("STANDARD") // STANDARD | TRIAL | SEASONAL
+  isFree                 Boolean           @default(false)
+  isActive               Boolean           @default(true)
+  isDefault              Boolean           @default(false)
+  type                   String            @default("STANDARD") // STANDARD | TRIAL | SEASONAL
   trialDuration          Int?
   seasonId               String?
   stripeMonthlyPriceId   String?
@@ -510,8 +728,8 @@ model Plan {
   paypalAnnualPlanId     String?
   variants               PlanVariant[]
   activeBusinesses       BusinessProfile[]
-  createdAt              DateTime         @default(now())
-  updatedAt              DateTime         @updatedAt
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
 }
 
 // Plan Tier Levels: STANDARD (90d), PRO (180d), PRO_PLUS (1 Calendar Year)
@@ -519,7 +737,7 @@ model PlanTierLevel {
   id             String        @id @default(uuid())
   name           String        @unique // STANDARD | PRO | PRO_PLUS
   sortOrder      Int
-  durationDays   Int?          // 90 | 180 | null
+  durationDays   Int? // 90 | 180 | null
   isCalendarYear Boolean       @default(false)
   variants       PlanVariant[]
   createdAt      DateTime      @default(now())
@@ -545,19 +763,19 @@ model PlanVariant {
 
 // Plan Price: Immutable, versioned pricing record
 model PlanPrice {
-  id            String        @id @default(uuid())
+  id            String       @id @default(uuid())
   planVariantId String
-  planVariant   PlanVariant   @relation(fields: [planVariantId], references: [id], onDelete: Cascade)
-  currency      String        @default("GBP")
+  planVariant   PlanVariant  @relation(fields: [planVariantId], references: [id], onDelete: Cascade)
+  currency      String       @default("GBP")
   amount        Float
   stripePriceId String?
   paypalPlanId  String?
-  isActive      Boolean       @default(true)
-  effectiveFrom DateTime      @default(now())
+  isActive      Boolean      @default(true)
+  effectiveFrom DateTime     @default(now())
   effectiveTo   DateTime?
   memberships   Membership[]
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 }
 
 // Membership: 1:1 active subscription per user
@@ -587,7 +805,7 @@ model MembershipPayment {
   user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount        Float
   currency      String       @default("GBP")
-  paymentMethod String       // mcom_wallet | stripe | paypal
+  paymentMethod String // mcom_wallet | stripe | paypal
   transactionId String       @unique
   memberships   Membership[]
   createdAt     DateTime     @default(now())

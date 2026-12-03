@@ -239,6 +239,9 @@ async function main() {
     await prisma.notification.deleteMany();
     await prisma.auditLog.deleteMany();
     await prisma.approval.deleteMany();
+    await prisma.campaignRequestItem.deleteMany();
+    await prisma.campaignParticipant.deleteMany();
+    await prisma.campaignTarget.deleteMany();
     await prisma.campaignRequest.deleteMany();
     await prisma.coupon.deleteMany();
     await prisma.promotionalOffer.deleteMany();
@@ -247,6 +250,10 @@ async function main() {
     await prisma.businessService.deleteMany();
     await prisma.rotatorItem.deleteMany();
     await prisma.rotator.deleteMany();
+    await prisma.campaign.deleteMany();
+    await prisma.groupMembership.deleteMany();
+    await prisma.group.deleteMany();
+    await prisma.brand.deleteMany();
     await prisma.rotatorConfig.deleteMany();
     await prisma.highStreet.deleteMany();
     await prisma.businessProfile.deleteMany();
@@ -464,7 +471,7 @@ async function main() {
         },
     });
 
-    await prisma.promotionalItem.create({
+    const bellaSpringPromotion = await prisma.promotionalItem.create({
         data: {
             businessId: businesses.bella.profileId,
             itemType: 'OFFER',
@@ -491,7 +498,7 @@ async function main() {
         },
     });
 
-    await prisma.promotionalItem.create({
+    const fashionCouponPromotion = await prisma.promotionalItem.create({
         data: {
             businessId: businesses.fashion.profileId,
             itemType: 'COUPON',
@@ -599,6 +606,281 @@ async function main() {
     });
 
     console.log('Created Phase 1 fixtures: catalog, promotions and campaign request.');
+
+    // 4c. Phase 3 fixtures: a group campaign, an individual business campaign
+    // and a brand campaign. The High Street baseline is deliberately left at
+    // two items; brand placement into a shared rotator is exercised through the
+    // Admin placement endpoint in the acceptance pass.
+    const group = await prisma.group.create({
+        data: {
+            slug: 'peckham-independents',
+            name: 'Peckham Independents',
+            description: 'A collective of independent Peckham businesses.',
+            highStreetId: peckham.id,
+            status: 'active',
+            createdById: demoAdmin.id,
+            memberships: {
+                create: [
+                    { businessId: businesses.bella.profileId, status: 'active', approvedById: demoAdmin.id },
+                    { businessId: businesses.fashion.profileId, status: 'active', approvedById: demoAdmin.id },
+                    { businessId: businesses.tech.profileId, status: 'active', approvedById: demoAdmin.id },
+                ],
+            },
+        },
+    });
+
+    const groupCampaign = await prisma.campaign.create({
+        data: {
+            slug: 'peckham-independents-spring',
+            name: 'Peckham Independents Spring Collective',
+            campaignType: 'GROUP',
+            groupId: group.id,
+            status: 'active',
+            objective: 'Bring local shoppers onto Rye Lane for a spring collective.',
+            startDate: new Date(),
+            endDate: new Date('2030-12-31T23:59:59Z'),
+            createdById: demoAdmin.id,
+            approvedById: demoAdmin.id,
+            approvedAt: new Date(),
+            activatedById: demoAdmin.id,
+            activatedAt: new Date(),
+        },
+    });
+    const groupRotator = await prisma.rotator.create({
+        data: {
+            slug: 'peckham-independents-spring-rotator',
+            name: 'Peckham Independents Spring Rotator',
+            rotatorType: 'GROUP',
+            campaignId: groupCampaign.id,
+            groupId: group.id,
+            status: 'active',
+            strategy: 'sequential',
+            createdById: demoAdmin.id,
+        },
+    });
+    await prisma.campaignParticipant.createMany({
+        data: [
+            {
+                campaignId: groupCampaign.id,
+                businessId: businesses.bella.profileId,
+                promotionalItemId: bellaSpringPromotion.id,
+                status: 'included',
+                source: 'admin',
+                createdById: demoAdmin.id,
+                decidedById: demoAdmin.id,
+                decidedAt: new Date(),
+            },
+            {
+                campaignId: groupCampaign.id,
+                businessId: businesses.fashion.profileId,
+                promotionalItemId: fashionCouponPromotion.id,
+                status: 'included',
+                source: 'admin',
+                createdById: demoAdmin.id,
+                decidedById: demoAdmin.id,
+                decidedAt: new Date(),
+            },
+        ],
+    });
+    await prisma.rotatorItem.createMany({
+        data: [
+            {
+                rotatorId: groupRotator.id,
+                promotionalItemId: bellaSpringPromotion.id,
+                businessId: businesses.bella.profileId,
+                campaignId: groupCampaign.id,
+                position: 0,
+                status: 'included',
+                startDate: bellaSpringPromotion.startDate,
+                endDate: bellaSpringPromotion.endDate,
+                createdById: demoAdmin.id,
+            },
+            {
+                rotatorId: groupRotator.id,
+                promotionalItemId: fashionCouponPromotion.id,
+                businessId: businesses.fashion.profileId,
+                campaignId: groupCampaign.id,
+                position: 1,
+                status: 'included',
+                startDate: fashionCouponPromotion.startDate,
+                endDate: fashionCouponPromotion.endDate,
+                createdById: demoAdmin.id,
+            },
+        ],
+    });
+
+    const businessCampaignRequest = await prisma.campaignRequest.create({
+        data: {
+            businessId: businesses.bella.profileId,
+            title: 'Bella’s Spring Weekend',
+            objective: 'Promote the spring accessories collection over one weekend.',
+            audience: 'Local shoppers',
+            highStreetId: peckham.id,
+            requestedStartDate: new Date('2027-04-10T00:00:00Z'),
+            requestedEndDate: new Date('2027-04-11T23:59:59Z'),
+            desiredOutcome: 'Increase footfall and accessories sales.',
+            budget: 150,
+            status: 'approved',
+            reviewedById: demoAdmin.id,
+            submittedAt: new Date(),
+            decidedAt: new Date(),
+        },
+    });
+    const businessCampaign = await prisma.campaign.create({
+        data: {
+            slug: 'bellas-spring-weekend',
+            name: 'Bella’s Spring Weekend',
+            campaignType: 'BUSINESS',
+            businessId: businesses.bella.profileId,
+            status: 'active',
+            objective: 'Promote the spring accessories collection over one weekend.',
+            audience: 'Local shoppers',
+            desiredOutcome: 'Increase footfall and accessories sales.',
+            budget: 150,
+            startDate: new Date(),
+            endDate: new Date('2030-12-31T23:59:59Z'),
+            createdById: demoAdmin.id,
+            approvedById: demoAdmin.id,
+            approvedAt: new Date(),
+            activatedById: demoAdmin.id,
+            activatedAt: new Date(),
+        },
+    });
+    const businessRotator = await prisma.rotator.create({
+        data: {
+            slug: 'bellas-spring-weekend-rotator',
+            name: 'Bella’s Spring Weekend Rotator',
+            rotatorType: 'BUSINESS_CAMPAIGN',
+            campaignId: businessCampaign.id,
+            businessId: businesses.bella.profileId,
+            status: 'active',
+            strategy: 'sequential',
+            createdById: demoAdmin.id,
+        },
+    });
+    await prisma.campaignParticipant.create({
+        data: {
+            campaignId: businessCampaign.id,
+            businessId: businesses.bella.profileId,
+            promotionalItemId: bellaSpringPromotion.id,
+            status: 'included',
+            source: 'business_request',
+            createdById: demoAdmin.id,
+            decidedById: demoAdmin.id,
+            decidedAt: new Date(),
+        },
+    });
+    await prisma.rotatorItem.create({
+        data: {
+            rotatorId: businessRotator.id,
+            promotionalItemId: bellaSpringPromotion.id,
+            businessId: businesses.bella.profileId,
+            campaignId: businessCampaign.id,
+            position: 0,
+            status: 'included',
+            startDate: bellaSpringPromotion.startDate,
+            endDate: bellaSpringPromotion.endDate,
+            createdById: demoAdmin.id,
+        },
+    });
+    await prisma.campaignRequest.update({
+        where: { id: businessCampaignRequest.id },
+        data: { campaignId: businessCampaign.id, convertedAt: new Date() },
+    });
+
+    const brand = await prisma.brand.create({
+        data: {
+            slug: '247gbs',
+            name: '247GBS',
+            description: 'The 247GBS national partner network.',
+            partnerType: 'platform',
+            disclosure: 'Paid partnership with 247GBS',
+            status: 'active',
+            createdById: demoAdmin.id,
+        },
+    });
+    const brandItem = await prisma.promotionalItem.create({
+        data: {
+            brandId: brand.id,
+            itemType: 'ANNOUNCEMENT',
+            title: 'Shop Local with 247GBS',
+            shortDescription: 'Discover independent businesses across the network.',
+            destinationType: 'EXTERNAL',
+            destinationUrl: 'https://247gbs.com',
+            ctaLabel: 'Learn more',
+            ctaType: 'redirect',
+            status: 'approved',
+            submittedAt: new Date(),
+            approvedAt: new Date(),
+            approvedById: demoAdmin.id,
+            publishedAt: new Date(),
+            createdById: demoAdmin.id,
+        },
+    });
+    const brandCampaign = await prisma.campaign.create({
+        data: {
+            slug: '247gbs-shop-local',
+            name: '247GBS Shop Local',
+            campaignType: 'BRAND',
+            brandId: brand.id,
+            status: 'active',
+            objective: 'Promote the 247GBS local business network.',
+            disclosure: 'Paid partnership with 247GBS',
+            startDate: new Date(),
+            endDate: new Date('2030-12-31T23:59:59Z'),
+            createdById: demoAdmin.id,
+            approvedById: demoAdmin.id,
+            approvedAt: new Date(),
+            activatedById: demoAdmin.id,
+            activatedAt: new Date(),
+        },
+    });
+    const brandRotator = await prisma.rotator.create({
+        data: {
+            slug: '247gbs-shop-local-rotator',
+            name: '247GBS Shop Local Rotator',
+            rotatorType: 'BRAND',
+            campaignId: brandCampaign.id,
+            brandId: brand.id,
+            status: 'active',
+            strategy: 'sequential',
+            createdById: demoAdmin.id,
+        },
+    });
+    await prisma.campaignParticipant.create({
+        data: {
+            campaignId: brandCampaign.id,
+            brandId: brand.id,
+            promotionalItemId: brandItem.id,
+            status: 'included',
+            source: 'admin',
+            createdById: demoAdmin.id,
+            decidedById: demoAdmin.id,
+            decidedAt: new Date(),
+        },
+    });
+    await prisma.rotatorItem.create({
+        data: {
+            rotatorId: brandRotator.id,
+            promotionalItemId: brandItem.id,
+            brandId: brand.id,
+            campaignId: brandCampaign.id,
+            position: 0,
+            status: 'included',
+            startDate: brandItem.startDate,
+            endDate: brandItem.endDate,
+            createdById: demoAdmin.id,
+        },
+    });
+    await prisma.campaignTarget.create({
+        data: {
+            campaignId: brandCampaign.id,
+            highStreetId: peckham.id,
+            status: 'active',
+        },
+    });
+
+    console.log('Created Phase 3 fixtures: group, business and brand campaigns.');
 
     // 5. Create some initial activities
     await prisma.activity.createMany({

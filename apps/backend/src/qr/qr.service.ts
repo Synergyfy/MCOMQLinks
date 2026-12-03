@@ -1009,6 +1009,27 @@ export class QrService {
     reasonCode: string | null,
     dynamicLinkId?: string,
   ) {
+    // QR-farming protection: the same session scanning the same code within a
+    // short window is one scan. This keeps counters honest without blocking a
+    // legitimate later revisit.
+    const dedupeSeconds = Number(
+      process.env.QR_SCAN_DEDUPE_SECONDS ?? 30,
+    );
+    if (sessionId && Number.isFinite(dedupeSeconds) && dedupeSeconds > 0) {
+      const existing = await this.prisma.trackingEvent.findFirst({
+        where: {
+          eventType: 'QR_SCAN',
+          qrCodeId: qr.id,
+          sessionId,
+          occurredAt: {
+            gte: new Date(Date.now() - dedupeSeconds * 1000),
+          },
+        },
+        select: { id: true },
+      });
+      if (existing) return;
+    }
+
     await this.prisma.$transaction(async (tx) => {
       await this.tracking.record(
         {

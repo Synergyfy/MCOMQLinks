@@ -439,7 +439,15 @@ the completion addendum above.
   product-owner sign-off. Evidence:
   [`19-phase-5-implementation.md`](./19-phase-5-implementation.md) ·
   [`20-phase-5-acceptance-report.md`](./20-phase-5-acceptance-report.md).
-- Phase 6: Launch readiness
+- Phase 6: Launch readiness — code hardening complete 2026-12-03; external
+  UAT, staging load test and penetration test sign-off pending. Evidence:
+  [`22-phase-6-implementation.md`](./22-phase-6-implementation.md) ·
+  [`23-phase-6-security-review.md`](./23-phase-6-security-review.md) ·
+  [`24-phase-6-accessibility-report.md`](./24-phase-6-accessibility-report.md) ·
+  [`25-phase-6-load-and-restore-report.md`](./25-phase-6-load-and-restore-report.md) ·
+  [`26-phase-6-uat-plan.md`](./26-phase-6-uat-plan.md) ·
+  [`27-phase-6-operations-runbook.md`](./27-phase-6-operations-runbook.md) ·
+  [`28-phase-6-production-readiness-checklist.md`](./28-phase-6-production-readiness-checklist.md).
 
 ---
 
@@ -457,11 +465,12 @@ the completion addendum above.
 8. `phase3-migration.sql`
 9. `phase4-migration.sql`
 10. `phase5-migration.sql`
-11. `db:backfill-phase2` (fresh legacy data)
-12. `db:backfill-phase3` (validation/reporting)
-13. `db:backfill-phase4` (QR contexts + legacy event import)
-14. `db:backfill-phase5` (customer profiles + legacy support threads)
-15. `pnpm --filter backend run seed`
+11. `phase6-migration.sql`
+12. `db:backfill-phase2` (fresh legacy data)
+13. `db:backfill-phase3` (validation/reporting)
+14. `db:backfill-phase4` (QR contexts + legacy event import)
+15. `db:backfill-phase5` (customer profiles + legacy support threads)
+16. `pnpm --filter backend run seed`
 
 Never use `prisma db push` as the migration or verification mechanism in this
 repository. Use the read-only `prisma migrate diff` check instead.

@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /h/
+Allow: /g/
+Allow: /c/
+Allow: /b/
+Allow: /r/
+Allow: /q/
+Allow: /offer/
+Allow: /privacy
+Disallow: /admin/
+Disallow: /dashboard/
+Disallow: /account/
+Disallow: /customer/
+Disallow: /api-docs
+
+Sitemap: https://links.mcomsolutions.com/sitemap.xml

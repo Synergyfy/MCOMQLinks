@@ -47,7 +47,10 @@ export default function ConsentBanner() {
             <div style={{ flex: '1 1 320px', fontSize: '0.82rem', lineHeight: 1.5 }}>
                 We use privacy-safe analytics to understand which offers are useful.
                 You can browse without accepting, and change this any time in{' '}
-                <Link to="/privacy" style={{ color: '#93c5fd' }}>
+                <Link
+                    to="/privacy"
+                    style={{ color: '#93c5fd', textDecoration: 'underline' }}
+                >
                     Privacy
                 </Link>
                 .

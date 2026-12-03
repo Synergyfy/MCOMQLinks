@@ -98,6 +98,7 @@ export default function CustomerPrivacyPage() {
                                 value={confirm}
                                 onChange={(e) => setConfirm(e.target.value)}
                                 placeholder="Type DELETE"
+                                aria-label="Type DELETE to confirm account deletion"
                                 style={{ padding: '0.55rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1' }}
                             />
                             <button

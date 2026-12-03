@@ -11,21 +11,78 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './filters/all-exceptions.filter';
 import { LoggingInterceptor } from './interceptors/logging.interceptor';
+import { MetricsService } from './observability/metrics.service';
+import {
+  requestContextMiddleware,
+  securityHeadersMiddleware,
+} from './observability/http.middleware';
+
+function assertProductionSecrets(): void {
+  if (process.env.NODE_ENV !== 'production') return;
+  const secret = process.env.JWT_SECRET || '';
+  const unsafe =
+    !secret ||
+    secret.length < 32 ||
+    /change-me|changeme|dev-only|local-mcom-links|insecure/i.test(secret);
+  if (unsafe) {
+    throw new Error(
+      'Refusing to start in production with a missing or weak JWT_SECRET',
+    );
+  }
+  if (!process.env.MCOM_CLIENT_SECRET) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      'WARNING: MCOM_CLIENT_SECRET is not set; Central Hub SSO will fail.',
+    );
+  }
+}
+
+function corsOrigins(): string[] {
+  const configured = (process.env.CORS_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const defaults = [
+    process.env.WEB_PUBLIC_URL,
+    'http://localhost:6004',
+    'http://127.0.0.1:6004',
+  ].filter(Boolean) as string[];
+  return Array.from(new Set([...configured, ...defaults]));
+}
 
 // 1. Shared Configuration Function
 export function configureApp(app: INestApplication) {
+  assertProductionSecrets();
+
+  // Correlation + baseline headers run before every other middleware.
+  app.use(requestContextMiddleware);
+  app.use(securityHeadersMiddleware);
+
   // Global exception handling & HTTP logging
   app.useGlobalFilters(new AllExceptionsFilter());
-  app.useGlobalInterceptors(new LoggingInterceptor());
+  app.useGlobalInterceptors(
+    new LoggingInterceptor(
+      app.get(MetricsService, { strict: false }) as MetricsService,
+    ),
+  );
+
+  // Reverse proxy support (Vercel, load balancers). Set TRUST_PROXY_HOPS=0 when
+  // the app is directly exposed and must not trust forwarded headers.
+  const adapter = app.getHttpAdapter().getInstance();
+  const hops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
+  if (Number.isFinite(hops) && hops > 0 && adapter?.set) {
+    adapter.set('trust proxy', hops);
+  }
 
   // Body parsing: the MCOM webhook endpoint must receive the raw body buffer so
   // its HMAC signature can be verified; every other route uses standard JSON.
   // (Nest's default body parser is disabled so we control this per route.)
+  const bodyLimit = process.env.BODY_LIMIT || '1mb';
   app.use((req: any, res: any, next: any) => {
     if (req.url && req.url.startsWith('/api/v1/mcom/webhook')) {
-      express.raw({ type: 'application/json', limit: '1mb' })(req, res, next);
+      express.raw({ type: 'application/json', limit: bodyLimit })(req, res, next);
     } else {
-      express.json({ limit: '1mb' })(req, res, next);
+      express.json({ limit: bodyLimit })(req, res, next);
     }
   });
 
@@ -37,9 +94,28 @@ export function configureApp(app: INestApplication) {
     next();
   });
 
-  // CORS
+  // CORS: explicit allowlist, never reflect arbitrary origins with credentials.
+  const allowedOrigins = corsOrigins();
   app.enableCors({
-    origin: true,
+    origin: (
+      origin: string | undefined,
+      callback: (error: Error | null, allow?: boolean) => void,
+    ) => {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      const isLocalDev =
+        process.env.NODE_ENV !== 'production' &&
+        /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
+      if (allowedOrigins.includes(origin) || isLocalDev) {
+        callback(null, true);
+        return;
+      }
+      // Do not throw here: a 500 is noisier and easier to fingerprint. Simply
+      // omit the CORS headers so the browser blocks the response.
+      callback(null, false);
+    },
     credentials: true,
   });
 
@@ -58,7 +134,15 @@ export function configureApp(app: INestApplication) {
   // Serialization
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
 
-  // Swagger
+  // Swagger: public docs are useful in development and staging, but should not
+  // be exposed by default in production.
+  if (
+    process.env.NODE_ENV === 'production' &&
+    process.env.ENABLE_API_DOCS !== 'true'
+  ) {
+    return;
+  }
+
   const config = new DocumentBuilder()
     .setTitle('MCOMLINKS API')
     .setDescription(

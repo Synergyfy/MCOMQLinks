@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
-import { ThrottlerModule } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ObservabilityModule } from './observability/observability.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -28,9 +30,14 @@ import { AdminOperationsModule } from './admin/operations/admin-operations.modul
 
 @Module({
   imports: [
-    ThrottlerModule.forRoot([
-      { name: 'default', ttl: 60000, limit: 120 },
-    ]),
+    ThrottlerModule.forRoot({
+      // Globally generous enough for shared-NAT storefront browsing; sensitive
+      // endpoints such as auth, QR resolution and tracking override this.
+      throttlers: [{ name: 'default', ttl: 60_000, limit: 600 }],
+      // Only for isolated, non-production load tests. Never enable in prod.
+      skipIf: () => process.env.THROTTLE_DISABLED === 'true',
+    }),
+    ObservabilityModule,
     PrismaModule,
     CommonModule,
     NotificationsModule,
@@ -55,6 +62,11 @@ import { AdminOperationsModule } from './admin/operations/admin-operations.modul
     AdminOperationsModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // Apply throttling globally. Sensitive endpoints override the default via
+    // @Throttle; public tracking and QR resolution have their own limits.
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

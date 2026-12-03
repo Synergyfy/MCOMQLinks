@@ -26,10 +26,11 @@ export default function AdminCustomersPage() {
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder="Search name or email"
+                    aria-label="Search customers by name or email"
                     style={{ padding: '0.55rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', minWidth: '220px' }}
                 />
                 <button className="db-btn db-btn-primary" onClick={load}>Search</button>
-                <select value={status} onChange={(e) => setStatus(e.target.value)} style={{ padding: '0.55rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1' }}>
+                <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter customers by status" style={{ padding: '0.55rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1' }}>
                     <option value="all">All statuses</option>
                     <option value="active">Active</option>
                     <option value="suspended">Suspended</option>

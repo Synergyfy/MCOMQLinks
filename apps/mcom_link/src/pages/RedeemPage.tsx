@@ -8,6 +8,7 @@ import { api } from '../api/apiClient'
 import { getAttribution, recordRedemption } from '../api/tracking'
 import { customerApi, isCustomer, newIdempotencyKey } from '../api/customer'
 import ConsentBanner from '../components/ConsentBanner'
+import SkipLink from '../components/SkipLink'
 import type { Offer } from '../types'
 import StorefrontFooter from '../components/StorefrontFooter'
 import FallbackPage from './FallbackPage'
@@ -98,6 +99,7 @@ export default function RedeemPage() {
 
     return (
         <div className="sf-container">
+            <SkipLink />
             <div className="sf-wrapper">
                 <header className="sf-header">
                     <div className="sf-header-inner">
@@ -110,7 +112,7 @@ export default function RedeemPage() {
                     </div>
                 </header>
 
-                <main className="sf-main">
+                <main id="main-content" className="sf-main">
                     {/* Offer Summary */}
                     <div className="sf-claim-offer-summary">
                         <div className="sf-business-name">{offer.businessName}</div>

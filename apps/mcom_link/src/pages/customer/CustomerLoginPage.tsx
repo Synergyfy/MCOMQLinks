@@ -108,6 +108,7 @@ export default function CustomerLoginPage() {
                                 onChange={(e) => setEmail(e.target.value)}
                                 type="email"
                                 placeholder="Email"
+                                aria-label="Customer email address"
                                 style={{ width: '100%', padding: '0.7rem', marginBottom: '0.5rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1' }}
                             />
                             <input
@@ -115,6 +116,7 @@ export default function CustomerLoginPage() {
                                 onChange={(e) => setPassword(e.target.value)}
                                 type="password"
                                 placeholder="Password"
+                                aria-label="Customer password"
                                 style={{ width: '100%', padding: '0.7rem', marginBottom: '0.5rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1' }}
                             />
                             <button type="submit" className="auth-submit" disabled={loading}>

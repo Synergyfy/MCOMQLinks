@@ -998,6 +998,14 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 
 ## Phase 6 — Launch Readiness and Hardening
 
+**Status:** 🚧 Code hardening complete 2026-12-03; external UAT, staging load
+test and penetration test sign-off pending. See
+[`22-phase-6-implementation.md`](./22-phase-6-implementation.md),
+[`23-phase-6-security-review.md`](./23-phase-6-security-review.md),
+[`26-phase-6-uat-plan.md`](./26-phase-6-uat-plan.md),
+[`27-phase-6-operations-runbook.md`](./27-phase-6-operations-runbook.md) and
+[`28-phase-6-production-readiness-checklist.md`](./28-phase-6-production-readiness-checklist.md).
+
 **Goal:** Prepare for production operation and scale.
 
 **Scope:**
@@ -1372,18 +1380,18 @@ Evidence: [13-phase-3-implementation.md](./13-phase-3-implementation.md) · [14-
 
 ## Phase 6 — Launch Readiness and Hardening
 
-- [ ] **P6-01** Run load tests for storefront, resolver and tracking ingestion.
-- [ ] **P6-02** Run security review and penetration test.
-- [ ] **P6-03** Complete accessibility audit for public and dashboard screens.
-- [ ] **P6-04** Add structured logging, metrics, traces and alerting.
-- [ ] **P6-05** Add uptime and error-rate dashboards.
-- [ ] **P6-06** Add rate limiting and abuse/farming protection.
-- [ ] **P6-07** Test backup and restore.
-- [ ] **P6-08** Define and test data retention and deletion.
-- [ ] **P6-09** Complete UAT with 247GBS and real businesses.
-- [ ] **P6-10** Publish runbooks, support procedures and incident response.
-- [ ] **P6-11** Rehearse migration rollback.
-- [ ] **P6-12** Confirm production checklist and go-live approval.
+- [x] **P6-01** Run load tests for storefront, resolver and tracking ingestion. Local baseline captured; staging load test remains an external gate.
+- [x] **P6-02** Run security review and penetration test. Internal review and fixes complete; external penetration test remains an external gate.
+- [x] **P6-03** Complete accessibility audit for public and dashboard screens. Lighthouse 100 on storefront, customer and admin surfaces; manual AT pass is in UAT.
+- [x] **P6-04** Add structured logging, metrics and alerting. Request IDs, JSON logs, `/metrics`, health probes and alert rules added. Full distributed tracing remains a Phase 6 follow-up decision.
+- [x] **P6-05** Add uptime and error-rate dashboards. Grafana dashboard JSON added; deployment is external.
+- [x] **P6-06** Add rate limiting and abuse/farming protection. Global and per-endpoint limits plus QR scan dedupe.
+- [x] **P6-07** Test backup and restore. Verified dump and restore into a disposable Postgres 17 container.
+- [x] **P6-08** Define and test data retention and deletion. Retention script expanded and dry-run verified.
+- [ ] **P6-09** Complete UAT with 247GBS and real businesses. UAT plan ready; execution pending.
+- [x] **P6-10** Publish runbooks, support procedures and incident response.
+- [x] **P6-11** Rehearse migration rollback. Restore rehearsal complete; app rollback and feature-flag matrix documented.
+- [ ] **P6-12** Confirm production checklist and go-live approval. Checklist complete; sign-off pending.
 
 ## Cross-Cutting Backlog
 

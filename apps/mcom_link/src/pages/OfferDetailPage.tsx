@@ -8,6 +8,7 @@ import StorefrontFooter from '../components/StorefrontFooter'
 import LoadingScreen from './LoadingScreen'
 import FallbackPage from './FallbackPage'
 import ConsentBanner from '../components/ConsentBanner'
+import SkipLink from '../components/SkipLink'
 import SaveOfferButton from '../components/SaveOfferButton'
 import FollowBusinessButton from '../components/FollowBusinessButton'
 import { getAttribution, trackPublicEvent } from '../api/tracking'
@@ -67,13 +68,14 @@ export default function OfferDetailPage() {
 
     return (
         <div className="sf-container">
+            <SkipLink />
             <div className="sf-wrapper">
                 <StorefrontHeader
                     locationName="MCOMLINKS"
                     campaignName="Promotional offer"
                     exposureType="hyperlocal"
                 />
-                <main className="sf-main">
+                <main id="main-content" className="sf-main">
                     <div className="sf-offer-card">
                         <div className="sf-offer-image-wrapper">
                             <img

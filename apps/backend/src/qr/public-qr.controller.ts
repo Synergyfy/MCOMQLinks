@@ -7,13 +7,13 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { QrService } from './qr.service';
 
 @ApiTags('Public QR Resolver')
 @Controller('public/q')
-@UseGuards(ThrottlerGuard)
+@Throttle({ default: { limit: 120, ttl: 60_000 } })
 export class PublicQrController {
   constructor(private readonly qr: QrService) {}
 

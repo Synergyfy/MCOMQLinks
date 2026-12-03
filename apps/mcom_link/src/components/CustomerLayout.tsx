@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { getSessionUser } from '../api/customer'
+import SkipLink from './SkipLink'
 
 const navItems = [
     { label: 'Overview', path: '/account' },
@@ -36,6 +37,7 @@ export default function CustomerLayout({
 
     return (
         <div className="db-container">
+            <SkipLink />
             <div
                 className={`db-sidebar-overlay ${open ? 'active' : ''}`}
                 onClick={() => setOpen(false)}
@@ -85,7 +87,7 @@ export default function CustomerLayout({
                 </div>
             </aside>
 
-            <main className="db-main">
+            <main id="main-content" className="db-main">
                 <header className="db-header">
                     <div style={{ display: 'flex', alignItems: 'center' }}>
                         <button className="db-menu-toggle" onClick={() => setOpen(true)} aria-label="Open menu">

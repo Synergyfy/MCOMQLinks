@@ -178,6 +178,7 @@ model TrackingEvent {
   @@index([sessionId, occurredAt])
   @@index([customerId, occurredAt])
   @@index([customerId, eventType, occurredAt])
+  @@index([qrCodeId, sessionId, occurredAt])
   @@index([occurredAt])
 }
 

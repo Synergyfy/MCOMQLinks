@@ -54,6 +54,7 @@ export default function SupportPage() {
                             value={subject}
                             onChange={(e) => setSubject(e.target.value)}
                             placeholder="Subject"
+                            aria-label="Support thread subject"
                             required
                             style={{ width: '100%', padding: '0.55rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', marginBottom: '0.5rem' }}
                         />
@@ -61,6 +62,7 @@ export default function SupportPage() {
                             value={message}
                             onChange={(e) => setMessage(e.target.value)}
                             placeholder="How can 247GBS Support help?"
+                            aria-label="Support message"
                             required
                             rows={3}
                             style={{ width: '100%', padding: '0.55rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', marginBottom: '0.5rem' }}
@@ -125,6 +127,7 @@ export default function SupportPage() {
                                     value={reply}
                                     onChange={(e) => setReply(e.target.value)}
                                     placeholder="Reply…"
+                                    aria-label="Reply to support thread"
                                     style={{ flex: 1, padding: '0.6rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1' }}
                                 />
                                 <button className="db-btn db-btn-primary" type="submit">Send</button>

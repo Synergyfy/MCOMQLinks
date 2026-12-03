@@ -1,6 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMembership } from '../context/MembershipContext'
+import SkipLink from './SkipLink'
 import '../styles/dashboard.css'
 
 interface DashboardLayoutProps {
@@ -112,6 +113,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
 
     return (
         <div className="db-container">
+            <SkipLink />
             {/* Sidebar Overlay */}
             <div
                 className={`db-sidebar-overlay ${isSidebarOpen ? 'active' : ''}`}
@@ -208,7 +210,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
             </aside>
 
             {/* Main Content Area */}
-            <main className="db-main">
+            <main id="main-content" className="db-main">
                 <header className="db-header">
                     <div style={{ display: 'flex', alignItems: 'center' }}>
                         <button

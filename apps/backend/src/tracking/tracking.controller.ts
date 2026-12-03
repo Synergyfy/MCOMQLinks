@@ -7,7 +7,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle } from '@nestjs/throttler';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { TrackingService } from './tracking.service';
 import {
@@ -32,7 +32,8 @@ function safeDestination(value?: string): string | null {
 
 @ApiTags('Public Tracking')
 @Controller('public')
-@UseGuards(ThrottlerGuard, OptionalJwtAuthGuard)
+@UseGuards(OptionalJwtAuthGuard)
+@Throttle({ default: { limit: 120, ttl: 60_000 } })
 export class PublicTrackingController {
   constructor(private readonly tracking: TrackingService) {}
 
@@ -66,6 +67,7 @@ export class PublicTrackingController {
   }
 
   @Post('leads')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ApiOperation({ summary: 'Capture a consenting lead' })
   async createLead(
     @Body() dto: PublicLeadDto,
@@ -92,6 +94,7 @@ export class PublicTrackingController {
   }
 
   @Post('redemptions')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({ summary: 'Record a coupon redemption' })
   recordRedemption(
     @Body() dto: PublicRedemptionDto,

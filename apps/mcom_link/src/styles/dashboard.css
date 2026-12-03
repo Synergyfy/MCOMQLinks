@@ -585,7 +585,7 @@
     align-items: center;
     gap: 0.2rem;
     text-decoration: none;
-    color: #94a3b8;
+    color: #475569;
     font-size: 0.6rem;
     font-weight: 700;
     padding: 0.35rem 0.5rem;
@@ -595,7 +595,7 @@
 }
 
 .db-bottom-tab.active {
-    color: #2563eb;
+    color: #1d4ed8;
 }
 
 .db-bottom-tab.active .db-bottom-tab-icon {

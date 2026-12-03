@@ -16,6 +16,7 @@ import OfferCard from '../components/OfferCard'
 import CTAButton from '../components/CTAButton'
 import TrustBadge from '../components/TrustBadge'
 import ConsentBanner from '../components/ConsentBanner'
+import SkipLink from '../components/SkipLink'
 import StorefrontFooter from '../components/StorefrontFooter'
 import LoadingScreen from './LoadingScreen'
 import FallbackPage from './FallbackPage'
@@ -251,6 +252,7 @@ export default function StorefrontPage() {
 
     return (
         <div className="sf-container">
+            <SkipLink />
             <div className="sf-wrapper">
                 <StorefrontHeader
                     locationName={location?.name ?? 'MCOMLINKS'}
@@ -259,6 +261,7 @@ export default function StorefrontPage() {
                 />
 
                 <main
+                    id="main-content"
                     className="sf-main sf-rotator-main"
                     onTouchStart={handleTouchStart}
                     onTouchEnd={handleTouchEnd}
@@ -315,7 +318,7 @@ export default function StorefrontPage() {
                             style={{
                                 textAlign: 'center',
                                 fontSize: '0.72rem',
-                                color: '#94a3b8',
+                                color: '#64748b',
                                 fontWeight: 700,
                                 marginTop: '0.75rem',
                             }}

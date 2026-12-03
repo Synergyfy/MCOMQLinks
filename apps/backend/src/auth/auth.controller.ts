@@ -1,5 +1,6 @@
 import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { DevCustomerLoginDto } from './dto/dev-customer-login.dto';
@@ -11,6 +12,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000, blockDuration: 300_000 } })
   @ApiOperation({ summary: 'Authenticate an ADMIN user and return JWT token' })
   @ApiResponse({
     status: 200,
@@ -39,6 +41,7 @@ export class AuthController {
 
   @Post('customer/dev-login')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000, blockDuration: 300_000 } })
   @ApiOperation({
     summary:
       'Dev-only customer login (disabled in production and behind FEATURE_CUSTOMER_DEV_LOGIN)',

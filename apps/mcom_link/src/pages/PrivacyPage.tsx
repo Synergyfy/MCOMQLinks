@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
 import ConsentBanner from '../components/ConsentBanner'
+import SkipLink from '../components/SkipLink'
 import StorefrontFooter from '../components/StorefrontFooter'
 
 export default function PrivacyPage() {
     return (
         <div className="sf-container">
+            <SkipLink />
             <div className="sf-wrapper" style={{ maxWidth: '820px' }}>
                 <header className="sf-header">
                     <div className="sf-header-inner">
@@ -16,7 +18,7 @@ export default function PrivacyPage() {
                         </Link>
                     </div>
                 </header>
-                <main className="sf-main">
+                <main id="main-content" className="sf-main">
                     <h1 style={{ fontSize: '1.5rem', fontWeight: 900 }}>Privacy at MCOMLinks</h1>
                     <p style={{ color: '#475569', lineHeight: 1.65 }}>
                         You can browse every public rotator, campaign and offer without creating an account.

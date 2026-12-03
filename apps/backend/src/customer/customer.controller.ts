@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -31,6 +32,7 @@ import {
 @Controller('customer')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('CUSTOMER')
+@Throttle({ default: { limit: 60, ttl: 60_000 } })
 export class CustomerController {
   constructor(
     private readonly customer: CustomerService,
@@ -153,6 +155,7 @@ export class CustomerController {
   }
 
   @Post('coupons/:couponId/redeem')
+  @Throttle({ default: { limit: 20, ttl: 60_000, blockDuration: 120_000 } })
   redeem(
     @GetUser() user: AuthenticatedUser,
     @Param('couponId') couponId: string,

@@ -8,6 +8,7 @@ import { api } from '../api/apiClient'
 import { createLead, getAttribution } from '../api/tracking'
 import type { Offer } from '../types'
 import StorefrontFooter from '../components/StorefrontFooter'
+import SkipLink from '../components/SkipLink'
 import FallbackPage from './FallbackPage'
 import LoadingScreen from './LoadingScreen'
 
@@ -141,6 +142,7 @@ export default function ClaimPage() {
 
     return (
         <div className="sf-container">
+            <SkipLink />
             <div className="sf-wrapper">
                 <header className="sf-header">
                     <div className="sf-header-inner">
@@ -153,7 +155,7 @@ export default function ClaimPage() {
                     </div>
                 </header>
 
-                <main className="sf-main">
+                <main id="main-content" className="sf-main">
                     {/* Offer summary */}
                     <div className="sf-claim-offer-summary">
                         <div className="sf-business-name">{offer.businessName}</div>

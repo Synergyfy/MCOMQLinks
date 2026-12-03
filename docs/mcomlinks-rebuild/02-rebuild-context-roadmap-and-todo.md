@@ -4,7 +4,7 @@
 > **Companion documents:** [01-product-storyline-and-functional-requirements.md](./01-product-storyline-and-functional-requirements.md) · [03-phase-0-decisions.md](./03-phase-0-decisions.md) · [04-phase-0-audit-and-baseline.md](./04-phase-0-audit-and-baseline.md) · [05-phase-1-implementation.md](./05-phase-1-implementation.md) · [06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md) · [07-rebuild-session-log.md](./07-rebuild-session-log.md)
 > **Repository:** `mcom-links`
 > **Platform owner:** 247GBS
-> **Status:** Phase 0, Phase 1 and Phase 2 complete; Phase 3 implemented with product-owner sign-off pending — 2026-12-03. The 247GBS live integration is tracked as `INT-01` in the cross-cutting backlog.
+> **Status:** Phases 0–3 complete, including product-owner sign-off — 2026-12-03. The 247GBS live integration is tracked as `INT-01` in the cross-cutting backlog.
 
 ---
 
@@ -890,7 +890,7 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 - No local Agent, Account Manager or affiliate dashboard exists.
 - All business access is scoped by ID and role.
 
-## Phase 2 — High Street Rotator (✅ implemented — 2026-12-03)
+## Phase 2 — High Street Rotator (✅ complete — 2026-12-03)
 
 **Goal:** Deliver the core shared High Street promotional experience end-to-end with real content.
 
@@ -918,7 +918,7 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 - The rotator works on mobile.
 - The core High Street rotator is demonstrated with real participating business content.
 
-## Phase 3 — Campaigns (✅ implemented — 2026-12-03; sign-off pending)
+## Phase 3 — Campaigns (✅ complete — 2026-12-03)
 
 **Evidence:** [12-phase-3-implementation-plan.md](./12-phase-3-implementation-plan.md) · [13-phase-3-implementation.md](./13-phase-3-implementation.md) · [14-phase-3-acceptance-report.md](./14-phase-3-acceptance-report.md)
 
@@ -1167,7 +1167,7 @@ Evidence: [05-phase-1-implementation.md](./05-phase-1-implementation.md) ·
 - [x] **P1-75** Phase 1 exit criteria reviewed; product owner requested completion on 2026-12-03.
 - [x] **P1-82** Unit tests prove CHS `BUSINESS` is allowed and every other role is rejected.
 
-## Phase 2 — High Street Rotator (✅ implemented — 2026-12-03)
+## Phase 2 — High Street Rotator (✅ complete — 2026-12-03)
 
 Evidence: [09-phase-2-implementation.md](./09-phase-2-implementation.md)
 
@@ -1232,9 +1232,9 @@ Evidence: [09-phase-2-implementation.md](./09-phase-2-implementation.md)
 - [x] **P2-42** Verify paused/expired items are skipped correctly.
 - [x] **P2-43** Verify fallback when every item is ineligible.
 - [x] **P2-44** Verify no cross-high-street leakage.
-- [ ] **P2-45** Obtain product owner sign-off on rotator behavior and mobile UX. Acceptance evidence prepared in [11-phase-2-acceptance-report.md](./11-phase-2-acceptance-report.md); awaiting formal product-owner sign-off.
+- [x] **P2-45** Obtain product owner sign-off on rotator behavior and mobile UX. Signed off 2026-12-03; evidence in [11-phase-2-acceptance-report.md](./11-phase-2-acceptance-report.md).
 
-## Phase 3 — Campaigns (✅ implemented — 2026-12-03; sign-off pending)
+## Phase 3 — Campaigns (✅ complete — 2026-12-03)
 
 Evidence: [13-phase-3-implementation.md](./13-phase-3-implementation.md) · [14-phase-3-acceptance-report.md](./14-phase-3-acceptance-report.md)
 
@@ -1276,7 +1276,7 @@ Evidence: [13-phase-3-implementation.md](./13-phase-3-implementation.md) · [14-
 - [x] **P3-25** Verify a business campaign cannot take over the High Street rotator.
 - [x] **P3-26** Verify campaign scheduling and expiry.
 - [x] **P3-27** Verify Admin preview before activation.
-- [ ] **P3-28** Obtain product owner sign-off on the three scenarios.
+- [x] **P3-28** Obtain product owner sign-off on the three scenarios. Signed off 2026-12-03; evidence in [14-phase-3-acceptance-report.md](./14-phase-3-acceptance-report.md).
 
 ## Phase 4 — QR Codes and Analytics
 

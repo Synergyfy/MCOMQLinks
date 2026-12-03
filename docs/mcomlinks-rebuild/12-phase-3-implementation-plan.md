@@ -1,6 +1,6 @@
 # Phase 3 — Campaigns Implementation Plan
 
-- **Status:** ✅ Implemented — 2026-12-03
+- **Status:** ✅ Complete — 2026-12-03
 - **Date:** 2026-12-03
 - **Scope:** Phase 3 of [`02-rebuild-context-roadmap-and-todo.md`](./02-rebuild-context-roadmap-and-todo.md)
 - **Phase 2 evidence:** [`09-phase-2-implementation.md`](./09-phase-2-implementation.md) · [`11-phase-2-acceptance-report.md`](./11-phase-2-acceptance-report.md)
@@ -664,7 +664,7 @@ the final demo state.
 - [ ] **P3-25** Verify business campaign cannot take over High Street.
 - [ ] **P3-26** Verify campaign scheduling and expiry.
 - [ ] **P3-27** Verify Admin preview before activation.
-- [ ] **P3-28** Obtain product-owner sign-off.
+- [x] **P3-28** Obtain product-owner sign-off. Approved 2026-12-03.
 
 ---
 

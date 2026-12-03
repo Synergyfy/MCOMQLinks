@@ -411,7 +411,7 @@ the completion addendum above.
 ### Next phases
 
 - Phase 2: High Street Rotator — complete
-- Phase 3: Campaigns — implemented; product-owner sign-off pending
+- Phase 3: Campaigns — complete, including product-owner sign-off
 - Phase 4: QR codes and analytics
 - Phase 5: Customer and operational improvements
 - Phase 6: Launch readiness

@@ -63,9 +63,12 @@ Final state:
 | Peckham High Street | active | 2 |
 | Demo Mall Central Hub | draft | 0 |
 
+## Sign-off
+
+- **P2-45** product-owner sign-off on rotator behaviour and mobile UX:
+  **approved 2026-12-03**. This report is the evidence package.
+
 ## Open items
 
-- **P2-45** formal product-owner sign-off on rotator behaviour and mobile UX.
-  This report is the evidence package for that sign-off.
 - **P2-38** low-end mobile / slow-network profiling remains deferred to
   Phase 6 hardening.

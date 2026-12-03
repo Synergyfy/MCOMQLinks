@@ -1,6 +1,6 @@
 # Phase 3 — Campaigns Implementation Record
 
-- **Status:** ✅ Implemented — 2026-12-03
+- **Status:** ✅ Complete — 2026-12-03
 - **Branch:** `feat/phase-3-campaigns`
 - **Scope:** Phase 3 of [`02-rebuild-context-roadmap-and-todo.md`](./02-rebuild-context-roadmap-and-todo.md)
 - **Plan:** [`12-phase-3-implementation-plan.md`](./12-phase-3-implementation-plan.md)
@@ -206,4 +206,6 @@ rotator is exercised through the Admin placement API/UI.
   existing `/admin/rotators` item APIs; further UI extraction of the Phase 2
   rotator item table is a cleanup opportunity, not a functional gap.
 - Multi-instance cache invalidation remains a Phase 6 concern.
-- Product-owner sign-off for the three campaign scenarios (`P3-28`) is pending.
+- Product-owner sign-off for the three campaign scenarios (`P3-28`) was
+  approved on 2026-12-03. See
+  [14-phase-3-acceptance-report.md](./14-phase-3-acceptance-report.md).

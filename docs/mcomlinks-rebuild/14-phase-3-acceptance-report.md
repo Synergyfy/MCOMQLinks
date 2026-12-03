@@ -53,8 +53,12 @@ exercise negative and scheduling paths. The database was reset with
 | Bella’s Spring Weekend | `/c/bellas-spring-weekend` | active | 1 |
 | 247GBS Shop Local | `/b/247gbs` | active | 1 |
 
+## Sign-off
+
+- **P3-28** product-owner sign-off on the three scenarios:
+  **approved 2026-12-03**. This report is the evidence package.
+
 ## Open items
 
-- **P3-28** formal product-owner sign-off on the three scenarios.
 - Full QR resolver and richer report filtering remain Phase 4.
 - Multi-instance cache invalidation remains Phase 6 hardening.

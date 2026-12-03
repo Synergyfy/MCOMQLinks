@@ -237,14 +237,11 @@ async function main() {
     // 2. Clear old data
     await prisma.notification.deleteMany();
     await prisma.auditLog.deleteMany();
-    await prisma.taskSubmission.deleteMany();
-    await prisma.task.deleteMany();
     await prisma.approval.deleteMany();
     await prisma.campaignRequest.deleteMany();
     await prisma.coupon.deleteMany();
     await prisma.promotionalOffer.deleteMany();
     await prisma.promotionalItem.deleteMany();
-    await prisma.businessAssignment.deleteMany();
     await prisma.businessProduct.deleteMany();
     await prisma.businessService.deleteMany();
     await prisma.rotatorConfig.deleteMany();
@@ -254,42 +251,8 @@ async function main() {
     await prisma.offer.deleteMany();
     await prisma.supportMessage.deleteMany();
 
-    // 2. Phase 0 fixtures: businesses, agent, customer and a real High Street.
-    // Group/business/brand campaign fixtures live in
-    // prisma/fixtures/phase0-future.json until their models land in Phase 1.
-    const seededAgent = await prisma.user.upsert({
-        where: { email: 'agent@mcomlinks.com' },
-        update: { role: 'AGENT' },
-        create: {
-            email: 'agent@mcomlinks.com',
-            password: seededPassword,
-            name: 'Demo Field Agent',
-            role: 'AGENT',
-        },
-    });
-
-    const seededAccountManager = await prisma.user.upsert({
-        where: { email: 'manager@mcomlinks.com' },
-        update: { role: 'ACCOUNT_MANAGER' },
-        create: {
-            email: 'manager@mcomlinks.com',
-            password: seededPassword,
-            name: 'Demo Account Manager',
-            role: 'ACCOUNT_MANAGER',
-        },
-    });
-
-    await prisma.user.upsert({
-        where: { email: 'customer@mcomlinks.com' },
-        update: { role: 'CUSTOMER' },
-        create: {
-            email: 'customer@mcomlinks.com',
-            password: seededPassword,
-            name: 'Demo Customer',
-            role: 'CUSTOMER',
-        },
-    });
-
+    // 2. Business fixtures and a real High Street. Agents and Account
+    // Managers live in the 247GBS Affiliates platform, not here.
     const businessFixtures = [
         { key: 'bella', name: "Bella's Boutique", email: 'bella@mcomlinks.com', postcode: 'SE15 4ST' },
         { key: 'fashion', name: 'Fashion Hub', email: 'fashion@mcomlinks.com', postcode: 'SE15 5DQ' },
@@ -327,7 +290,6 @@ async function main() {
                 address: `${fixture.postcode}, London`,
                 plan: 'Hyper-local',
                 subscriptionStatus: 'active',
-                agentId: seededAgent.id,
             },
         });
         businesses[fixture.key] = { profileId: profile.id, userId: owner.id };
@@ -443,8 +405,8 @@ async function main() {
     });
     console.log(`Created location: ${peckham.name} (id: ${peckham.id})`);
 
-    // 4b. Phase 1 fixtures: high street links, assignments, catalog, promotions,
-    // campaign requests and tasks.
+    // 4b. Phase 1 fixtures: high street links, catalog, promotions and
+    // campaign requests.
     await prisma.businessProfile.updateMany({
         data: {
             highStreetId: peckham.id,
@@ -453,27 +415,6 @@ async function main() {
             postcode: 'SE15',
         },
     });
-
-    for (const key of Object.keys(businesses)) {
-        await prisma.businessAssignment.createMany({
-            data: [
-                {
-                    businessId: businesses[key].profileId,
-                    userId: seededAccountManager.id,
-                    role: 'ACCOUNT_MANAGER',
-                    isPrimary: true,
-                    assignedById: demoAdmin.id,
-                },
-                {
-                    businessId: businesses[key].profileId,
-                    userId: seededAgent.id,
-                    role: 'AGENT',
-                    isPrimary: true,
-                    assignedById: demoAdmin.id,
-                },
-            ],
-        });
-    }
 
     const bellaProduct = await prisma.businessProduct.create({
         data: {
@@ -635,61 +576,6 @@ async function main() {
         },
     });
 
-    const openTask = await prisma.task.create({
-        data: {
-            businessId: businesses.bella.profileId,
-            createdById: demoAdmin.id,
-            assignedToId: seededAgent.id,
-            title: 'Photograph the spring window display',
-            description: 'Capture three landscape images and upload them for the rotator.',
-            type: 'CONTENT',
-            priority: 'high',
-            status: 'open',
-            dueAt: new Date(Date.now() + 3 * 86_400_000),
-        },
-    });
-
-    const submittedTask = await prisma.task.create({
-        data: {
-            businessId: businesses.fashion.profileId,
-            createdById: seededAccountManager.id,
-            assignedToId: seededAgent.id,
-            title: 'Confirm coupon terms with the owner',
-            description: 'Check the £10 minimum spend and redemption limits.',
-            type: 'REVIEW',
-            priority: 'normal',
-            status: 'submitted',
-            acceptedAt: new Date(Date.now() - 2 * 86_400_000),
-            submittedAt: new Date(Date.now() - 86_400_000),
-        },
-    });
-    await prisma.taskSubmission.create({
-        data: {
-            taskId: submittedTask.id,
-            submittedById: seededAgent.id,
-            notes: 'Owner confirmed £50 minimum spend and one redemption per customer.',
-            status: 'submitted',
-        },
-    });
-
-    await prisma.task.create({
-        data: {
-            businessId: businesses.tech.profileId,
-            createdById: demoAdmin.id,
-            assignedToId: seededAgent.id,
-            title: 'Collect approved repair images',
-            description: 'Images received and added to the tech content library.',
-            type: 'CONTENT',
-            priority: 'low',
-            status: 'completed',
-            acceptedAt: new Date(Date.now() - 5 * 86_400_000),
-            submittedAt: new Date(Date.now() - 4 * 86_400_000),
-            completedAt: new Date(Date.now() - 3 * 86_400_000),
-            reviewedById: seededAccountManager.id,
-            reviewNotes: 'Approved.',
-        },
-    });
-
     await prisma.notification.createMany({
         data: [
             {
@@ -698,13 +584,6 @@ async function main() {
                 title: 'Promotion awaiting review',
                 body: 'Tech World submitted "Free Diagnostics Week".',
                 link: '/admin/approvals',
-            },
-            {
-                userId: seededAgent.id,
-                type: 'task',
-                title: 'New task assigned',
-                body: openTask.title,
-                link: '/agent/tasks',
             },
             {
                 userId: businesses.bella.userId,
@@ -716,7 +595,7 @@ async function main() {
         ],
     });
 
-    console.log('Created Phase 1 fixtures: assignments, catalog, promotions, campaign request and tasks.');
+    console.log('Created Phase 1 fixtures: catalog, promotions and campaign request.');
 
     // 5. Create some initial activities
     await prisma.activity.createMany({

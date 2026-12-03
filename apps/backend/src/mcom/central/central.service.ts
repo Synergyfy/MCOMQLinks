@@ -1,4 +1,9 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  UnauthorizedException,
+} from '@nestjs/common';
 import axios from 'axios';
 import * as crypto from 'crypto';
 import { JwtService } from '@nestjs/jwt';
@@ -17,7 +22,18 @@ export interface McomUserInfo {
   membershipStatus: string;
   permissions: Record<string, boolean>;
   packages: any[];
+  isAffiliate?: boolean;
+  profileType?: string;
   [key: string]: any;
+}
+
+/** Central Hub roles allowed to sign in to MCOM Links. */
+export const ALLOWED_LINKS_ROLES = ['BUSINESS'] as const;
+
+export function isAllowedLinksRole(role: string | null | undefined): boolean {
+  return ALLOWED_LINKS_ROLES.includes(
+    (role || '').toUpperCase() as (typeof ALLOWED_LINKS_ROLES)[number],
+  );
 }
 
 export interface McomTokenSet {
@@ -213,6 +229,16 @@ export class McomCentralService {
    * session payload (matching the /auth/login response shape).
    */
   async linkUserFromCentral(userInfo: McomUserInfo, tokenSet: McomTokenSet) {
+    // MCOM Links is a business-only platform. Agents, Account Managers,
+    // consultants, affiliates, partners, customers and admins all have their
+    // own surfaces elsewhere in the ecosystem (247GBS Affiliates or the local
+    // admin login), so they must never be provisioned here.
+    if (!isAllowedLinksRole(userInfo.role)) {
+      throw new ForbiddenException(
+        'MCOM Links is for business accounts only. Agents, Account Managers and affiliates should sign in to the 247GBS Affiliates dashboard. Admins should use the MCOM Links admin login.',
+      );
+    }
+
     const role = this.mapCentralRole(userInfo.role, userInfo.permissions);
     const email = userInfo.email?.toLowerCase() || '';
 
@@ -221,6 +247,12 @@ export class McomCentralService {
         OR: [{ mcomUserId: userInfo.sub }, ...(email ? [{ email }] : [])],
       },
     });
+
+    if (existing?.role === 'ADMIN') {
+      throw new ForbiddenException(
+        'Admin accounts must use the MCOM Links admin login, not Central Hub SSO.',
+      );
+    }
 
     // SSO-only users get a random password so they can never email/password
     // login (only ADMIN accounts may do that).
@@ -236,6 +268,7 @@ export class McomCentralService {
           mcomUserId: userInfo.sub,
           email: email || existing.email,
           name: userInfo.name || existing.name,
+          role,
           mcomAccessToken: encryptToken(tokenSet.accessToken),
           mcomRefreshToken: tokenSet.refreshToken
             ? encryptToken(tokenSet.refreshToken)
@@ -313,11 +346,12 @@ export class McomCentralService {
   private mapCentralRole(
     centralRole: string,
     _permissions: Record<string, boolean>,
-  ): 'ADMIN' | 'AGENT' | 'BUSINESS' {
-    if (centralRole === 'ADMIN') return 'ADMIN';
-    if (centralRole === 'AGENT') return 'AGENT';
-    if (centralRole === 'CONSULTANT') return 'AGENT';
-    return 'BUSINESS';
+  ): 'BUSINESS' {
+    if (centralRole.toUpperCase() === 'BUSINESS') return 'BUSINESS';
+    // Defense in depth: callers must validate with isAllowedLinksRole first.
+    throw new ForbiddenException(
+      'MCOM Links only supports business accounts.',
+    );
   }
 
   async syncPermissions(userId: string, permissions: Record<string, boolean>) {

@@ -54,11 +54,11 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
     }
 
     // Membership and business profile only apply to BUSINESS accounts. Admin
-    // and workspace roles must not call business-scoped endpoints.
+    // and admin roles must not call business-scoped endpoints.
     try {
       const stored = localStorage.getItem('user');
       const role = stored ? JSON.parse(stored).role : '';
-      if (role && role !== 'BUSINESS' && role !== 'CONSULTANT') {
+      if (role && role !== 'BUSINESS') {
         setLoading(false);
         setHasLoadedOnce(true);
         return;

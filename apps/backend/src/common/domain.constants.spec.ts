@@ -1,11 +1,9 @@
 import {
   canTransitionCampaignRequest,
   canTransitionContent,
-  canTransitionTask,
   CAMPAIGN_REQUEST_STATUS,
   CONTENT_STATUS,
   normalizeRole,
-  TASK_STATUS,
 } from './domain.constants';
 
 describe('Phase 1 domain state machines', () => {
@@ -52,22 +50,10 @@ describe('Phase 1 domain state machines', () => {
     ).toBe(false);
   });
 
-  it('allows the task happy path and blocks direct completion', () => {
-    expect(canTransitionTask(TASK_STATUS.OPEN, TASK_STATUS.ACCEPTED)).toBe(true);
-    expect(
-      canTransitionTask(TASK_STATUS.SUBMITTED, TASK_STATUS.COMPLETED),
-    ).toBe(true);
-    expect(
-      canTransitionTask(TASK_STATUS.OPEN, TASK_STATUS.COMPLETED),
-    ).toBe(false);
-    expect(
-      canTransitionTask(TASK_STATUS.COMPLETED, TASK_STATUS.SUBMITTED),
-    ).toBe(false);
-  });
-
-  it('normalises legacy CHS roles', () => {
-    expect(normalizeRole('CONSULTANT')).toBe('AGENT');
-    expect(normalizeRole('account_manager')).toBe('ACCOUNT_MANAGER');
+  it('normalises roles without granting non-business access', () => {
+    expect(normalizeRole('business')).toBe('BUSINESS');
+    expect(normalizeRole('admin')).toBe('ADMIN');
+    expect(normalizeRole('account_manager')).not.toBe('BUSINESS');
     expect(normalizeRole(null)).toBe('BUSINESS');
   });
 });

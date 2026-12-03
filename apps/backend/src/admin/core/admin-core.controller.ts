@@ -17,12 +17,7 @@ import type { AuthenticatedUser } from '../../common/access-control';
 import { AdminCoreService } from './admin-core.service';
 import {
   AdminUpdateBusinessDto,
-  CreateAssignmentDto,
-  CreateTaskDto,
   ReviewDecisionDto,
-  ReviewTaskDto,
-  UpdateAssignmentDto,
-  UpdateTaskDto,
 } from './dto/admin-core.dto';
 
 @ApiTags('Admin Core')
@@ -34,11 +29,6 @@ export class AdminCoreController {
   constructor(private readonly admin: AdminCoreService) {}
 
   // Businesses --------------------------------------------------------------
-
-  @Get('users')
-  listUsers(@Query('role') role?: string) {
-    return this.admin.listUsers(role);
-  }
 
   @Get('businesses')
   listBusinesses(
@@ -130,67 +120,6 @@ export class AdminCoreController {
     @Body() dto: ReviewDecisionDto,
   ) {
     return this.admin.decideCampaignRequest(user, id, dto);
-  }
-
-  // Assignments -------------------------------------------------------------
-
-  @Get('assignments')
-  listAssignments(@Query('businessId') businessId?: string) {
-    return this.admin.listAssignments(businessId);
-  }
-
-  @Post('assignments')
-  createAssignment(
-    @GetUser() user: AuthenticatedUser,
-    @Body() dto: CreateAssignmentDto,
-  ) {
-    return this.admin.createAssignment(user, dto);
-  }
-
-  @Patch('assignments/:id')
-  updateAssignment(
-    @GetUser() user: AuthenticatedUser,
-    @Param('id') id: string,
-    @Body() dto: UpdateAssignmentDto,
-  ) {
-    return this.admin.updateAssignment(user, id, dto);
-  }
-
-  // Tasks -------------------------------------------------------------------
-
-  @Get('tasks')
-  listTasks(
-    @Query('status') status?: string,
-    @Query('assignedToId') assignedToId?: string,
-    @Query('businessId') businessId?: string,
-  ) {
-    return this.admin.listTasks(status, assignedToId, businessId);
-  }
-
-  @Post('tasks')
-  createTask(
-    @GetUser() user: AuthenticatedUser,
-    @Body() dto: CreateTaskDto,
-  ) {
-    return this.admin.createTask(user, dto);
-  }
-
-  @Patch('tasks/:id')
-  updateTask(
-    @GetUser() user: AuthenticatedUser,
-    @Param('id') id: string,
-    @Body() dto: UpdateTaskDto,
-  ) {
-    return this.admin.updateTask(user, id, dto);
-  }
-
-  @Post('tasks/:id/review')
-  reviewTask(
-    @GetUser() user: AuthenticatedUser,
-    @Param('id') id: string,
-    @Body() dto: ReviewTaskDto,
-  ) {
-    return this.admin.reviewTask(user, id, dto);
   }
 
   // Audit -------------------------------------------------------------------

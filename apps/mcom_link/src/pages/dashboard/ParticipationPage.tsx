@@ -6,12 +6,6 @@ import { coreApi } from '../../api/core'
 interface Participation {
     highStreet: { id: string; name: string; city?: string | null; status: string } | null
     groups: Array<{ id: string; name: string; status: string }>
-    assignments: Array<{
-        id: string
-        role: string
-        isPrimary: boolean
-        user?: { id: string; name?: string; email: string; role: string }
-    }>
     contentByStatus: Record<string, number>
     notes: string
 }
@@ -83,21 +77,12 @@ export default function ParticipationPage() {
                 </div>
 
                 <div className="db-card">
-                    <h2 className="db-card-title" style={{ marginBottom: '0.75rem' }}>Your team</h2>
-                    {data?.assignments?.length ? (
-                        data.assignments.map((assignment) => (
-                            <div key={assignment.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0', borderBottom: '1px solid #f1f5f9' }}>
-                                <div>
-                                    <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>{assignment.user?.name || assignment.user?.email}</div>
-                                    <div style={{ color: '#64748b', fontSize: '0.75rem' }}>{assignment.role.replace('_', ' ')}{assignment.isPrimary ? ' · Primary' : ''}</div>
-                                </div>
-                            </div>
-                        ))
-                    ) : (
-                        <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>
-                            No Account Manager or Agent assigned yet.
-                        </p>
-                    )}
+                    <h2 className="db-card-title" style={{ marginBottom: '0.75rem' }}>Your support team</h2>
+                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem', lineHeight: 1.55 }}>
+                        Account Managers and field agents are managed in the 247GBS Affiliates platform.
+                        Your assigned team and any delegated work will appear here through the Central Hub
+                        integration once it is connected.
+                    </p>
                 </div>
             </div>
 

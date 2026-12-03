@@ -25,13 +25,17 @@ const McomCallbackPage: React.FC = () => {
                 localStorage.setItem('access_token', result.access_token)
                 localStorage.setItem('user', JSON.stringify(result.user))
 
-                const role = result.user?.mcomRole || result.user?.role
+                const role = result.user?.role
                 if (role === 'ADMIN') navigate('/admin', { replace: true })
-                else if (role === 'AGENT') navigate('/agent', { replace: true })
                 else navigate('/dashboard', { replace: true })
             } catch (err) {
                 console.error('Central Hub callback error:', err)
-                navigate('/login', { replace: true })
+                const message =
+                    err instanceof Error ? err.message : 'Central Hub sign-in failed'
+                navigate(
+                    `/login?error=${encodeURIComponent(message)}`,
+                    { replace: true },
+                )
             }
         }
 

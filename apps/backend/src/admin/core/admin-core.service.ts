@@ -12,21 +12,10 @@ import {
   CAMPAIGN_REQUEST_STATUS,
   canTransitionCampaignRequest,
   canTransitionContent,
-  canTransitionTask,
-  normalizeRole,
-  TASK_STATUS,
-  USER_ROLES,
 } from '../../common/domain.constants';
-import { BusinessScopeService } from '../../common/business-scope.service';
 import {
   AdminUpdateBusinessDto,
-  CreateAssignmentDto,
-  CreateTaskDto,
   ReviewDecisionDto,
-  ReviewTaskDto,
-  SubmitTaskDto,
-  UpdateAssignmentDto,
-  UpdateTaskDto,
 } from './dto/admin-core.dto';
 
 @Injectable()
@@ -35,26 +24,14 @@ export class AdminCoreService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
-    private readonly scope: BusinessScopeService,
   ) {}
 
   // -------------------------------------------------------------------------
   // Businesses
   // -------------------------------------------------------------------------
 
-  listUsers(role?: string) {
-    return this.prisma.user.findMany({
-      where: {
-        role: role
-          ? role
-          : { in: ['AGENT', 'ACCOUNT_MANAGER', 'ADMIN'] },
-      },
-      select: { id: true, name: true, email: true, role: true },
-      orderBy: { name: 'asc' },
-    });
-  }
-
-  async listBusinesses(search?: string, status?: string) {    return this.prisma.businessProfile.findMany({
+  async listBusinesses(search?: string, status?: string) {
+    return this.prisma.businessProfile.findMany({
       where: {
         ...(status ? { status } : {}),
         ...(search
@@ -70,12 +47,6 @@ export class AdminCoreService {
       include: {
         highStreet: true,
         user: { select: { id: true, name: true, email: true, role: true } },
-        assignments: {
-          where: { active: true },
-          include: {
-            user: { select: { id: true, name: true, email: true, role: true } },
-          },
-        },
         _count: {
           select: {
             products: true,
@@ -95,11 +66,6 @@ export class AdminCoreService {
       include: {
         highStreet: true,
         user: { select: { id: true, name: true, email: true, role: true } },
-        assignments: {
-          include: {
-            user: { select: { id: true, name: true, email: true, role: true } },
-          },
-        },
         products: { orderBy: { createdAt: 'desc' } },
         services: { orderBy: { createdAt: 'desc' } },
         promotionalItems: {
@@ -107,7 +73,6 @@ export class AdminCoreService {
           orderBy: { createdAt: 'desc' },
         },
         campaignRequests: { orderBy: { createdAt: 'desc' } },
-        tasks: { orderBy: { createdAt: 'desc' } },
       },
     });
     if (!business) throw new NotFoundException('Business not found');
@@ -333,7 +298,6 @@ export class AdminCoreService {
 
     await this.notifyBusiness(
       item.businessId,
-      item.preparedByAgentId,
       `Promotion ${dto.status.replace('_', ' ')}`,
       dto.notes
         ? `"${item.title}": ${dto.notes}`
@@ -454,453 +418,6 @@ export class AdminCoreService {
   }
 
   // -------------------------------------------------------------------------
-  // Assignments
-  // -------------------------------------------------------------------------
-
-  listAssignments(businessId?: string) {
-    return this.prisma.businessAssignment.findMany({
-      where: businessId ? { businessId } : undefined,
-      include: {
-        business: { select: { id: true, name: true } },
-        user: { select: { id: true, name: true, email: true, role: true } },
-      },
-      orderBy: [{ businessId: 'asc' }, { createdAt: 'desc' }],
-    });
-  }
-
-  async createAssignment(
-    admin: AuthenticatedUser,
-    dto: CreateAssignmentDto,
-  ) {
-    const [business, assignee] = await Promise.all([
-      this.prisma.businessProfile.findUnique({
-        where: { id: dto.businessId },
-      }),
-      this.prisma.user.findUnique({ where: { id: dto.userId } }),
-    ]);
-    if (!business) throw new NotFoundException('Business not found');
-    if (!assignee) throw new NotFoundException('User not found');
-
-    const assigneeRole = normalizeRole(assignee.role);
-    if (
-      assigneeRole !== dto.role &&
-      !(
-        dto.role === 'ACCOUNT_MANAGER' &&
-        assigneeRole === USER_ROLES.ADMIN
-      )
-    ) {
-      throw new BadRequestException(
-        `User role "${assignee.role}" cannot be assigned as ${dto.role}`,
-      );
-    }
-
-    if (dto.isPrimary) {
-      await this.prisma.businessAssignment.updateMany({
-        where: {
-          businessId: dto.businessId,
-          role: dto.role,
-          isPrimary: true,
-        },
-        data: { isPrimary: false },
-      });
-    }
-
-    const assignment = await this.prisma.businessAssignment.upsert({
-      where: {
-        businessId_userId_role: {
-          businessId: dto.businessId,
-          userId: dto.userId,
-          role: dto.role,
-        },
-      },
-      create: {
-        businessId: dto.businessId,
-        userId: dto.userId,
-        role: dto.role,
-        isPrimary: dto.isPrimary ?? false,
-        assignedById: admin.id,
-        active: true,
-      },
-      update: {
-        active: true,
-        isPrimary: dto.isPrimary ?? false,
-        assignedById: admin.id,
-      },
-    });
-
-    await this.notifications.create({
-      userId: dto.userId,
-      type: 'assignment',
-      title: 'New business assignment',
-      body: `You were assigned to ${business.name} as ${dto.role.replace('_', ' ')}.`,
-      link: '/agent/portfolio',
-    });
-
-    await this.audit.record({
-      actor: admin,
-      action: 'admin.assignment.created',
-      entityType: 'BusinessAssignment',
-      entityId: assignment.id,
-      businessId: dto.businessId,
-      after: assignment,
-    });
-
-    return assignment;
-  }
-
-  async updateAssignment(
-    admin: AuthenticatedUser,
-    id: string,
-    dto: UpdateAssignmentDto,
-  ) {
-    const existing = await this.prisma.businessAssignment.findUnique({
-      where: { id },
-    });
-    if (!existing) throw new NotFoundException('Assignment not found');
-
-    if (dto.isPrimary) {
-      await this.prisma.businessAssignment.updateMany({
-        where: {
-          businessId: existing.businessId,
-          role: existing.role,
-          isPrimary: true,
-          NOT: { id },
-        },
-        data: { isPrimary: false },
-      });
-    }
-
-    const updated = await this.prisma.businessAssignment.update({
-      where: { id },
-      data: { isPrimary: dto.isPrimary, active: dto.active },
-    });
-
-    await this.audit.record({
-      actor: admin,
-      action: 'admin.assignment.updated',
-      entityType: 'BusinessAssignment',
-      entityId: id,
-      businessId: existing.businessId,
-      before: existing,
-      after: updated,
-    });
-
-    return updated;
-  }
-
-  // -------------------------------------------------------------------------
-  // Tasks
-  // -------------------------------------------------------------------------
-
-  listTasks(status?: string, assignedToId?: string, businessId?: string) {
-    return this.prisma.task.findMany({
-      where: {
-        ...(status ? { status } : {}),
-        ...(assignedToId ? { assignedToId } : {}),
-        ...(businessId ? { businessId } : {}),
-      },
-      include: {
-        business: { select: { id: true, name: true } },
-        assignedTo: { select: { id: true, name: true, email: true, role: true } },
-        createdBy: { select: { id: true, name: true } },
-        submissions: { orderBy: { createdAt: 'desc' } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  async createTask(admin: AuthenticatedUser, dto: CreateTaskDto) {
-    if (dto.assignedToId) {
-      const assignee = await this.prisma.user.findUnique({
-        where: { id: dto.assignedToId },
-      });
-      if (!assignee) throw new NotFoundException('Assignee not found');
-    }
-
-    const task = await this.prisma.task.create({
-      data: {
-        businessId: dto.businessId,
-        assignedToId: dto.assignedToId,
-        createdById: admin.id,
-        title: dto.title,
-        description: dto.description ?? '',
-        type: dto.type ?? 'GENERAL',
-        priority: dto.priority ?? 'normal',
-        status: TASK_STATUS.OPEN,
-        dueAt: dto.dueAt ? new Date(dto.dueAt) : null,
-      },
-    });
-
-    if (dto.assignedToId) {
-      await this.notifications.create({
-        userId: dto.assignedToId,
-        type: 'task',
-        title: 'New task assigned',
-        body: dto.title,
-        link: '/agent/tasks',
-      });
-    }
-
-    await this.audit.record({
-      actor: admin,
-      action: 'admin.task.created',
-      entityType: 'Task',
-      entityId: task.id,
-      businessId: dto.businessId,
-      after: task,
-    });
-
-    return task;
-  }
-
-  async updateTask(
-    admin: AuthenticatedUser,
-    id: string,
-    dto: UpdateTaskDto,
-  ) {
-    const task = await this.prisma.task.findUnique({ where: { id } });
-    if (!task) throw new NotFoundException('Task not found');
-
-    const updated = await this.prisma.task.update({
-      where: { id },
-      data: {
-        title: dto.title,
-        description: dto.description,
-        assignedToId: dto.assignedToId,
-        priority: dto.priority,
-        dueAt: dto.dueAt ? new Date(dto.dueAt) : undefined,
-        status:
-          dto.status && canTransitionTask(task.status, dto.status)
-            ? dto.status
-            : undefined,
-      },
-    });
-
-    await this.audit.record({
-      actor: admin,
-      action: 'admin.task.updated',
-      entityType: 'Task',
-      entityId: id,
-      businessId: task.businessId,
-      before: task,
-      after: updated,
-    });
-
-    return updated;
-  }
-
-  async reviewTask(
-    reviewer: AuthenticatedUser,
-    id: string,
-    dto: ReviewTaskDto,
-  ) {
-    const task = await this.prisma.task.findUnique({ where: { id } });
-    if (!task) throw new NotFoundException('Task not found');
-    if (task.status !== TASK_STATUS.SUBMITTED) {
-      throw new BadRequestException('Only submitted tasks can be reviewed');
-    }
-
-    // Account Managers may review tasks for businesses they are assigned to.
-    const reviewerRole = normalizeRole(reviewer.role);
-    if (
-      reviewerRole !== USER_ROLES.ADMIN &&
-      reviewerRole !== USER_ROLES.ACCOUNT_MANAGER
-    ) {
-      throw new ForbiddenException(
-        'Only an Admin or Account Manager may review submitted work',
-      );
-    }
-    if (reviewerRole === USER_ROLES.ACCOUNT_MANAGER) {
-      if (!task.businessId) {
-        throw new ForbiddenException('Task is not linked to a business');
-      }
-      await this.scope.assertAccountManager(reviewer, task.businessId);
-    }
-
-    const nextStatus =
-      dto.decision === 'approve'
-        ? TASK_STATUS.COMPLETED
-        : TASK_STATUS.CHANGES_REQUIRED;
-
-    const updated = await this.prisma.task.update({
-      where: { id },
-      data: {
-        status: nextStatus,
-        reviewedById: reviewer.id,
-        reviewNotes: dto.notes,
-        completedAt: dto.decision === 'approve' ? new Date() : null,
-      },
-    });
-
-    await this.prisma.taskSubmission.updateMany({
-      where: { taskId: id, status: 'submitted' },
-      data: {
-        status:
-          dto.decision === 'approve' ? 'approved' : 'changes_requested',
-        reviewNotes: dto.notes,
-        reviewedById: reviewer.id,
-        reviewedAt: new Date(),
-      },
-    });
-
-    if (task.assignedToId) {
-      await this.notifications.create({
-        userId: task.assignedToId,
-        type: 'task',
-        title:
-          dto.decision === 'approve'
-            ? 'Task approved'
-            : 'Task changes requested',
-        body: dto.notes ?? task.title,
-        link: '/agent/tasks',
-      });
-    }
-
-    await this.audit.record({
-      actor: reviewer,
-      action: 'admin.task.reviewed',
-      entityType: 'Task',
-      entityId: id,
-      businessId: task.businessId,
-      before: { status: task.status },
-      after: { status: updated.status, notes: dto.notes },
-    });
-
-    return updated;
-  }
-
-  // Workspace-side task actions live here too so both share one state machine.
-
-  async listWorkspaceTasks(
-    user: AuthenticatedUser,
-    status?: string,
-  ): Promise<any[]> {
-    if (this.scope.isAdmin(user)) {
-      return this.listTasks(status);
-    }
-
-    if (normalizeRole(user.role) === USER_ROLES.ACCOUNT_MANAGER) {
-      const assignments = await this.prisma.businessAssignment.findMany({
-        where: { userId: user.id, active: true },
-        select: { businessId: true },
-      });
-      return this.prisma.task.findMany({
-        where: {
-          ...(status ? { status } : {}),
-          OR: [
-            { assignedToId: user.id },
-            { businessId: { in: assignments.map((a) => a.businessId) } },
-          ],
-        },
-        include: {
-          business: { select: { id: true, name: true } },
-          submissions: { orderBy: { createdAt: 'desc' } },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-    }
-
-    return this.prisma.task.findMany({
-      where: { assignedToId: user.id, ...(status ? { status } : {}) },
-      include: {
-        business: { select: { id: true, name: true } },
-        submissions: { orderBy: { createdAt: 'desc' } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  async acceptTask(user: AuthenticatedUser, id: string) {
-    const task = await this.findOwnTask(user, id);
-    if (!canTransitionTask(task.status, TASK_STATUS.ACCEPTED)) {
-      throw new BadRequestException('This task cannot be accepted');
-    }
-    const updated = await this.prisma.task.update({
-      where: { id },
-      data: { status: TASK_STATUS.ACCEPTED, acceptedAt: new Date() },
-    });
-    await this.audit.record({
-      actor: user,
-      action: 'workspace.task.accepted',
-      entityType: 'Task',
-      entityId: id,
-      businessId: task.businessId,
-      before: { status: task.status },
-      after: { status: updated.status },
-    });
-    return updated;
-  }
-
-  async submitTask(
-    user: AuthenticatedUser,
-    id: string,
-    dto: SubmitTaskDto,
-  ) {
-    const task = await this.findOwnTask(user, id);
-    if (
-      ![
-        TASK_STATUS.ACCEPTED,
-        TASK_STATUS.IN_PROGRESS,
-        TASK_STATUS.CHANGES_REQUIRED,
-      ].includes(task.status as any)
-    ) {
-      throw new BadRequestException('This task cannot be submitted');
-    }
-    if (!canTransitionTask(task.status, TASK_STATUS.SUBMITTED)) {
-      throw new BadRequestException('Invalid status transition');
-    }
-
-    const [updated] = await this.prisma.$transaction([
-      this.prisma.task.update({
-        where: { id },
-        data: {
-          status: TASK_STATUS.SUBMITTED,
-          submittedAt: new Date(),
-        },
-      }),
-      this.prisma.taskSubmission.create({
-        data: {
-          taskId: id,
-          submittedById: user.id,
-          notes: dto.notes,
-          assetUrl: dto.assetUrl,
-          status: 'submitted',
-        },
-      }),
-    ]);
-
-    await this.audit.record({
-      actor: user,
-      action: 'workspace.task.submitted',
-      entityType: 'Task',
-      entityId: id,
-      businessId: task.businessId,
-      before: { status: task.status },
-      after: { status: updated.status },
-    });
-
-    return updated;
-  }
-
-  private async findOwnTask(user: AuthenticatedUser, id: string) {
-    const task = await this.prisma.task.findUnique({ where: { id } });
-    if (!task) throw new NotFoundException('Task not found');
-
-    if (normalizeRole(user.role) === USER_ROLES.ACCOUNT_MANAGER) {
-      if (task.assignedToId === user.id) return task;
-      if (task.businessId) {
-        await this.scope.assertAccountManager(user, task.businessId);
-        return task;
-      }
-    }
-
-    if (task.assignedToId !== user.id) {
-      throw new ForbiddenException('This task is not assigned to you');
-    }
-    return task;
-  }
-
-  // -------------------------------------------------------------------------
   // Audit
   // -------------------------------------------------------------------------
 
@@ -971,7 +488,6 @@ export class AdminCoreService {
 
   private async notifyBusiness(
     businessId: string,
-    preparedByAgentId: string | null,
     title: string,
     body: string,
     link: string,
@@ -980,17 +496,14 @@ export class AdminCoreService {
       where: { id: businessId },
       select: { userId: true },
     });
-    const recipients = new Set<string>();
-    if (business?.userId) recipients.add(business.userId);
-    if (preparedByAgentId) recipients.add(preparedByAgentId);
-    await this.notifications.createMany(
-      [...recipients].map((userId) => ({
-        userId,
+    if (business?.userId) {
+      await this.notifications.create({
+        userId: business.userId,
         type: 'approval',
         title,
         body,
         link,
-      })),
-    );
+      });
+    }
   }
 }

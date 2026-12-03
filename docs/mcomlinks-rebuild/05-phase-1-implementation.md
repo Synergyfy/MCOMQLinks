@@ -5,6 +5,32 @@
 - **Branch:** `feat/phase-1-core-foundation`
 - **Phase 0 baseline:** [`03-phase-0-decisions.md`](./03-phase-0-decisions.md) · [`04-phase-0-audit-and-baseline.md`](./04-phase-0-audit-and-baseline.md)
 
+## 0. Revision 2026-12-03 — business-only boundary
+
+The first Phase 1 delivery briefly included a local Agent / Account Manager
+workspace, local `BusinessAssignment` and local `Task` records. That was
+wrong for the product boundary and has been removed.
+
+Current rules:
+
+- **CHS SSO admits `BUSINESS` only.** `ALLOWED_LINKS_ROLES` rejects `AGENT`,
+  `CONSULTANT`, `ACCOUNT_MANAGER`, `PARTNER`, `CUSTOMER` and `ADMIN` before a
+  local user is provisioned.
+- **Admin uses the local admin login**, never CHS.
+- **Agents, Account Managers and affiliates live in 247GBS Affiliates.** Any
+  business ↔ agent / AM workflow is a backend-to-backend integration, not a
+  local MCOM Links dashboard.
+- Removed: `/agent` routes, workspace backend, admin Assignments/Tasks,
+  `BusinessAssignment`, `Task`, `TaskSubmission`, `AgentCommLog`,
+  `BusinessProfile.agentId`, `PromotionalItem.preparedByAgentId`, and the
+  Agent/Account Manager role constants.
+- Migration: `apps/backend/prisma/phase1-remove-agent-workspace.sql`.
+- Full boundary and planned B2B contract:
+  [`06-ecosystem-boundaries.md`](./06-ecosystem-boundaries.md).
+
+Sections 5 and 7 below describe the original first delivery; where they mention
+agent/AM workspace/tasks, treat those parts as superseded by this revision.
+
 This record covers the first Phase 1 delivery: identity/assignment scoping, the
 catalog, the promotional content lifecycle, approvals, campaign requests, tasks,
 notifications and audit logging, plus the business/admin/workspace UI surfaces
@@ -62,14 +88,14 @@ promotion.
 
 `src/common/business-scope.service.ts` resolves scope server-side:
 
-- `ADMIN` → all businesses.
+- `ADMIN` → all businesses through the admin API.
 - `BUSINESS` → their own `BusinessProfile` only.
-- `AGENT` / `ACCOUNT_MANAGER` → active `BusinessAssignment` rows only.
-- `CONSULTANT` is normalized to `AGENT` in `RolesGuard` and the frontend guard.
-- Client-supplied `businessId` is never trusted; it is checked against the
-  authenticated user or assignment.
+- Agents, Account Managers, consultants and affiliates have no local role or
+  scope. They live in 247GBS Affiliates.
+- Client-supplied `businessId` is ignored on business endpoints; scope is always
+  resolved from the authenticated user.
 
-Every content, assignment and approval mutation writes an `AuditLog` row.
+Every content, campaign and approval mutation writes an `AuditLog` row.
 
 ## 4. API surface implemented
 
@@ -85,8 +111,6 @@ Every content, assignment and approval mutation writes an `AuditLog` row.
 - `POST /campaign-requests/:id/submit`
 - `POST /campaign-requests/:id/cancel`
 
-Workspace users can pass `businessId` to act on an assigned business.
-
 ### Admin (`/admin`)
 
 - `GET/PATCH /businesses`, `GET /businesses/:id`
@@ -95,19 +119,7 @@ Workspace users can pass `businessId` to act on an assigned business.
 - `GET /promotions`, `POST /promotions/:id/decision`
 - `GET /approvals`
 - `GET /campaign-requests`, `POST /campaign-requests/:id/decision`
-- `GET/POST /assignments`, `PATCH /assignments/:id`
-- `GET /users`
-- `GET/POST /tasks`, `PATCH /tasks/:id`, `POST /tasks/:id/review`
 - `GET /audit-logs`
-
-### Workspace (`/workspace`)
-
-- `GET /businesses`, `GET /businesses/:id`
-- `GET /performance`
-- `GET /tasks`
-- `POST /tasks/:id/accept`
-- `POST /tasks/:id/submit`
-- `POST /tasks/:id/review` (Admin or Account Manager only)
 
 ### Notifications (`/notifications`)
 
@@ -120,14 +132,13 @@ Workspace users can pass `businessId` to act on an assigned business.
 ### Business dashboard
 
 Navigation is now: Overview · Products & Services · Offers & Coupons ·
-Participations · Campaigns · Performance · Plans & Billing · Agent Support ·
-Settings.
+Participations · Campaigns · Performance · Plans & Billing · Settings.
 
 - `pages/dashboard/ProductsServicesPage.tsx` — product/service CRUD.
 - `pages/dashboard/PromotionsPage.tsx` — offer/coupon/promotion create, edit,
   submit, delete, status filters and reviewer reasons.
 - `pages/dashboard/ParticipationPage.tsx` — High Street link, group placeholder,
-  assigned AM/Agent, content readiness.
+  content readiness and a note that AM/agent support is managed in 247GBS.
 - `pages/dashboard/CampaignsPage.tsx` — campaign request creation, submission,
   cancellation and admin notes.
 - The legacy `OffersPage.tsx` is no longer routed; the new `PromotionsPage`
@@ -136,36 +147,31 @@ Settings.
 
 ### Admin dashboard
 
-New navigation entries: Businesses · Approvals · Campaign Requests ·
-Assignments · Tasks.
+New navigation entries: Businesses · Approvals · Campaign Requests.
 
 - `pages/admin/BusinessesPage.tsx` — search, status filter, suspend/reactivate.
 - `pages/admin/ApprovalsPage.tsx` — promotion, product and service review queue
   with approve/reject/request-changes reasons.
 - `pages/admin/CampaignRequestsPage.tsx` — review queue and decision history.
-- `pages/admin/AssignmentsPage.tsx` — assign Account Manager/Agent, primary
-  flag, deactivate/reactivate.
-- `pages/admin/TasksPage.tsx` — create tasks and review submitted work.
 
 ### Agent / Account Manager workspace
 
-- `pages/agent/WorkspaceHome.tsx` — assigned-business, task and review counts.
-- `pages/agent/WorkspaceBusinessesPage.tsx` — assigned businesses only.
-- `pages/agent/WorkspaceBusinessDetailPage.tsx` — profile, team, catalog,
-  promotions, campaigns and tasks.
-- `pages/agent/WorkspaceTasksPage.tsx` — task inbox, accept, submit, review.
-- `AgentLayout.tsx` now uses the real session identity and workspace routes.
+**Removed 2026-12-03.** These roles authenticate to 247GBS Affiliates, not
+MCOM Links. See the revision at the top of this document and
+[`06-ecosystem-boundaries.md`](./06-ecosystem-boundaries.md).
 
 ## 6. Seed fixtures
 
 `prisma/seed.ts` now creates:
 
-- `manager@mcomlinks.com` (`ACCOUNT_MANAGER`) and `agent@mcomlinks.com` (`AGENT`).
 - Active memberships for demo businesses so the dashboard is usable.
-- High Street links, primary AM/Agent assignments for every demo business.
-- Products, services, approved/submitted/draft promotions, a submitted campaign
-  request and open/submitted/completed tasks.
-- Notifications for the admin, agent and business users.
+- High Street links for every demo business.
+- Products, services, approved/submitted/draft promotions and a submitted
+  campaign request.
+- Notifications for the admin and business users.
+
+Agents and Account Managers are deliberately not seeded; they belong to 247GBS
+Affiliates.
 
 ## 7. Verification performed
 
@@ -173,7 +179,7 @@ Assignments · Tasks.
 |---|---|
 | `pnpm --filter backend build` | Passed |
 | `pnpm --filter mcom_link build` | Passed |
-| Backend tests | **7 suites / 30 tests passed** |
+| Backend tests | **8 suites / 36 tests passed** |
 | `phase1-migration.sql` run twice | Idempotent, passed |
 | `prisma db push` + seed | Passed on PostgreSQL 18 |
 | Admin login + business list | 200 |
@@ -189,20 +195,19 @@ Assignments · Tasks.
 | Audit logs | Written for mutations |
 | Notifications | Created for assignment/approval/task |
 | Browser: business pages | Products, Promotions, Participation, Campaigns render with real data |
-| Browser: admin pages | Businesses, Approvals, Campaign Requests, Assignments, Tasks render |
-| Browser: agent/AM pages | Workspace overview, businesses and tasks render; AM sees Review |
+| Browser: admin pages | Businesses, Approvals and Campaign Requests render |
+| Central Hub role gate | `BUSINESS` allowed; `AGENT`, `CONSULTANT`, `ACCOUNT_MANAGER`, `PARTNER`, `CUSTOMER`, `ADMIN` rejected |
 
 ## 8. Backfill and rollout
 
 1. Apply `prisma/phase1-migration.sql` (or `prisma db push` on a fresh database).
-2. Deploy the backend. New columns are additive and the previous version keeps
-   working.
-3. Run `pnpm --filter backend db:backfill-assignments` to convert legacy
-   `agentId` links into `BusinessAssignment` rows.
+2. Apply `prisma/phase1-remove-agent-workspace.sql` to remove the local agent
+   assignment/task tables and columns.
+3. Deploy the backend.
 4. Seed or migrate catalog/content data. New writes set `businessId` on the
    projected `Offer`.
-5. Rollback is safe for the schema (additive); disable the new admin/workspace
-   navigation and keep the Phase 0 endpoints if a runtime rollback is needed.
+5. Rollback is safe for the schema (the correction only drops the removed
+   agent/workspace tables); the business APIs remain unchanged.
 
 ## 9. Remaining Phase 1 work
 
@@ -223,9 +228,6 @@ These are intentionally outstanding and are the next Phase 1 increments:
 - `P1-50` Rich admin business detail screen (data exists via API).
 - `P1-57` Audit history UI.
 - `P1-58` Explicit "not configured yet" states for later-phase admin screens.
-- `P1-62` / `P1-63` Workspace UI for preparing products/services and
-  offers/coupons on behalf of a business (API supports `businessId`).
-- `P1-64` Workspace campaign-request assistance UI.
 - `P1-68` Full performance summary per AM/Agent portfolio.
 - `P1-69` / `P1-73` / `P1-75` Expanded object-level authorization tests,
   security review and product sign-off.
@@ -238,7 +240,7 @@ pnpm --filter backend build
 pnpm --filter backend test -- --runInBand
 pnpm --filter backend exec prisma db push
 pnpm --filter backend run seed
-pnpm --filter backend run db:backfill-assignments
+psql "$DATABASE_URL" -f apps/backend/prisma/phase1-remove-agent-workspace.sql
 
 # Frontend
 pnpm --filter mcom_link build
@@ -249,6 +251,7 @@ Demo users (password `password123`, admin email login only; others use SSO in
 production):
 
 - `admin@mcomlinks.com` — Admin
-- `manager@mcomlinks.com` — Account Manager
-- `agent@mcomlinks.com` — Agent
 - `bella@mcomlinks.com`, `fashion@mcomlinks.com`, `tech@mcomlinks.com` — Business
+
+Agents, Account Managers and affiliates are not seeded here; they belong to
+247GBS Affiliates.

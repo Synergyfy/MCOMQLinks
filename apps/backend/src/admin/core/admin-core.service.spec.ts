@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-} from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { AdminCoreService } from './admin-core.service';
 
 describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
@@ -51,16 +48,11 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
       create: jest.fn().mockResolvedValue(undefined),
       createMany: jest.fn().mockResolvedValue(undefined),
     };
-    const scope: any = {
-      isAdmin: jest.fn().mockImplementation((u) => u.role === 'ADMIN'),
-      assertAccountManager: jest.fn().mockResolvedValue(undefined),
-    };
     return {
-      service: new AdminCoreService(prisma, audit, notifications, scope),
+      service: new AdminCoreService(prisma, audit, notifications),
       prisma,
       audit,
       notifications,
-      scope,
     };
   }
 
@@ -105,7 +97,7 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
         }),
       }),
     );
-    expect(notifications.createMany).toHaveBeenCalled();
+    expect(notifications.create).toHaveBeenCalled();
   });
 
   it('blocks an invalid promotion decision', async () => {
@@ -127,39 +119,4 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('rejects assigning a user whose role does not match', async () => {
-    const { service, prisma } = createService();
-    prisma.businessProfile.findUnique.mockResolvedValue({ id: 'biz-1', name: 'Bella' });
-    prisma.user.findUnique.mockResolvedValue({
-      id: 'user-1',
-      role: 'BUSINESS',
-      name: 'Owner',
-    });
-
-    await expect(
-      service.createAssignment(admin as any, {
-        businessId: 'biz-1',
-        userId: 'user-1',
-        role: 'AGENT',
-      }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-  });
-
-  it('blocks agents from reviewing submitted work', async () => {
-    const { service, prisma } = createService();
-    prisma.task.findUnique.mockResolvedValue({
-      id: 'task-1',
-      status: 'submitted',
-      businessId: 'biz-1',
-      title: 'Task',
-    });
-
-    await expect(
-      service.reviewTask(
-        { id: 'agent-1', role: 'AGENT', name: 'Agent' } as any,
-        'task-1',
-        { decision: 'approve' },
-      ),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-  });
 });

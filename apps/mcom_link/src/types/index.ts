@@ -70,33 +70,6 @@ export interface ClaimField {
     placeholder: string
 }
 
-export interface AgentProfile {
-    id: string;
-    name: string;
-    email: string;
-    role: 'Field Agent' | 'Senior Account Manager';
-    avatarUrl?: string;
-}
-
-export interface AgentPortfolio {
-    agentId: string;
-    businessIds: string[];
-    targets: {
-        newBusinesses: number;
-        newBusinessesGoal: number;
-        activeOffers: number;
-        activeOffersGoal: number;
-    };
-}
-
-export interface CommLog {
-    id: string;
-    businessId: string;
-    date: string;
-    note: string;
-    type: 'call' | 'meeting' | 'email';
-}
-
 export interface BusinessProfile {
     id: string;
     name: string;
@@ -306,18 +279,6 @@ export type ContentStatus =
     | 'expired'
 
 export type ItemType = 'PRODUCT' | 'SERVICE' | 'OFFER' | 'COUPON' | 'ANNOUNCEMENT'
-export type AssignmentRole = 'ACCOUNT_MANAGER' | 'AGENT'
-
-export interface BusinessAssignment {
-    id: string
-    businessId: string
-    userId: string
-    role: AssignmentRole
-    isPrimary: boolean
-    active: boolean
-    user?: { id: string; name?: string; email: string; role: string }
-    business?: { id: string; name: string }
-}
 
 export interface BusinessProduct {
     id: string
@@ -397,38 +358,6 @@ export interface CampaignRequest {
     business?: { id: string; name: string }
 }
 
-export interface TaskSubmission {
-    id: string
-    taskId: string
-    submittedById?: string | null
-    notes?: string | null
-    assetUrl?: string | null
-    status: string
-    reviewNotes?: string | null
-    createdAt: string
-}
-
-export interface TaskItem {
-    id: string
-    businessId?: string | null
-    createdById?: string | null
-    assignedToId?: string | null
-    title: string
-    description: string
-    type: string
-    priority: string
-    status: string
-    dueAt?: string | null
-    acceptedAt?: string | null
-    submittedAt?: string | null
-    reviewNotes?: string | null
-    completedAt?: string | null
-    createdAt: string
-    business?: { id: string; name: string } | null
-    assignedTo?: { id: string; name?: string; email: string; role: string } | null
-    submissions?: TaskSubmission[]
-}
-
 export interface NotificationItem {
     id: string
     userId: string
@@ -456,23 +385,19 @@ export interface BusinessMe {
     plan: string
     subscriptionStatus: string
     status: string
-    assignments?: BusinessAssignment[]
 }
 
 export interface AdminBusiness extends BusinessMe {
     logoUrl?: string | null
     user?: { id: string; name?: string; email: string; role: string }
-    assignments?: BusinessAssignment[]
     products?: BusinessProduct[]
     services?: BusinessService[]
     promotionalItems?: PromotionalItem[]
     campaignRequests?: CampaignRequest[]
-    tasks?: TaskItem[]
     _count?: {
         products: number
         services: number
         promotionalItems: number
         campaignRequests: number
-        tasks?: number
     }
 }

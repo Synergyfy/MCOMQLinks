@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -51,26 +50,11 @@ export class BusinessService {
 
   private async targetBusinessId(
     user: AuthenticatedUser,
-    requestedBusinessId?: string,
+    _requestedBusinessId?: string,
   ): Promise<string> {
-    if (this.scope.isBusiness(user)) {
-      const ownedId = await this.scope.resolveBusinessId(user.id);
-      if (requestedBusinessId && requestedBusinessId !== ownedId) {
-        throw new ForbiddenException(
-          'You cannot operate on another business',
-        );
-      }
-      return ownedId;
-    }
-
-    if (!requestedBusinessId) {
-      throw new BadRequestException(
-        'businessId is required when acting on behalf of a business',
-      );
-    }
-
-    await this.scope.assertBusinessAccess(user, requestedBusinessId);
-    return requestedBusinessId;
+    // There is no local workspace: every business-scoped request
+    // is resolved from the authenticated BUSINESS user, never from the body.
+    return this.scope.resolveBusinessId(user.id);
   }
 
   private async notifyAdmins(title: string, body: string, link: string) {
@@ -99,12 +83,6 @@ export class BusinessService {
       where: { id: businessId },
       include: {
         highStreet: true,
-        assignments: {
-          where: { active: true },
-          include: {
-            user: { select: { id: true, name: true, email: true, role: true } },
-          },
-        },
       },
     });
 
@@ -391,10 +369,6 @@ export class BusinessService {
       dto.ctaType = dto.itemType === ITEM_TYPES.COUPON ? 'redeem' : 'claim';
     }
 
-    const isWorkspace =
-      normalizeRole(user.role) === USER_ROLES.AGENT ||
-      normalizeRole(user.role) === USER_ROLES.ACCOUNT_MANAGER;
-
     const created = await this.prisma.promotionalItem.create({
       data: {
         businessId,
@@ -413,7 +387,6 @@ export class BusinessService {
         endDate: dto.endDate ? new Date(dto.endDate) : null,
         status: CONTENT_STATUS.DRAFT,
         createdById: user.id,
-        preparedByAgentId: isWorkspace ? user.id : null,
         offerDetail: dto.offer
           ? {
               create: {
@@ -630,12 +603,6 @@ export class BusinessService {
       where: { id: businessId },
       include: {
         highStreet: true,
-        assignments: {
-          where: { active: true },
-          include: {
-            user: { select: { id: true, name: true, email: true, role: true } },
-          },
-        },
       },
     });
     if (!business) throw new NotFoundException('Business not found');
@@ -656,13 +623,12 @@ export class BusinessService {
           }
         : null,
       groups: [],
-      assignments: business.assignments,
       contentByStatus: items.reduce<Record<string, number>>((acc, row) => {
         acc[row.status] = row._count.status;
         return acc;
       }, {}),
       notes:
-        'High Street and group participation requests are reviewed by 247GBS. Rotator configuration is managed centrally.',
+        'High Street and group participation requests are reviewed by 247GBS. Rotator configuration is managed centrally. Your Account Manager and field support are managed in the 247GBS Affiliates platform and will surface here through the Central Hub integration.',
     };
   }
 

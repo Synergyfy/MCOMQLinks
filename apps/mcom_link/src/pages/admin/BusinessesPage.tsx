@@ -15,12 +15,6 @@ interface BusinessRow {
     subscriptionStatus: string
     status: string
     highStreet?: { id: string; name: string } | null
-    assignments?: Array<{
-        id: string
-        role: string
-        isPrimary: boolean
-        user?: { id: string; name?: string; email: string }
-    }>
     _count?: Record<string, number>
 }
 
@@ -99,7 +93,6 @@ export default function BusinessesPage() {
                             <tr>
                                 <th>Business</th>
                                 <th>High Street</th>
-                                <th>Team</th>
                                 <th>Content</th>
                                 <th>Status</th>
                                 <th />
@@ -114,13 +107,6 @@ export default function BusinessesPage() {
                                     </td>
                                     <td style={{ fontSize: '0.85rem' }}>
                                         {business.highStreet?.name || <span style={{ color: '#94a3b8' }}>Not linked</span>}
-                                    </td>
-                                    <td style={{ fontSize: '0.8rem' }}>
-                                        {business.assignments?.length
-                                            ? business.assignments.map((a) => (
-                                                <div key={a.id}>{a.user?.name || a.user?.email} <span style={{ color: '#94a3b8' }}>({a.role.replace('_', ' ')})</span></div>
-                                            ))
-                                            : <span style={{ color: '#94a3b8' }}>Unassigned</span>}
                                     </td>
                                     <td style={{ fontSize: '0.8rem', color: '#475569' }}>
                                         {business._count?.promotionalItems ?? 0} promotions<br />

@@ -12,7 +12,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ASSIGNMENT_ROLE_LIST, ITEM_TYPES } from '../../common/domain.constants';
+import { ITEM_TYPES } from '../../common/domain.constants';
 
 export class UpdateBusinessProfileDto {
   @ApiPropertyOptional()
@@ -500,12 +500,4 @@ export class BusinessListQueryDto {
   @IsString()
   @IsOptional()
   search?: string;
-}
-
-export class AssignmentQueryDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsArray()
-  @IsIn(ASSIGNMENT_ROLE_LIST, { each: true })
-  role?: string[];
 }

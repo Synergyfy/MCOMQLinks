@@ -6,28 +6,22 @@
  * repeating string literals.
  */
 
+/**
+ * MCOM Links is business-only. Agents, Account Managers, consultants and
+ * affiliates live in the 247GBS Affiliates platform and must never hold a
+ * local role here. CUSTOMER is reserved for the later customer dashboard.
+ */
 export const USER_ROLES = {
   ADMIN: 'ADMIN',
-  AGENT: 'AGENT',
   BUSINESS: 'BUSINESS',
-  ACCOUNT_MANAGER: 'ACCOUNT_MANAGER',
   CUSTOMER: 'CUSTOMER',
 } as const;
 
 export type UserRole = (typeof USER_ROLES)[keyof typeof USER_ROLES];
 
-/**
- * CHS has historically emitted CONSULTANT for users that operate as field
- * agents. Until CHS exposes ACCOUNT_MANAGER as a first-class role, CONSULTANT
- * is normalised to AGENT locally.
- */
-export const LEGACY_ROLE_MAP: Record<string, UserRole> = {
-  CONSULTANT: USER_ROLES.AGENT,
-};
-
 export function normalizeRole(role?: string | null): UserRole {
   const value = (role || USER_ROLES.BUSINESS).toUpperCase();
-  return (LEGACY_ROLE_MAP[value] || value) as UserRole;
+  return value as UserRole;
 }
 
 export const OFFER_STATUS = {
@@ -108,7 +102,7 @@ export type ContentStatus =
 export const CONTENT_STATUSES: readonly ContentStatus[] =
   Object.values(CONTENT_STATUS);
 
-/** Statuses a business/agent may set directly on their own content. */
+/** Statuses a business may set directly on their own content. */
 export const BUSINESS_CONTENT_STATUSES: readonly ContentStatus[] = [
   CONTENT_STATUS.DRAFT,
   CONTENT_STATUS.SUBMITTED,
@@ -200,18 +194,6 @@ export const DESTINATION_TYPES = {
 export type DestinationType =
   (typeof DESTINATION_TYPES)[keyof typeof DESTINATION_TYPES];
 
-export const ASSIGNMENT_ROLES = {
-  ACCOUNT_MANAGER: 'ACCOUNT_MANAGER',
-  AGENT: 'AGENT',
-} as const;
-
-export type AssignmentRole =
-  (typeof ASSIGNMENT_ROLES)[keyof typeof ASSIGNMENT_ROLES];
-
-export const ASSIGNMENT_ROLE_LIST: readonly AssignmentRole[] = Object.values(
-  ASSIGNMENT_ROLES,
-);
-
 export const CAMPAIGN_REQUEST_STATUS = {
   DRAFT: 'draft',
   SUBMITTED: 'submitted',
@@ -257,48 +239,4 @@ export function canTransitionCampaignRequest(
   const allowed =
     CAMPAIGN_REQUEST_TRANSITIONS[from as CampaignRequestStatus];
   return Boolean(allowed && allowed.includes(to as CampaignRequestStatus));
-}
-
-export const TASK_STATUS = {
-  OPEN: 'open',
-  ACCEPTED: 'accepted',
-  IN_PROGRESS: 'in_progress',
-  SUBMITTED: 'submitted',
-  CHANGES_REQUIRED: 'changes_requested',
-  COMPLETED: 'completed',
-  CANCELLED: 'cancelled',
-} as const;
-
-export type TaskStatus = (typeof TASK_STATUS)[keyof typeof TASK_STATUS];
-
-export const TASK_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
-  [TASK_STATUS.OPEN]: [
-    TASK_STATUS.ACCEPTED,
-    TASK_STATUS.CANCELLED,
-  ],
-  [TASK_STATUS.ACCEPTED]: [
-    TASK_STATUS.IN_PROGRESS,
-    TASK_STATUS.SUBMITTED,
-    TASK_STATUS.CANCELLED,
-  ],
-  [TASK_STATUS.IN_PROGRESS]: [
-    TASK_STATUS.SUBMITTED,
-    TASK_STATUS.CANCELLED,
-  ],
-  [TASK_STATUS.SUBMITTED]: [
-    TASK_STATUS.CHANGES_REQUIRED,
-    TASK_STATUS.COMPLETED,
-  ],
-  [TASK_STATUS.CHANGES_REQUIRED]: [
-    TASK_STATUS.IN_PROGRESS,
-    TASK_STATUS.SUBMITTED,
-    TASK_STATUS.CANCELLED,
-  ],
-  [TASK_STATUS.COMPLETED]: [],
-  [TASK_STATUS.CANCELLED]: [],
-};
-
-export function canTransitionTask(from: string, to: string): boolean {
-  const allowed = TASK_TRANSITIONS[from as TaskStatus];
-  return Boolean(allowed && allowed.includes(to as TaskStatus));
 }

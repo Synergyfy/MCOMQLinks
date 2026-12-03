@@ -32,7 +32,7 @@ import {
 @ApiBearerAuth()
 @Controller('businesses/me')
 @UseGuards(JwtAuthGuard, RolesGuard)
-@Roles('BUSINESS', 'AGENT', 'ACCOUNT_MANAGER', 'ADMIN')
+@Roles('BUSINESS')
 export class BusinessController {
   constructor(private readonly business: BusinessService) {}
 

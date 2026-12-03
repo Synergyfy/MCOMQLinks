@@ -67,7 +67,8 @@ export class AuthService {
     const user = await this.validateUser(loginDto);
 
     // Email/password login is reserved for ADMIN accounts. All other roles
-    // (BUSINESS, AGENT) must authenticate through the Central Hub Solution SSO.
+    // (BUSINESS) must authenticate through the Central Hub Solution SSO. Admin
+    // accounts use this local email/password endpoint.
     if (user.role !== 'ADMIN') {
       throw new ForbiddenException(
         'Non-admin accounts must sign in with Central Hub Solution',

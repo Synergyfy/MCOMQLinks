@@ -729,6 +729,11 @@ Reports should support CSV export where required by the product document.
 
 ## 10.1 Roles
 
+> **Revision 2026-12-03 (D9/D10):** `AGENT`, `ACCOUNT_MANAGER` and affiliate
+> roles are not MCOM Links users. They sign in to 247GBS Affiliates. The matrix
+> below describes the ecosystem capability model, not local MCOM Links screens.
+> MCOM Links only admits `BUSINESS` via CHS and `ADMIN` via local login.
+
 | Role | Purpose |
 |---|---|
 | `ADMIN` | 247GBS control plane: all businesses, content, rotators, campaigns, QR, approvals, assignments, analytics, settings |
@@ -837,23 +842,29 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 
 **Status:** Foundation shipped 2026-12-03 — see [05-phase-1-implementation.md](./05-phase-1-implementation.md). Remaining items are listed there.
 
+> **Revision 2026-12-03 — business-only boundary (D9/D10):** The Agent /
+> Account Manager workspace, local assignments and local tasks were removed.
+> Those roles live in 247GBS Affiliates; business ↔ agent work is a
+> backend-to-backend integration. Completed checklist items that referenced the
+> removed surfaces are historical, not current requirements. See
+> [06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md).
+
 **Goal:** Deliver a coherent business/admin/agent foundation with products, services, offers, approvals and assignments.
 
 **Scope:**
 
-- Business identity and CHS sync.
+- Business identity and CHS sync (business-only SSO).
 - Business dashboard restructure.
 - Products and services.
 - Offers and coupons.
 - Content approval workflow.
 - High Street/group participation views (read/request, not configuration).
 - Campaign request submission (stored for admin queue).
-- BusinessAssignment for Account Manager and Agent.
-- Task foundation and submitted work.
-- Admin business/content/approval/assignment/task screens.
-- Agent/AM workspace.
-- Notifications for approvals/assignments/tasks.
+- Admin business/content/approval/campaign-request screens.
+- Notifications for approvals and campaign decisions.
 - Audit logging for key mutations.
+- Business ↔ 247GBS integration boundary (backend-to-backend, later
+  deliverable).
 
 **Deliberately stubbed or deferred:**
 
@@ -868,10 +879,10 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 
 - A business can submit a product/service and an offer/coupon, preview it and track its status.
 - Admin can approve, reject or request changes with a reason.
-- Admin can assign an AM and an Agent.
-- Agent/AM can work on assigned business content and submit for review.
-- A task can move through accept → submit → review → complete with audit.
-- All access is scoped by ID and role.
+- Only businesses can authenticate through Central Hub; admins use the local
+  admin login.
+- No local Agent, Account Manager or affiliate dashboard exists.
+- All business access is scoped by ID and role.
 
 ## Phase 2 — High Street Rotator (source Phase 2)
 
@@ -1022,7 +1033,11 @@ IDs are stable references for issues, PRs and phase tracking. Check items only w
 
 ## Phase 1 — Core Foundation (🚧 in progress)
 
-Completed items reflect the first Phase 1 delivery. See [05-phase-1-implementation.md](./05-phase-1-implementation.md) for scope, verification and remaining work.
+Completed items reflect the first Phase 1 delivery. Items marked with a
+historical `[x]` that reference assignments, tasks, agent workspace or Account
+Manager access were removed on 2026-12-03 under D9/D10; they are **not** current
+requirements. See [05-phase-1-implementation.md](./05-phase-1-implementation.md)
+and [06-ecosystem-boundaries.md](./06-ecosystem-boundaries.md).
 
 ### Identity, roles and business records
 

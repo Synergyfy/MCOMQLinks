@@ -6,7 +6,6 @@ import type {
     CampaignRequest,
     ContentStatus,
     PromotionalItem,
-    TaskItem,
 } from '../types'
 
 export interface NotificationListResponse {
@@ -76,12 +75,6 @@ export const coreApi = {
         api.get<{
             highStreet: { id: string; name: string; city?: string | null; status: string } | null
             groups: Array<{ id: string; name: string; status: string }>
-            assignments: Array<{
-                id: string
-                role: string
-                isPrimary: boolean
-                user?: { id: string; name?: string; email: string; role: string }
-            }>
             contentByStatus: Record<string, number>
             notes: string
         }>('/businesses/me/participation'),
@@ -115,35 +108,6 @@ export const coreApi = {
     },
 }
 
-export const workflowApi = {
-    tasks: {
-        list: (status?: string) =>
-            api.get<TaskItem[]>(
-                `/workspace/tasks${status ? `?status=${status}` : ''}`,
-            ),
-        accept: (id: string) =>
-            api.post<TaskItem>(`/workspace/tasks/${id}/accept`, {}),
-        submit: (id: string, data: { notes?: string; assetUrl?: string }) =>
-            api.post<TaskItem>(`/workspace/tasks/${id}/submit`, data),
-        review: (id: string, decision: string, notes?: string) =>
-            api.post<TaskItem>(`/workspace/tasks/${id}/review`, {
-                decision,
-                notes,
-            }),
-    },
-    businesses: {
-        list: () => api.get<BusinessMe[]>('/workspace/businesses'),
-        get: (id: string) => api.get<BusinessMe>(`/workspace/businesses/${id}`),
-    },
-    performance: () =>
-        api.get<{
-            businesses: number
-            pendingPromotions: number
-            openTasks: number
-            pendingCampaignRequests: number
-        }>('/workspace/performance'),
-}
-
 export const adminApi = {
     businesses: {
         list: (search?: string, status?: string) => {
@@ -152,17 +116,7 @@ export const adminApi = {
             if (status) params.set('status', status)
             const query = params.toString()
             return api.get<
-                Array<
-                    BusinessMe & {
-                        assignments?: Array<{
-                            id: string
-                            role: string
-                            isPrimary: boolean
-                            user?: { id: string; name?: string; email: string }
-                        }>
-                        _count?: Record<string, number>
-                    }
-                >
+                Array<BusinessMe & { _count?: Record<string, number> }>
             >(`/admin/businesses${query ? `?${query}` : ''}`)
         },
         get: (id: string) => api.get<BusinessMe>(`/admin/businesses/${id}`),
@@ -221,50 +175,6 @@ export const adminApi = {
                 `/admin/campaign-requests/${id}/decision`,
                 { status, notes },
             ),
-    },
-    assignments: {
-        list: (businessId?: string) =>
-            api.get<
-                Array<{
-                    id: string
-                    businessId: string
-                    userId: string
-                    role: string
-                    isPrimary: boolean
-                    active: boolean
-                    business?: { id: string; name: string }
-                    user?: { id: string; name?: string; email: string; role: string }
-                }>
-            >(
-                `/admin/assignments${businessId ? `?businessId=${businessId}` : ''}`,
-            ),
-        create: (data: {
-            businessId: string
-            userId: string
-            role: string
-            isPrimary?: boolean
-        }) => api.post('/admin/assignments', data),
-        update: (id: string, data: Record<string, unknown>) =>
-            api.patch(`/admin/assignments/${id}`, data),
-    },
-    users: {
-        list: (role?: string) =>
-            api.get<
-                Array<{ id: string; name?: string; email: string; role: string }>
-            >(`/admin/users${role ? `?role=${role}` : ''}`),
-    },
-    tasks: {
-        list: (status?: string) =>
-            api.get<TaskItem[]>(
-                `/admin/tasks${status ? `?status=${status}` : ''}`,
-            ),
-        create: (data: Record<string, unknown>) =>
-            api.post<TaskItem>('/admin/tasks', data),
-        review: (id: string, decision: string, notes?: string) =>
-            api.post<TaskItem>(`/admin/tasks/${id}/review`, {
-                decision,
-                notes,
-            }),
     },
     auditLogs: {
         list: (businessId?: string) =>

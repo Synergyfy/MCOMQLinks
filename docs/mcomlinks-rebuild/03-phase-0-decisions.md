@@ -23,6 +23,8 @@ migrate incrementally.
 | D6 | Public browsing requires no registration; customer accounts are optional and Phase 5 | Locked |
 | D7 | High Street, Group and Business Campaign are distinct records, routes and tracking contexts | Locked |
 | D8 | QR codes resolve through a controlled resolver; they never point at mutable content or unapproved URLs | Locked |
+| D9 | Only `BUSINESS` may authenticate to MCOM Links via CHS; admins use the local admin login only | Locked |
+| D10 | Agents, Account Managers and affiliates live in 247GBS Affiliates; business ↔ agent work is backend-to-backend, never a local MCOM Links dashboard | Locked |
 
 ---
 
@@ -70,23 +72,26 @@ Enforcement points:
 
 ---
 
-## 4. CHS roles and scopes (P0-04)
+## 4. CHS roles and scopes (P0-04, revised 2026-12-03)
 
-Local roles are authoritative until CHS exposes the new identities.
+MCOM Links is **business-only**. Agents, Account Managers, consultants and
+affiliates operate in 247GBS Affiliates and never hold a local role here.
 
 | Local role | Source | Notes |
 |---|---|---|
-| `ADMIN` | Local email/password | Only role allowed to use password login |
-| `AGENT` | CHS SSO; `CONSULTANT` maps to `AGENT` | Field-agent workspace |
-| `BUSINESS` | CHS SSO | Business dashboard |
-| `ACCOUNT_MANAGER` | Local assignment (proposed) | Relationship owner; Phase 1 adds assignments |
-| `CUSTOMER` | Local or CHS consumer (proposed) | Phase 5; no auth path in Phase 0 |
+| `ADMIN` | Local email/password | Only role allowed to use password login; never via CHS |
+| `BUSINESS` | CHS SSO | The only CHS role admitted to MCOM Links |
+| `CUSTOMER` | CHS SSO (reserved) | No customer dashboard yet; blocked until Phase 5 |
 
-`normalizeRole()` in `src/common/domain.constants.ts` is the single mapping
-point. Role/status constants are now imported instead of hard-coded strings.
+`ALLOWED_LINKS_ROLES = ['BUSINESS']` in
+`src/mcom/central/central.service.ts` is the enforcement point. CHS
+`AGENT`, `CONSULTANT`, `ACCOUNT_MANAGER`, `PARTNER`, `CUSTOMER` and `ADMIN`
+are rejected before any local user is created or updated.
 
-> Pending product confirmation: whether CHS will expose `ACCOUNT_MANAGER` and
-> `CUSTOMER` directly. If it does, only `normalizeRole()` changes.
+`normalizeRole()` in `src/common/domain.constants.ts` no longer maps
+`CONSULTANT` to a local role. See
+[`06-ecosystem-boundaries.md`](./06-ecosystem-boundaries.md) for the full
+identity matrix and the planned 247GBS backend-to-backend contract.
 
 ---
 

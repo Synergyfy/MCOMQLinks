@@ -60,7 +60,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
     // ACTIVE PROTECTION: Redirect to billing if trying to access a locked page directly via URL
     useEffect(() => {
         if (!membershipLoading && isPlanless) {
-            const unlockedPaths = ['/dashboard/billing', '/dashboard/support'];
+            const unlockedPaths = ['/dashboard/billing'];
             const isCurrentlyOnLockedPath = !unlockedPaths.includes(location.pathname);
             
             if (isCurrentlyOnLockedPath && location.pathname.startsWith('/dashboard')) {
@@ -85,7 +85,6 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
         { label: 'Campaigns', path: '/dashboard/campaigns', icon: 'campaigns' },
         { label: 'Performance', path: '/dashboard/analytics', icon: 'analytics' },
         { label: 'Plans & Billing', path: '/dashboard/billing', icon: 'billing' },
-        { label: 'Agent Support', path: '/dashboard/support', icon: 'support' },
         { label: 'Settings', path: '/dashboard/settings', icon: 'settings' },
     ]
 
@@ -98,7 +97,6 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
         'Campaigns': 'Campaigns',
         'Performance': 'Stats',
         'Plans & Billing': 'Billing',
-        'Agent Support': 'Support',
         'Settings': 'Settings',
     }
 
@@ -132,7 +130,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
 
                 <nav className="db-nav">
                     {navItems.map((item) => {
-                        const isMandatoryUnlocked = item.label === 'Plans & Billing' || item.label === 'Agent Support';
+                        const isMandatoryUnlocked = item.label === 'Plans & Billing';
                         const isLocked = isPlanless && !isMandatoryUnlocked;
 
                         return (
@@ -302,7 +300,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
             <nav className="db-bottom-nav">
                 <div className="db-bottom-nav-inner">
                     {navItems.map((item) => {
-                        const isMandatoryUnlocked = item.label === 'Plans & Billing' || item.label === 'Agent Support';
+                        const isMandatoryUnlocked = item.label === 'Plans & Billing';
                         const isLocked = isPlanless && !isMandatoryUnlocked;
 
                         return (

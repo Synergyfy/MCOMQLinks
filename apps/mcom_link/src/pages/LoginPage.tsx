@@ -1,11 +1,17 @@
-import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
+import React, { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/apiClient'
 import '../styles/auth.css'
 
 const LoginPage: React.FC = () => {
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [searchParams] = useSearchParams()
+
+    useEffect(() => {
+        const incoming = searchParams.get('error')
+        if (incoming) setError(incoming)
+    }, [searchParams])
 
     const handleSsoLogin = async () => {
         setIsLoading(true)

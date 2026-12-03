@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { BusinessService } from './business.service';
 
 describe('BusinessService (Phase 1 ownership and workflow)', () => {
@@ -79,16 +79,20 @@ describe('BusinessService (Phase 1 ownership and workflow)', () => {
     expect(audit.record).toHaveBeenCalled();
   });
 
-  it('rejects a business operating on another business', async () => {
-    const { service } = createService();
+  it('ignores a client-supplied businessId and always uses the session business', async () => {
+    const { service, prisma } = createService();
 
-    await expect(
-      service.createPromotion(businessUser as any, {
-        businessId: 'biz-2',
-        itemType: 'OFFER',
-        title: 'Sneaky',
-      } as any),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    await service.createPromotion(businessUser as any, {
+      businessId: 'biz-2',
+      itemType: 'OFFER',
+      title: 'Scoped correctly',
+    } as any);
+
+    expect(prisma.promotionalItem.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ businessId: 'biz-1' }),
+      }),
+    );
   });
 
   it('submits a draft and records an approval request', async () => {

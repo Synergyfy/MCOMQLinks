@@ -10,6 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PurchaseService } from '../purchase/purchase.service';
 import { REQUIRE_QUOTA_KEY } from '../decorators/subscription.decorators';
+import { offerBusinessWhere } from '../../common/business-scope';
 
 @Injectable()
 export class QuotaGuard implements CanActivate {
@@ -66,7 +67,9 @@ export class QuotaGuard implements CanActivate {
       const businessName = profile?.name || user.name || 'My Business';
 
       const currentOffersCount = await this.prisma.offer.count({
-        where: { businessName },
+        where: profile
+          ? offerBusinessWhere({ id: profile.id, name: businessName })
+          : { businessName },
       });
 
       if (currentOffersCount >= limit) {

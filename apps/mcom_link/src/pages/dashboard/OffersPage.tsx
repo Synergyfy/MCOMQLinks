@@ -1,14 +1,48 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/apiClient'
-import { type Offer } from '../../mock/offers'
+import { type Offer } from '../../types'
 import DashboardLayout from '../../components/DashboardLayout'
 import OfferCard from '../../components/OfferCard'
 import { useActiveMembership } from '../../hooks/useActiveMembership'
 
+function toDateTimeInput(value?: string) {
+    if (!value) return ''
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return ''
+    const offset = date.getTimezoneOffset() * 60_000
+    return new Date(date.getTime() - offset).toISOString().slice(0, 16)
+}
+
+function emptyOffer(): Partial<Offer> {
+    return {
+        headline: '',
+        description: '',
+        ctaType: 'claim',
+        ctaLabel: 'Claim This Offer',
+        redirectUrl: '',
+        googleMapsLocation: '',
+        redemptionCode: '',
+        mediaType: 'image',
+        imageUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=600&h=400&fit=crop',
+        videoUrl: '',
+        startDate: new Date().toISOString().slice(0, 16),
+        endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
+        businessName: '',
+        isPremium: false,
+        season: 'all',
+        visibility: 'hyperlocal',
+        exposureType: 'hyperlocal',
+        targetPostcode: '',
+        targetRadius: 5,
+        redemptionInstructions: '',
+    }
+}
+
 export default function OffersPage() {
     const [filter, setFilter] = useState('all')
     const [showModal, setShowModal] = useState(false)
+    const [editingOfferId, setEditingOfferId] = useState<string | null>(null)
     const [uploadMode, setUploadMode] = useState<'url' | 'file'>('url')
     const [selectedOfferForStats, setSelectedOfferForStats] = useState<Offer | null>(null)
     const [offers, setOffers] = useState<Offer[]>([])
@@ -75,37 +109,55 @@ export default function OffersPage() {
         }
     }
 
-    // New Offer Form State
-    const [newOffer, setNewOffer] = useState<Partial<Offer>>({
-        headline: '',
-        description: '',
-        ctaType: 'claim',
-        ctaLabel: 'Claim This Offer',
-        redirectUrl: '',
-        googleMapsLocation: '',
-        redemptionCode: '',
-        mediaType: 'image',
-        imageUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=600&h=400&fit=crop',
-        videoUrl: '',
-        startDate: new Date().toISOString().slice(0, 16),
-        endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
-        businessName: '',
-        isPremium: false,
-        season: 'all',
-        visibility: 'hyperlocal',
-        exposureType: 'hyperlocal' as 'national' | 'hyperlocal' | 'nearby',
-        targetPostcode: '',
-        targetRadius: 5,
-        redemptionInstructions: ''
-    })
+    // New / edited offer form state
+    const [newOffer, setNewOffer] = useState<Partial<Offer>>(emptyOffer())
+
+    const openCreate = () => {
+        setEditingOfferId(null)
+        setNewOffer(emptyOffer())
+        setShowModal(true)
+    }
+
+    const openEdit = (offer: Offer) => {
+        setEditingOfferId(offer.id)
+        setNewOffer({
+            ...emptyOffer(),
+            headline: offer.headline,
+            description: offer.description,
+            mediaType: offer.mediaType,
+            imageUrl: offer.mediaType === 'image' ? offer.imageUrl : emptyOffer().imageUrl,
+            videoUrl: offer.videoUrl || (offer.mediaType === 'video' ? offer.imageUrl : ''),
+            ctaType: offer.ctaType,
+            ctaLabel: offer.ctaLabel,
+            redirectUrl: offer.ctaType === 'redirect' ? (offer.leadDestination || offer.redirectUrl || '') : '',
+            redemptionCode: offer.redemptionCode || '',
+            redemptionInstructions: offer.redemptionInstructions || (offer.ctaType === 'claim' ? offer.leadDestination || '' : ''),
+            googleMapsLocation: offer.googleMapsLocation || '',
+            startDate: toDateTimeInput(offer.startDate),
+            endDate: toDateTimeInput(offer.endDate),
+            businessName: offer.businessName,
+            isPremium: offer.isPremium,
+            season: offer.season || 'all',
+            visibility: offer.visibility || 'hyperlocal',
+            exposureType: offer.exposureType || offer.visibility || 'hyperlocal',
+            targetPostcode: offer.targetPostcode || '',
+            targetRadius: offer.targetRadius || 5,
+            status: offer.status,
+        })
+        setShowModal(true)
+    }
+
+    const closeModal = () => {
+        setShowModal(false)
+        setUploadMode('url')
+        setEditingOfferId(null)
+    }
 
     const myOffers = offers
     const filteredOffers = myOffers
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault()
-
-        if (isCreateDisabled) {
+    const submitOffer = async (status: 'draft' | 'submitted') => {
+        if (isCreateDisabled && !editingOfferId) {
             alert(
                 isExpired
                     ? 'Your subscription has expired. Please renew your plan to create offers.'
@@ -116,83 +168,85 @@ export default function OffersPage() {
             return
         }
 
+        if (!newOffer.headline?.trim() || !newOffer.description?.trim()) {
+            alert('Please add a headline and description before saving.')
+            return
+        }
+
+        const mediaUrl = newOffer.mediaType === 'image' ? newOffer.imageUrl : newOffer.videoUrl
+        if (!mediaUrl?.trim()) {
+            alert(newOffer.mediaType === 'image' ? 'Please add an image URL.' : 'Please add a video URL.')
+            return
+        }
+
+        const start = new Date(newOffer.startDate || Date.now())
+        const end = new Date(newOffer.endDate || Date.now())
+        if (status === 'submitted' && end <= start) {
+            alert('Validation Error: End Date must be after Start Date.')
+            return
+        }
+
+        if (status === 'submitted' && (newOffer.exposureType === 'hyperlocal' || newOffer.exposureType === 'nearby') && newOffer.targetPostcode) {
+            const postcodeClean = newOffer.targetPostcode.trim().toUpperCase()
+            const isValidUkPostcode = /^[A-Z]{1,2}[0-9][A-Z0-9]?\s?[0-9][A-Z]{2}$/i.test(postcodeClean)
+            if (!isValidUkPostcode) {
+                alert('Validation Error: Please enter a valid UK postcode format (e.g. W1F 0AA).')
+                return
+            }
+        }
+
+        const payload: any = {
+            headline: newOffer.headline,
+            description: newOffer.description,
+            mediaType: newOffer.mediaType,
+            imageUrl: mediaUrl,
+            startDate: newOffer.startDate ? new Date(newOffer.startDate).toISOString() : undefined,
+            endDate: newOffer.endDate ? new Date(newOffer.endDate).toISOString() : new Date().toISOString(),
+            ctaLabel: newOffer.ctaLabel,
+            ctaType: newOffer.ctaType,
+            googleMapsLocation: newOffer.googleMapsLocation,
+            redemptionCode: newOffer.ctaType === 'redeem' ? newOffer.redemptionCode : undefined,
+            redemptionInstructions: newOffer.redemptionInstructions,
+            exposureType: newOffer.exposureType,
+            targetPostcode: newOffer.targetPostcode,
+            targetRadius: newOffer.targetRadius,
+            isPremium: newOffer.isPremium,
+            season: newOffer.season,
+            status,
+        }
+
+        if (newOffer.ctaType === 'redirect') {
+            payload.leadDestination = newOffer.redirectUrl
+        } else {
+            payload.leadDestination = newOffer.redemptionInstructions
+        }
+
         try {
-            const payload: any = {
-                headline: newOffer.headline,
-                description: newOffer.description,
-                mediaType: newOffer.mediaType,
-                imageUrl: newOffer.mediaType === 'image' ? newOffer.imageUrl : newOffer.videoUrl,
-                startDate: newOffer.startDate ? new Date(newOffer.startDate).toISOString() : undefined,
-                endDate: newOffer.endDate ? new Date(newOffer.endDate).toISOString() : new Date().toISOString(),
-                ctaLabel: newOffer.ctaLabel,
-                ctaType: newOffer.ctaType,
-                googleMapsLocation: newOffer.googleMapsLocation,
-                redemptionCode: newOffer.ctaType === 'redeem' ? newOffer.redemptionCode : undefined,
-                exposureType: newOffer.exposureType,
-                targetPostcode: newOffer.targetPostcode,
-                targetRadius: newOffer.targetRadius,
-                isPremium: newOffer.isPremium,
-                status: 'submitted',
-                season: newOffer.season,
-            };
-
-            if (newOffer.ctaType === 'redirect') {
-                payload.leadDestination = newOffer.redirectUrl;
+            if (editingOfferId) {
+                await api.patch(`/dashboard/offers/${editingOfferId}`, payload)
             } else {
-                payload.leadDestination = newOffer.redemptionInstructions;
+                await api.post('/dashboard/offers', payload)
             }
 
-            const start = new Date(newOffer.startDate || Date.now());
-            const end = new Date(newOffer.endDate || Date.now());
-            if (end <= start) {
-                alert("Validation Error: End Date must be after Start Date.");
-                return;
-            }
+            alert(
+                status === 'draft'
+                    ? 'Draft saved. You can submit it for approval when ready.'
+                    : 'Offer submitted successfully! It is now pending approval from our administration team. Once approved, it will automatically go live in the rotator.'
+            )
 
-            if ((newOffer.exposureType === 'hyperlocal' || newOffer.exposureType === 'nearby') && newOffer.targetPostcode) {
-                const postcodeClean = newOffer.targetPostcode.trim().toUpperCase();
-                const isValidUkPostcode = /^[A-Z]{1,2}[0-9][A-Z0-9]?\s?[0-9][A-Z]{2}$/i.test(postcodeClean);
-                if (!isValidUkPostcode) {
-                    alert("Validation Error: Please enter a valid UK postcode format (e.g. W1F 0AA).");
-                    return;
-                }
-            }
-
-            await api.post('/dashboard/offers', payload)
-
-            alert("Offer submitted successfully! It is now pending approval from our administration team. Once approved, it will automatically go live in the rotator.")
-
-            setShowModal(false)
-            setUploadMode('url')
-            setNewOffer({ 
-                headline: '', 
-                description: '', 
-                ctaType: 'claim', 
-                ctaLabel: 'Claim This Offer', 
-                redirectUrl: '', 
-                googleMapsLocation: '',
-                redemptionCode: '', 
-                mediaType: 'image', 
-                imageUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=600&h=400&fit=crop', 
-                videoUrl: '', 
-                startDate: new Date().toISOString().slice(0, 16), 
-                endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16), 
-                businessName: '', 
-                isPremium: false, 
-                season: 'all', 
-                exposureType: 'hyperlocal', 
-                targetPostcode: '', 
-                targetRadius: 5, 
-                redemptionInstructions: '' 
-            })
-
+            closeModal()
+            setNewOffer(emptyOffer())
             fetchOffers()
-
         } catch (err: any) {
-            console.error("Failed to create offer:", err)
-            const msg = err?.response?.data?.message || err?.message || "Error creating offer"
+            console.error('Failed to save offer:', err)
+            const msg = err?.response?.data?.message || err?.message || 'Error saving offer'
             alert(msg)
         }
+    }
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault()
+        await submitOffer('submitted')
     }
 
     return (
@@ -279,7 +333,7 @@ export default function OffersPage() {
                             }
                             return;
                         }
-                        setShowModal(true);
+                        openCreate();
                     }}
                     style={isCreateDisabled ? { opacity: 0.6, cursor: 'not-allowed', background: '#94a3b8' } : {}}
                     title={
@@ -381,7 +435,7 @@ export default function OffersPage() {
                                     </td>
                                     <td style={{ textAlign: 'right' }}>
                                         <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-                                            <button className="db-btn db-btn-ghost" style={{ padding: '0.4rem' }}>
+                                            <button className="db-btn db-btn-ghost" style={{ padding: '0.4rem' }} onClick={() => openEdit(offer)} title="Edit offer">
                                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
                                             </button>
                                             <button className="db-btn db-btn-ghost" style={{ padding: '0.4rem' }} onClick={() => openStats(offer)}>
@@ -451,7 +505,7 @@ export default function OffersPage() {
                         </div>
 
                         <div className="db-offer-card-mobile-actions">
-                            <button className="db-btn db-btn-ghost" style={{ flex: 1, justifyContent: 'center' }}>
+                            <button className="db-btn db-btn-ghost" style={{ flex: 1, justifyContent: 'center' }} onClick={() => openEdit(offer)}>
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
                                 Edit
                             </button>
@@ -479,11 +533,11 @@ export default function OffersPage() {
             )}
 
             {showModal && (
-                <div className="db-modal-overlay" onClick={() => setShowModal(false)}>
+                <div className="db-modal-overlay" onClick={closeModal}>
                     <div className="db-modal" onClick={e => e.stopPropagation()}>
                         <div className="db-modal-header">
-                            <h2 className="db-card-title">Create New Campaign</h2>
-                            <button className="db-btn-close" onClick={() => { setShowModal(false); setUploadMode('url'); }}>&times;</button>
+                            <h2 className="db-card-title">{editingOfferId ? 'Edit Offer' : 'Create New Campaign'}</h2>
+                            <button className="db-btn-close" onClick={closeModal}>&times;</button>
                         </div>
 
                         <div className="db-modal-content">
@@ -752,9 +806,9 @@ export default function OffersPage() {
                         </div>
 
                         <div className="db-modal-footer" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                            <button className="db-btn db-btn-ghost" onClick={() => setShowModal(false)} style={{ flex: 1, justifyContent: 'center' }}>Save Draft</button>
+                            <button type="button" className="db-btn db-btn-ghost" onClick={() => { void submitOffer('draft') }} style={{ flex: 1, justifyContent: 'center' }}>Save Draft</button>
                             <button type="submit" form="offerForm" className="db-btn db-btn-primary" style={{ flex: 1, justifyContent: 'center' }}>
-                                Submit for Approval
+                                {editingOfferId ? 'Save & Submit for Approval' : 'Submit for Approval'}
                             </button>
                         </div>
                     </div>

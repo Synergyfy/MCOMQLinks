@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api } from '../api/apiClient'
+import { trackStorefrontEvent } from '../api/storefront'
 import type { Offer } from '../types'
 
 interface CTAButtonProps {
@@ -14,73 +14,101 @@ export default function CTAButton({ offer, locationId }: CTAButtonProps) {
     const [phone, setPhone] = useState('')
     const [error, setError] = useState('')
 
+    // Lead capture is only genuinely needed for claim workflows. Browsing,
+    // redeeming a code and redirecting must not require personal details.
+    const requiresLead = offer.ctaType === 'claim'
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
-        
-        // 1. Mandatory Validation (AS REQUESTED)
-        if (!email.trim() || !phone.trim()) {
-            setError('Please enter your email and phone to continue.')
+
+        if (requiresLead && (!email.trim() || !phone.trim())) {
+            setError('Please enter your email and phone to claim this offer.')
             return
         }
 
         setError('')
 
-        // 2. Capture Lead (Conversion Boost)
-        try {
-            await api.get(`/r/${locationId}/track/${offer.id}/quick_claim?email=${encodeURIComponent(email)}&phone=${encodeURIComponent(phone)}`)
-        } catch (e) {
-            console.error('Failed to capture lead:', e)
+        // Capture the lead only when the customer supplied contact details.
+        if (email.trim() || phone.trim()) {
+            try {
+                await trackStorefrontEvent(locationId, offer.id, 'quick_claim', {
+                    email: email.trim() || undefined,
+                    phone: phone.trim() || undefined,
+                })
+            } catch (err) {
+                console.error('Failed to capture lead:', err)
+            }
         }
 
-        // 3. Log CTA click (Analytics)
+        // Log the CTA click for analytics.
         try {
-            await api.get(`/r/${locationId}/track/${offer.id}/click`)
-        } catch (e) {
-            console.error('Failed to track click:', e)
+            await trackStorefrontEvent(locationId, offer.id, 'click')
+        } catch (err) {
+            console.error('Failed to track click:', err)
         }
 
-        // 4. Perform original action
         switch (offer.ctaType) {
-            case 'claim':
-                navigate(`/claim/${offer.id}?location=${locationId}&email=${encodeURIComponent(email)}&phone=${encodeURIComponent(phone)}`)
+            case 'claim': {
+                const params = new URLSearchParams({ location: locationId })
+                if (email.trim()) params.set('email', email.trim())
+                if (phone.trim()) params.set('phone', phone.trim())
+                navigate(`/claim/${offer.id}?${params.toString()}`)
                 break
+            }
             case 'redeem':
                 navigate(`/redeem/${offer.id}?location=${locationId}`)
                 break
             case 'redirect':
-                // Log redirect event before opening
                 try {
-                    await api.get(`/r/${locationId}/track/${offer.id}/redirect`)
-                } catch (e) {
-                    console.error('Failed to track redirect:', e)
+                    await trackStorefrontEvent(locationId, offer.id, 'redirect')
+                } catch (err) {
+                    console.error('Failed to track redirect:', err)
                 }
-                window.open(offer.redirectUrl || '/', '_blank', 'noopener,noreferrer')
+                window.open(
+                    offer.leadDestination || offer.redirectUrl || '/',
+                    '_blank',
+                    'noopener,noreferrer',
+                )
                 break
         }
     }
 
     return (
         <form className="sf-cta-wrap" onSubmit={handleSubmit}>
-            <div className="sf-quick-inputs">
-                <input
-                    type="email"
-                    placeholder="Email address *"
-                    className={`sf-cta-input ${error && !email ? 'sf-input-error' : ''}`}
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                />
-                <input
-                    type="tel"
-                    placeholder="Phone number *"
-                    className={`sf-cta-input ${error && !phone ? 'sf-input-error' : ''}`}
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    required
-                />
-            </div>
-            
-            {error && <p style={{ fontSize: '0.7rem', color: '#ef4444', textAlign: 'center', fontWeight: 700, margin: '-0.25rem 0 0.25rem' }}>{error}</p>}
+            {requiresLead && (
+                <div className="sf-quick-inputs">
+                    <input
+                        type="email"
+                        placeholder="Email address *"
+                        className={`sf-cta-input ${error && !email ? 'sf-input-error' : ''}`}
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required
+                    />
+                    <input
+                        type="tel"
+                        placeholder="Phone number *"
+                        className={`sf-cta-input ${error && !phone ? 'sf-input-error' : ''}`}
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        required
+                    />
+                </div>
+            )}
+
+            {error && (
+                <p
+                    style={{
+                        fontSize: '0.7rem',
+                        color: '#ef4444',
+                        textAlign: 'center',
+                        fontWeight: 700,
+                        margin: '-0.25rem 0 0.25rem',
+                    }}
+                >
+                    {error}
+                </p>
+            )}
 
             <button type="submit" className="sf-cta-button" id={`cta-${offer.id}`}>
                 <span className="sf-cta-label">{offer.ctaLabel}</span>

@@ -35,37 +35,49 @@ model Activity {
   visitorId     String   @default("Anonymous")
   interestScore String   @default("medium")
   device        String   @default("Unknown")
+  // JSON payload for leads and event context (email/phone, duration, source).
+  metadata      String?
   offerId       String?
   offer         Offer?   @relation(fields: [offerId], references: [id])
   createdAt     DateTime @default(now())
 }
 
 model Offer {
-  id              String        @id @default(uuid())
-  businessName    String        @default("Unknown Business")
-  headline        String
-  description     String
-  imageUrl        String
-  scans           Int           @default(0)
-  claims          Int           @default(0)
-  activeViewers   Int           @default(0)
-  startDate       DateTime      @default(now())
-  endDate         DateTime
-  ctaLabel        String        @default("Claim Offer") // e.g. "Save to Phone", "WhatsApp", "Getting Here"
-  ctaType         String        @default("claim") // claim, redeem, redirect
-  leadDestination String        @default("") // e.g. URL, Phone number, Email
-  redemptionCode  String?
-  mediaType       String        @default("image") // image, video
-  status          String        @default("draft") // draft, submitted, approved, rejected, expired
-  rejectionReason String?
-  visibility      String        @default("national") // national, hyperlocal
-  targetPostcode  String?
-  isPremium       Boolean       @default(false)
-  seasonId        String?
-  season          SeasonalRule? @relation(fields: [seasonId], references: [id])
-  activities      Activity[]
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id                     String        @id @default(uuid())
+  // Phase 0: nullable during the backfill window. New writes must always set
+  // this. Ownership checks use this ID (never the display name).
+  businessId             String?
+  business               BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  businessName           String        @default("Unknown Business")
+  headline               String
+  description            String
+  imageUrl               String
+  scans                  Int           @default(0)
+  claims                 Int           @default(0)
+  activeViewers          Int           @default(0)
+  startDate              DateTime      @default(now())
+  endDate                DateTime
+  ctaLabel               String        @default("Claim Offer") // e.g. "Save to Phone", "WhatsApp", "Getting Here"
+  ctaType                String        @default("claim") // claim, redeem, redirect
+  leadDestination        String        @default("") // e.g. URL, Phone number, Email
+  redemptionCode         String?
+  redemptionInstructions String?
+  googleMapsLocation     String?
+  mediaType              String        @default("image") // image, video
+  status                 String        @default("draft") // draft, submitted, approved, rejected, expired
+  rejectionReason        String?
+  visibility             String        @default("national") // national, hyperlocal, nearby
+  targetPostcode         String?
+  targetRadius           Int?
+  isPremium              Boolean       @default(false)
+  seasonId               String?
+  season                 SeasonalRule? @relation(fields: [seasonId], references: [id])
+  activities             Activity[]
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  @@index([businessId])
+  @@index([status])
 }
 
 model SupportMessage {
@@ -97,6 +109,7 @@ model BusinessProfile {
   userId             String  @unique
   agent              User?   @relation("AgentBusinesses", fields: [agentId], references: [id])
   agentId            String?
+  offers             Offer[]
 }
 
 model Location {

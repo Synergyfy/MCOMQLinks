@@ -5,6 +5,11 @@ import {
   QuickActionDto,
 } from './dto/dashboard-stats.dto';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  activityBusinessWhere,
+  offerBusinessWhere,
+} from '../common/business-scope';
+import { resolveBusinessIdentity } from '../common/access-control';
 
 @Injectable()
 export class DashboardService {
@@ -30,16 +35,16 @@ export class DashboardService {
       },
     ];
 
-    const businessName = await this.getBusinessName(userId);
+    const business = await resolveBusinessIdentity(this.prisma, userId);
 
     const totalScans = await this.prisma.activity.count({
-      where: { type: 'SCAN', offer: { businessName } },
+      where: { type: 'SCAN', ...activityBusinessWhere(business) },
     });
     const totalClaims = await this.prisma.activity.count({
-      where: { type: 'CLAIM', offer: { businessName } },
+      where: { type: 'CLAIM', ...activityBusinessWhere(business) },
     });
     const totalRedemptions = await this.prisma.activity.count({
-      where: { type: 'REDEMPTION', offer: { businessName } },
+      where: { type: 'REDEMPTION', ...activityBusinessWhere(business) },
     });
 
     // Calculate engagement growth (comparing last 30 days to the 30 days before)
@@ -51,7 +56,7 @@ export class DashboardService {
       where: {
         createdAt: { gte: thirtyDaysAgo },
         type: { in: ['SCAN', 'CLAIM'] },
-        offer: { businessName },
+        ...activityBusinessWhere(business),
       },
     });
 
@@ -59,7 +64,7 @@ export class DashboardService {
       where: {
         createdAt: { gte: sixtyDaysAgo, lt: thirtyDaysAgo },
         type: { in: ['SCAN', 'CLAIM'] },
-        offer: { businessName },
+        ...activityBusinessWhere(business),
       },
     });
 
@@ -76,7 +81,7 @@ export class DashboardService {
 
     const activeOffers = await this.prisma.offer.count({
       where: {
-        businessName,
+        ...offerBusinessWhere(business),
         status: 'approved',
         startDate: { lte: now },
         endDate: { gte: now },
@@ -90,7 +95,7 @@ export class DashboardService {
         : 0;
 
     const offer = await this.prisma.offer.findFirst({
-      where: { status: 'approved', businessName },
+      where: { status: 'approved', ...offerBusinessWhere(business) },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -127,10 +132,10 @@ export class DashboardService {
   }
 
   async getRecentActivity(userId: string): Promise<RecentActivityDto[]> {
-    const businessName = await this.getBusinessName(userId);
+    const business = await resolveBusinessIdentity(this.prisma, userId);
 
     const activities = await this.prisma.activity.findMany({
-      where: { offer: { businessName } },
+      where: { ...activityBusinessWhere(business) },
       take: 10,
       orderBy: { createdAt: 'desc' },
     });
@@ -140,17 +145,5 @@ export class DashboardService {
       type: act.type,
       description: act.description,
     }));
-  }
-
-  private async getBusinessName(userId: string): Promise<string> {
-    const profile = await this.prisma.businessProfile.findUnique({
-      where: { userId },
-    });
-
-    if (!profile) {
-      const user = await this.prisma.user.findUnique({ where: { id: userId } });
-      return user?.name || 'My Business';
-    }
-    return profile.name;
   }
 }

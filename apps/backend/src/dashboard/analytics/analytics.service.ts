@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PurchaseService } from '../../mcom/purchase/purchase.service';
+import {
+  activityBusinessWhere,
+  offerBusinessWhere,
+} from '../../common/business-scope';
+import { resolveBusinessIdentity } from '../../common/access-control';
 import { AnalyticsDataDto, AnalyticsTimelineDto } from './dto/analytics.dto';
 
 @Injectable()
@@ -11,7 +16,7 @@ export class AnalyticsService {
   ) {}
 
   async getAnalytics(userId: string): Promise<AnalyticsDataDto> {
-    const businessName = await this.getBusinessName(userId);
+    const business = await resolveBusinessIdentity(this.prisma, userId);
 
     // Feature Flag Check: advancedAnalytics
     const membership = await this.purchaseService.getActiveMembership(userId);
@@ -25,17 +30,17 @@ export class AnalyticsService {
       Boolean(membership?.configuration?.featureFlags?.advancedAnalytics);
 
     const totalScans = await this.prisma.activity.count({
-      where: { type: 'SCAN', offer: { businessName } },
+      where: { type: 'SCAN', ...activityBusinessWhere(business) },
     });
     const totalClaims = await this.prisma.activity.count({
-      where: { type: 'CLAIM', offer: { businessName } },
+      where: { type: 'CLAIM', ...activityBusinessWhere(business) },
     });
 
     const conversionRate =
       totalScans > 0 ? (totalClaims / totalScans) * 100 : 0;
 
     const topOffersRaw = await this.prisma.offer.findMany({
-      where: { businessName },
+      where: offerBusinessWhere(business),
       take: 5,
       orderBy: { scans: 'desc' },
     });
@@ -68,7 +73,7 @@ export class AnalyticsService {
       where: {
         createdAt: { gte: sevenDaysAgo },
         type: { in: ['SCAN', 'CLAIM'] },
-        offer: { businessName },
+        ...activityBusinessWhere(business),
       },
     });
 
@@ -96,7 +101,7 @@ export class AnalyticsService {
       .sort((a, b) => a.date.localeCompare(b.date));
 
     const recentEngagementRaw = await this.prisma.activity.findMany({
-      where: { offer: { businessName } },
+      where: { ...activityBusinessWhere(business) },
       take: 10,
       orderBy: { createdAt: 'desc' },
     });
@@ -119,17 +124,5 @@ export class AnalyticsService {
       recentEngagement,
       hasAdvancedAnalytics: true,
     };
-  }
-
-  private async getBusinessName(userId: string): Promise<string> {
-    const profile = await this.prisma.businessProfile.findUnique({
-      where: { userId },
-    });
-
-    if (!profile) {
-      const user = await this.prisma.user.findUnique({ where: { id: userId } });
-      return user?.name || 'My Business';
-    }
-    return profile.name;
   }
 }

@@ -242,9 +242,73 @@ async function main() {
     await prisma.offer.deleteMany();
     await prisma.supportMessage.deleteMany();
 
-    // 2. Create multiple offers for rotation
+    // 2. Phase 0 fixtures: businesses, agent, customer and a real High Street.
+    // Group/business/brand campaign fixtures live in
+    // prisma/fixtures/phase0-future.json until their models land in Phase 1.
+    const seededAgent = await prisma.user.upsert({
+        where: { email: 'agent@mcomlinks.com' },
+        update: { role: 'AGENT' },
+        create: {
+            email: 'agent@mcomlinks.com',
+            password: seededPassword,
+            name: 'Demo Field Agent',
+            role: 'AGENT',
+        },
+    });
+
+    await prisma.user.upsert({
+        where: { email: 'customer@mcomlinks.com' },
+        update: { role: 'CUSTOMER' },
+        create: {
+            email: 'customer@mcomlinks.com',
+            password: seededPassword,
+            name: 'Demo Customer',
+            role: 'CUSTOMER',
+        },
+    });
+
+    const businessFixtures = [
+        { key: 'bella', name: "Bella's Boutique", email: 'bella@mcomlinks.com', postcode: 'SE15 4ST' },
+        { key: 'fashion', name: 'Fashion Hub', email: 'fashion@mcomlinks.com', postcode: 'SE15 5DQ' },
+        { key: 'tech', name: 'Tech World', email: 'tech@mcomlinks.com', postcode: 'SE15 6AA' },
+    ];
+
+    const businesses: Record<string, { profileId: string }> = {};
+    for (const fixture of businessFixtures) {
+        const owner = await prisma.user.upsert({
+            where: { email: fixture.email },
+            update: { role: 'BUSINESS', name: fixture.name },
+            create: {
+                email: fixture.email,
+                password: seededPassword,
+                name: fixture.name,
+                role: 'BUSINESS',
+                postalCode: fixture.postcode,
+            },
+        });
+
+        const profile = await prisma.businessProfile.create({
+            data: {
+                userId: owner.id,
+                name: fixture.name,
+                description: `${fixture.name} on Peckham High Street`,
+                contactEmail: fixture.email,
+                contactPhone: '+44 20 7000 0000',
+                address: `${fixture.postcode}, London`,
+                plan: 'Hyper-local',
+                subscriptionStatus: 'active',
+                agentId: seededAgent.id,
+            },
+        });
+        businesses[fixture.key] = { profileId: profile.id };
+    }
+
+    console.log(`Created ${businessFixtures.length} business profiles and demo agent/customer fixtures.`);
+
+    // 3. Create multiple offers for rotation
     const offer1 = await prisma.offer.create({
         data: {
+            businessId: businesses.bella.profileId,
             businessName: "Bella's Boutique",
             headline: '☕ Buy 1 Get 1 Free on Any Latte',
             description: 'Start your morning right with our premium handcrafted lattes.',
@@ -260,6 +324,7 @@ async function main() {
 
     const offer2 = await prisma.offer.create({
         data: {
+            businessId: businesses.fashion.profileId,
             businessName: "Fashion Hub",
             headline: '👗 20% OFF Spring Collection',
             description: 'Exclusive discount for mall visitors. Valid this weekend only!',
@@ -275,6 +340,7 @@ async function main() {
 
     const offer3 = await prisma.offer.create({
         data: {
+            businessId: businesses.tech.profileId,
             businessName: "Tech World",
             headline: '📱 Free Screen Protector with Repairs',
             description: 'Visit us on the 2nd floor for expert gadget repairs while you wait.',
@@ -290,7 +356,7 @@ async function main() {
 
     console.log(`Created 3 offers for rotation.`);
 
-    // 3. Create a demo location and its rotator config
+    // 4. Create a demo location and its rotator config
     const location = await prisma.location.create({
         data: {
             id: 'demo-mall',
@@ -307,9 +373,30 @@ async function main() {
             }
         }
     });
-    console.log(`Created location: ${location.name} (id: ${location.id})`);
+    // Phase 0 fixture: Peckham High Street reuses the existing Location model
+    // until the HighStreet model is introduced in Phase 2.
+    const peckham = await prisma.location.create({
+        data: {
+            id: 'loc-peckham-01',
+            slug: 'peckham-high-street',
+            name: 'Peckham High Street',
+            campaignName: 'Peckham Local Rotation',
+            address: 'Rye Lane, Peckham, London',
+            city: 'London',
+            postcode: 'SE15',
+            scope: 'hyperlocal',
+            isActive: true,
+            rotatorConfig: {
+                create: {
+                    type: 'sequential',
+                    offerSequence: JSON.stringify([offer1.id, offer2.id]),
+                }
+            }
+        }
+    });
+    console.log(`Created location: ${peckham.name} (id: ${peckham.id})`);
 
-    // 4. Create some initial activities
+    // 5. Create some initial activities
     await prisma.activity.createMany({
         data: [
             {

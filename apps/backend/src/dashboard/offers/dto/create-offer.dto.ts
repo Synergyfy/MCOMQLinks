@@ -5,6 +5,9 @@ import {
   IsOptional,
   IsEnum,
   IsDateString,
+  IsInt,
+  Min,
+  Max,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
@@ -19,7 +22,7 @@ export enum OfferStatus {
 export class CreateOfferDto {
   @ApiPropertyOptional({
     example: "Bella's Boutique",
-    description: 'Name of the business',
+    description: 'Name of the business (ignored; derived from the session)',
   })
   @IsString()
   @IsOptional()
@@ -97,18 +100,45 @@ export class CreateOfferDto {
   redemptionCode?: string;
 
   @ApiPropertyOptional({
+    example: 'Present this code at checkout',
+    description: 'Instructions shown when redeeming',
+  })
+  @IsString()
+  @IsOptional()
+  redemptionInstructions?: string;
+
+  @ApiPropertyOptional({
+    example: '123 High St, London',
+    description: 'Address used for the Getting Here action',
+  })
+  @IsString()
+  @IsOptional()
+  googleMapsLocation?: string;
+
+  @ApiPropertyOptional({
     enum: OfferStatus,
     example: OfferStatus.DRAFT,
-    description: 'Current status of the offer',
+    description: 'Initial status (draft or submitted only)',
   })
   @IsEnum(OfferStatus)
   @IsOptional()
   status?: OfferStatus;
 
-  @ApiPropertyOptional({ example: 'national', description: 'Visibility scope' })
+  @ApiPropertyOptional({
+    example: 'hyperlocal',
+    description: 'Visibility scope (legacy field)',
+  })
   @IsString()
   @IsOptional()
   visibility?: string;
+
+  @ApiPropertyOptional({
+    example: 'hyperlocal',
+    description: 'Exposure layer (frontend alias for visibility)',
+  })
+  @IsString()
+  @IsOptional()
+  exposureType?: string;
 
   @ApiPropertyOptional({
     example: 'E1 6AN',
@@ -117,6 +147,26 @@ export class CreateOfferDto {
   @IsString()
   @IsOptional()
   targetPostcode?: string;
+
+  @ApiPropertyOptional({
+    example: 5,
+    description: 'Radius in km for nearby expansion',
+    minimum: 1,
+    maximum: 100,
+  })
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  @IsOptional()
+  targetRadius?: number;
+
+  @ApiPropertyOptional({
+    example: 'https://example.com/offer',
+    description: 'External redirect URL (alias for leadDestination)',
+  })
+  @IsString()
+  @IsOptional()
+  redirectUrl?: string;
 
   @ApiPropertyOptional({ example: false, description: 'Is a premium offer' })
   @IsOptional()

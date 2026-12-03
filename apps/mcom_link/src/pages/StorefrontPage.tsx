@@ -13,7 +13,7 @@ import TrustBadge from '../components/TrustBadge'
 import StorefrontFooter from '../components/StorefrontFooter'
 import LoadingScreen from './LoadingScreen'
 import FallbackPage from './FallbackPage'
-import { getOfferPool } from '../mock/rotatorEngine'
+import { fetchOfferPool } from '../api/storefront'
 
 export default function StorefrontPage() {
     const { locationId } = useParams<{ locationId: string }>()
@@ -38,15 +38,15 @@ export default function StorefrontPage() {
         hasFetched.current = locationId
         setLoading(true)
 
-        const fetchOfferPool = async () => {
+        const loadOfferPool = async () => {
             try {
-                // Fetch the pool of eligible offers for this location
-                const { offers: mockOffers, location: mockLocation, exposureType: type } = await getOfferPool(locationId) as any
+                // Fetch the eligible offer pool from the backend rotator.
+                const { offers: poolOffers, location: poolLocation, exposureType: type } = await fetchOfferPool(locationId)
 
                 if (!isMounted) return
 
-                setOffers(mockOffers)
-                setLocation(mockLocation)
+                setOffers(poolOffers)
+                setLocation(poolLocation)
                 setExposureType(type)
                 setCurrentIndex(0)
             } catch (error) {
@@ -59,7 +59,7 @@ export default function StorefrontPage() {
             }
         }
 
-        fetchOfferPool()
+        loadOfferPool()
 
         return () => {
             isMounted = false

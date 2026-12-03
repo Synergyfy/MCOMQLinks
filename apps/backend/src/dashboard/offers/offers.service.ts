@@ -9,15 +9,31 @@ import { CreateOfferDto } from './dto/create-offer.dto';
 import { UpdateOfferDto } from './dto/update-offer.dto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PurchaseService } from '../../mcom/purchase/purchase.service';
+import {
+  BusinessIdentity,
+  offerBusinessWhere,
+} from '../../common/business-scope';
+import {
+  assertOfferBelongsToBusiness,
+  resolveBusinessIdentity,
+} from '../../common/access-control';
+import {
+  BUSINESS_OFFER_STATUSES,
+  OFFER_STATUSES,
+  isBusinessOfferStatus,
+  type OfferStatus,
+} from '../../common/domain.constants';
+import { FEATURES } from '../../config/feature-flags';
 
 // Fields a business owner must never be able to set themselves. These are
 // controlled by Admin/Agent workflows or the billing/rotator systems.
 const PRIVILEGED_OFFER_FIELDS = [
-  'status',
   'isPremium',
   'scans',
   'claims',
   'activeViewers',
+  'businessId',
+  'businessName',
 ] as const;
 
 @Injectable()
@@ -27,20 +43,8 @@ export class OffersService {
     private readonly purchaseService: PurchaseService,
   ) {}
 
-  private async getBusinessName(userId: string): Promise<string> {
-    const profile = await this.prisma.businessProfile.findUnique({
-      where: { userId },
-    });
-
-    if (!profile) {
-      const user = await this.prisma.user.findUnique({ where: { id: userId } });
-      return user?.name || 'My Business';
-    }
-    return profile.name;
-  }
-
   async create(userId: string, createOfferDto: CreateOfferDto) {
-    const businessName = await this.getBusinessName(userId);
+    const business = await resolveBusinessIdentity(this.prisma, userId);
 
     // Defense-in-depth quota verification
     const membership = await this.purchaseService.getActiveMembership(userId);
@@ -48,7 +52,7 @@ export class OffersService {
       const maxOffers = Number(membership.configuration.quotas.maxOffers);
       if (maxOffers > 0) {
         const currentCount = await this.prisma.offer.count({
-          where: { businessName },
+          where: this.businessWhere(business),
         });
         if (currentCount >= maxOffers) {
           throw new ForbiddenException({
@@ -63,26 +67,26 @@ export class OffersService {
       }
     }
 
-    const { season, ...dto } = createOfferDto;
-    const data: Record<string, unknown> = { ...dto };
-    PRIVILEGED_OFFER_FIELDS.forEach((field) => delete data[field]);
+    const data = this.buildOfferData(createOfferDto, business, {
+      allowStatus: true,
+    });
 
     return this.prisma.offer.create({
       data: {
-        ...(data as any),
-        businessName, // Automatically set businessName from profile
-        seasonId: season,
-      },
+        ...data,
+        businessId: business.id || null,
+        businessName: business.name,
+      } as any,
     });
   }
 
   async findAll(userId: string, status?: string) {
-    const businessName = await this.getBusinessName(userId);
+    const business = await resolveBusinessIdentity(this.prisma, userId);
 
     const offers = await this.prisma.offer.findMany({
       where: {
-        businessName,
-        ...(status && status !== 'all' ? { status: status } : {}),
+        ...this.businessWhere(business),
+        ...(status && status !== 'all' ? { status } : {}),
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -91,12 +95,10 @@ export class OffersService {
   }
 
   async getEngagement(userId: string, id: string) {
-    const businessName = await this.getBusinessName(userId);
+    const business = await resolveBusinessIdentity(this.prisma, userId);
     const offer = await this.prisma.offer.findUnique({ where: { id } });
 
-    if (!offer || offer.businessName !== businessName) {
-      throw new NotFoundException('Offer not found');
-    }
+    assertOfferBelongsToBusiness(offer, business);
 
     const activities = await this.prisma.activity.findMany({
       where: { offerId: id },
@@ -122,6 +124,7 @@ export class OffersService {
   private mapOffer(offer: any) {
     return {
       id: offer.id,
+      businessId: offer.businessId,
       businessName: offer.businessName,
       headline: offer.headline,
       description: offer.description,
@@ -130,6 +133,8 @@ export class OffersService {
         scans: offer.scans,
         claims: offer.claims,
       },
+      scans: offer.scans,
+      claims: offer.claims,
       activeViewers: offer.activeViewers,
       startDate: offer.startDate,
       endDate: offer.endDate,
@@ -137,62 +142,58 @@ export class OffersService {
       ctaType: offer.ctaType,
       leadDestination: offer.leadDestination,
       redemptionCode: offer.redemptionCode,
+      redemptionInstructions: offer.redemptionInstructions,
+      googleMapsLocation: offer.googleMapsLocation,
       mediaType: offer.mediaType,
       status: offer.status,
+      visibility: offer.visibility,
+      exposureType: offer.visibility,
+      targetPostcode: offer.targetPostcode,
+      targetRadius: offer.targetRadius,
+      isPremium: offer.isPremium,
       createdAt: offer.createdAt,
       updatedAt: offer.updatedAt,
     };
   }
 
   async findOne(userId: string, id: string) {
-    const businessName = await this.getBusinessName(userId);
-    const offer = await this.prisma.offer.findUnique({
-      where: { id },
-    });
+    const business = await resolveBusinessIdentity(this.prisma, userId);
+    const offer = await this.prisma.offer.findUnique({ where: { id } });
 
-    if (!offer || offer.businessName !== businessName) {
-      throw new NotFoundException(`Offer with ID ${id} not found`);
-    }
+    assertOfferBelongsToBusiness(offer, business);
 
     return this.mapOffer(offer);
   }
 
   async update(userId: string, id: string, updateOfferDto: UpdateOfferDto) {
-    const businessName = await this.getBusinessName(userId);
+    const business = await resolveBusinessIdentity(this.prisma, userId);
     const offer = await this.prisma.offer.findUnique({ where: { id } });
 
-    if (!offer || offer.businessName !== businessName) {
-      throw new NotFoundException(`Offer with ID ${id} not found`);
-    }
+    assertOfferBelongsToBusiness(offer, business);
 
-    const { season, ...dto } = updateOfferDto;
-    const data: Record<string, unknown> = { ...dto };
-    PRIVILEGED_OFFER_FIELDS.forEach((field) => delete data[field]);
+    const data = this.buildOfferData(updateOfferDto, business, {
+      allowStatus: true,
+    });
 
     return this.prisma.offer.update({
       where: { id },
-      data: {
-        ...(data as any),
-        seasonId: season,
-      },
+      data,
     });
   }
 
   async updateStatus(userId: string, id: string, status: string) {
-    const businessName = await this.getBusinessName(userId);
+    const business = await resolveBusinessIdentity(this.prisma, userId);
     const offer = await this.prisma.offer.findUnique({ where: { id } });
 
-    if (!offer || offer.businessName !== businessName) {
-      throw new NotFoundException(`Offer with ID ${id} not found`);
+    assertOfferBelongsToBusiness(offer, business);
+
+    if (!OFFER_STATUSES.includes(status as OfferStatus)) {
+      throw new NotFoundException(`Unknown offer status: ${status}`);
     }
 
     // Business owners can only submit/draft their own offers. Approval,
     // rejection and expiry are admin/governance actions.
-    if (
-      status === 'approved' ||
-      status === 'rejected' ||
-      status === 'expired'
-    ) {
+    if (!isBusinessOfferStatus(status)) {
       throw new ForbiddenException(
         'Business owners cannot approve, reject or expire offers',
       );
@@ -205,15 +206,92 @@ export class OffersService {
   }
 
   async remove(userId: string, id: string) {
-    const businessName = await this.getBusinessName(userId);
+    const business = await resolveBusinessIdentity(this.prisma, userId);
     const offer = await this.prisma.offer.findUnique({ where: { id } });
 
-    if (!offer || offer.businessName !== businessName) {
-      throw new NotFoundException(`Offer with ID ${id} not found`);
-    }
+    assertOfferBelongsToBusiness(offer, business);
 
     return this.prisma.offer.delete({
       where: { id },
     });
+  }
+
+  private businessWhere(business: BusinessIdentity) {
+    if (!FEATURES.businessIdScoping) {
+      return { businessName: business.name };
+    }
+    return offerBusinessWhere(business);
+  }
+
+  /**
+   * Turn a validated DTO into a strict Prisma data object. Unknown/privileged
+   * fields are dropped here instead of being spread into the database call.
+   */
+  private buildOfferData(
+    dto: CreateOfferDto | UpdateOfferDto,
+    business: BusinessIdentity,
+    options: { allowStatus: boolean },
+  ): Record<string, unknown> {
+    const data: Record<string, unknown> = {};
+
+    const copy = (field: keyof CreateOfferDto) => {
+      const value = (dto as any)[field];
+      if (value !== undefined) data[field as string] = value;
+    };
+
+    [
+      'headline',
+      'description',
+      'imageUrl',
+      'ctaLabel',
+      'ctaType',
+      'leadDestination',
+      'redemptionCode',
+      'redemptionInstructions',
+      'googleMapsLocation',
+      'mediaType',
+      'targetPostcode',
+    ].forEach((field) => copy(field as keyof CreateOfferDto));
+
+    if (dto.startDate !== undefined) data.startDate = new Date(dto.startDate);
+    if (dto.endDate !== undefined) data.endDate = new Date(dto.endDate);
+    if (dto.targetRadius !== undefined) data.targetRadius = dto.targetRadius;
+
+    // Frontend uses exposureType; the database column is visibility.
+    const exposureType =
+      (dto as any).exposureType ?? (dto as any).visibility;
+    if (exposureType !== undefined) data.visibility = exposureType;
+
+    // Frontend uses redirectUrl for external CTAs.
+    const redirectUrl = (dto as any).redirectUrl;
+    if (redirectUrl !== undefined && data.leadDestination === undefined) {
+      data.leadDestination = redirectUrl;
+    }
+
+    PRIVILEGED_OFFER_FIELDS.forEach((field) => delete data[field]);
+
+    if (options.allowStatus) {
+      const requestedStatus = (dto as any).status;
+      if (requestedStatus !== undefined) {
+        if (!BUSINESS_OFFER_STATUSES.includes(requestedStatus)) {
+          throw new ForbiddenException(
+            'Business owners cannot approve, reject or expire offers',
+          );
+        }
+        data.status = requestedStatus;
+      }
+    }
+
+    // Seasonal relation: 'all'/unknown values mean no season.
+    if (dto.season !== undefined) {
+      data.seasonId =
+        dto.season && dto.season !== 'all' ? dto.season : null;
+    }
+
+    // Defence in depth: never let the DTO override ownership.
+    if (business.id) data.businessId = business.id;
+    data.businessName = business.name;
+
+    return data;
   }
 }

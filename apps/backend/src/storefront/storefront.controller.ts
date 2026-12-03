@@ -1,4 +1,4 @@
-import { Controller, Get, Param } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import { StorefrontService } from './storefront.service';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 
@@ -6,6 +6,15 @@ import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 @Controller('r')
 export class StorefrontController {
   constructor(private readonly storefrontService: StorefrontService) {}
+
+  @Get(':locationId/pool')
+  @ApiOperation({
+    summary: 'Get the eligible offer pool for a location (Rotator)',
+  })
+  @ApiResponse({ status: 200, description: 'The ordered pool of offers.' })
+  async pool(@Param('locationId') locationId: string) {
+    return this.storefrontService.getOfferPool(locationId);
+  }
 
   @Get(':locationId')
   @ApiOperation({
@@ -22,11 +31,27 @@ export class StorefrontController {
     @Param('locationId') locationId: string,
     @Param('offerId') offerId: string,
     @Param('type') type: string,
+    @Query('email') email?: string,
+    @Query('phone') phone?: string,
+    @Query('duration') duration?: string,
   ) {
+    const parsedDuration =
+      duration !== undefined && duration !== ''
+        ? Number(duration)
+        : undefined;
+
     return this.storefrontService.trackAction(
       locationId,
       offerId,
       type.toUpperCase(),
+      {
+        email,
+        phone,
+        duration:
+          parsedDuration !== undefined && Number.isFinite(parsedDuration)
+            ? parsedDuration
+            : undefined,
+      },
     );
   }
 

@@ -1,38 +1,70 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  OFFER_STATUS,
+  ROTATION_STRATEGIES,
+  SUBSCRIPTION_STATUS,
+} from '../common/domain.constants';
+import { FEATURES } from '../config/feature-flags';
 
 const ALLOWED_TRACK_TYPES = new Set([
   'SCAN',
   'CLAIM',
+  'QUICK_CLAIM',
   'REDEMPTION',
   'VIEW',
   'CLICK',
   'DIRECTIONS',
   'CALL_CLICK',
+  'REDIRECT',
   'ENGAGEMENT',
   'SAVE',
 ]);
+
+interface TrackContext {
+  email?: string;
+  phone?: string;
+  duration?: number;
+}
 
 @Injectable()
 export class StorefrontService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async getNextOffer(locationIdOrSlug: string) {
-    let location = await this.prisma.location
-      .findUnique({
-        where: { id: locationIdOrSlug },
-        include: { rotatorConfig: true },
-      })
-      .catch(() => null);
+  /**
+   * Return the full eligible pool for a location so the storefront can offer
+   * next/previous navigation. This is the Phase 0 replacement for the
+   * frontend mock rotator.
+   */
+  async getOfferPool(locationIdOrSlug: string) {
+    const location = await this.findLocation(locationIdOrSlug);
 
-    if (!location) {
-      location = await this.prisma.location
-        .findUnique({
-          where: { slug: locationIdOrSlug },
-          include: { rotatorConfig: true },
-        })
-        .catch(() => null);
+    if (!location || !location.isActive || !location.rotatorConfig) {
+      return this.getFallbackPool(location);
     }
+
+    const config = location.rotatorConfig;
+    const offers = await this.getEligibleOffers();
+
+    if (offers.length === 0) {
+      return this.getFallbackPool(location);
+    }
+
+    const ordered = this.orderPool(offers, config);
+
+    return {
+      offers: ordered.map((offer) => this.toPublicOffer(offer)),
+      location: {
+        id: location.id,
+        name: location.name,
+        campaignName: location.campaignName,
+      },
+      exposureType: location.scope === 'national' ? 'national' : 'hyperlocal',
+    };
+  }
+
+  async getNextOffer(locationIdOrSlug: string) {
+    const location = await this.findLocation(locationIdOrSlug);
 
     if (!location || !location.isActive || !location.rotatorConfig) {
       return this.getFallbackOffer(location?.rotatorConfig);
@@ -40,205 +72,50 @@ export class StorefrontService {
 
     const config = location.rotatorConfig;
     const now = new Date();
+    const offers = await this.getEligibleOffers();
 
-    const rawValidOffers = await this.prisma.offer.findMany({
-      where: {
-        status: 'approved',
-        startDate: { lte: now },
-        endDate: { gte: now },
-      },
-    });
-
-    // "No Payment = No Visibility": exclude offers belonging to businesses whose
-    // billing is suspended/expired or whose plan entitlement has lapsed.
-    const businessNames = [
-      ...new Set(rawValidOffers.map((o) => o.businessName)),
-    ];
-    const profiles = await this.prisma.businessProfile.findMany({
-      where: { name: { in: businessNames } },
-      select: {
-        name: true,
-        subscriptionStatus: true,
-        planExpiresAt: true,
-        user: {
-          select: {
-            membership: {
-              select: {
-                isActive: true,
-                expiresAt: true,
-                planVariant: { select: { configuration: true } },
-              },
-            },
-          },
-        },
-      },
-    });
-    const lockedOut = new Map<string, boolean>();
-    const priorityBoosted = new Map<string, boolean>();
-
-    for (const p of profiles) {
-      let isLocked =
-        p.subscriptionStatus !== 'active' ||
-        (p.planExpiresAt !== null && p.planExpiresAt < now);
-
-      if (p.user?.membership) {
-        const mem = p.user.membership;
-        if (!mem.isActive || (mem.expiresAt && mem.expiresAt < now)) {
-          isLocked = true;
-        }
-
-        try {
-          const config = JSON.parse(mem.planVariant?.configuration || '{}');
-          if (config?.featureFlags?.priorityBoost === true) {
-            priorityBoosted.set(p.name, true);
-          }
-        } catch {
-          // ignore json parse error
-        }
-      }
-
-      lockedOut.set(p.name, isLocked);
-    }
-    const validOffers = rawValidOffers.filter(
-      (o) => !lockedOut.get(o.businessName),
-    );
-
-    if (validOffers.length === 0) {
+    if (offers.length === 0) {
       return this.getFallbackOffer(config);
     }
 
-    let sortedOffers = [...validOffers];
+    let selectedOffer = offers[0];
+    let nextPointer = config.pointer;
 
-    let weights: Record<string, number> = {};
-    try {
-      weights = JSON.parse(config.weights || '{}');
-    } catch {
-      weights = {};
-    }
+    if (config.type === ROTATION_STRATEGIES.RANDOM) {
+      selectedOffer = this.pickWeighted(offers);
+    } else {
+      const ordered = this.orderPool(offers, config);
+      let selectedIndex = config.pointer % ordered.length;
+      selectedOffer = ordered[selectedIndex];
+      nextPointer = (selectedIndex + 1) % ordered.length;
 
-    // Apply priorityBoost multiplier (2x weight) for businesses with active priorityBoost feature flag
-    for (const offer of validOffers) {
-      if (priorityBoosted.get(offer.businessName)) {
-        weights[offer.id] = (weights[offer.id] || 1) * 2;
-      }
-    }
-
-    if (config.type === 'random') {
-      const totalWeight = validOffers.reduce(
-        (sum, o) => sum + (weights[o.id] || 1),
-        0,
-      );
-      if (totalWeight > 0) {
-        let r = Math.floor(Math.random() * totalWeight);
-        let selected = validOffers[0];
-        for (const offer of validOffers) {
-          const w = weights[offer.id] || 1;
-          if (r < w) {
-            selected = offer;
-            break;
-          }
-          r -= w;
-        }
-        // Random doesn't necessarily increment a pointer in the same way,
-        // but we might want to track total scans via pointer if we wanted.
-        // For now, let's keep pointer logic separate or just return.
-        return {
-          offer: selected,
-          location: {
-            id: location.id,
-            name: location.name,
-            campaignName: location.campaignName,
-          },
-        };
-      }
-    }
-
-    // Default sorting/sequence logic
-    // Default sorting: Premium first, then most recent
-    sortedOffers.sort((a, b) => {
-      if (a.isPremium !== b.isPremium) return a.isPremium ? -1 : 1;
-      return b.createdAt.getTime() - a.createdAt.getTime();
-    });
-
-    let sequence: string[] = [];
-    try {
-      sequence = JSON.parse(config.offerSequence || '[]');
-    } catch {
-      sequence = [];
-    }
-
-    if (sequence.length > 0) {
-      const sequenceOffers = sequence
-        .map((id: any) => validOffers.find((o: any) => o.id === id))
-        .filter((o): o is (typeof validOffers)[0] => !!o);
-
-      if (config.type === 'split') {
-        const expandedSequence: typeof validOffers = [];
-        for (const offer of sequenceOffers) {
-          const count = weights[offer.id] || 1;
-          for (let i = 0; i < count; i++) {
-            expandedSequence.push(offer);
-          }
-        }
-        sortedOffers = expandedSequence;
-      } else {
-        const others = validOffers.filter(
-          (vo: any) => !sequence.includes(vo.id),
+      if (config.type === ROTATION_STRATEGIES.SCARCITY) {
+        const limits = this.parseJson<Record<string, number | string>>(
+          config.scarcityLimits,
         );
-        others.sort((a: any, b: any) => {
-          if (a.isPremium !== b.isPremium) return a.isPremium ? -1 : 1;
-          return b.createdAt.getTime() - a.createdAt.getTime();
-        });
+        const isExhausted = (offer: any) => {
+          const rawLimit = limits[offer.id];
+          if (rawLimit === undefined || rawLimit === null) return false;
+          const limit = Number(rawLimit);
+          if (!Number.isFinite(limit) || limit <= 0) return false;
+          return offer.claims >= limit;
+        };
 
-        sortedOffers = [...sequenceOffers, ...others];
-      }
-    }
-
-    const selectedOffer = sortedOffers[config.pointer % sortedOffers.length];
-
-    // --- Scarcity Logic ---
-    let finalSelectedOffer = selectedOffer;
-    // Compute the next pointer once and apply it in a single atomic update at the
-    // end so concurrent requests can never clobber each other's pointer writes.
-    let nextPointer = (config.pointer + 1) % sortedOffers.length;
-
-    if (config.type === 'scarcity') {
-      try {
-        const limits = JSON.parse(config.scarcityLimits || '{}');
-        // Check if the currently selected offer is exhausted
-        // "scarcity" usually means click limited in this context
-        if (
-          limits[selectedOffer.id] !== undefined &&
-          limits[selectedOffer.id] !== null
-        ) {
-          const limit = parseInt(limits[selectedOffer.id]);
-          if (limit > 0 && selectedOffer.claims >= limit) {
-            // Find the next available non-exhausted offer in the sorted list
-            let found = false;
-            for (let i = 1; i < sortedOffers.length; i++) {
-              const nextIndex = (config.pointer + i) % sortedOffers.length;
-              const nextOffer = sortedOffers[nextIndex];
-              if (
-                limits[nextOffer.id] === undefined ||
-                limits[nextOffer.id] === null ||
-                nextOffer.claims < parseInt(limits[nextOffer.id]) ||
-                parseInt(limits[nextOffer.id]) === 0
-              ) {
-                finalSelectedOffer = nextOffer;
-                // Advance past the chosen offer for better progression
-                nextPointer = (nextIndex + 1) % sortedOffers.length;
-                found = true;
-                break;
-              }
-            }
-            // If all exhausted, fallback happens implicitly by keeping the current one or returning fallback
-            if (!found && sortedOffers.length > 0) {
-              return this.getFallbackOffer(config);
+        if (isExhausted(selectedOffer)) {
+          let found = false;
+          for (let offset = 1; offset < ordered.length; offset++) {
+            const index = (selectedIndex + offset) % ordered.length;
+            if (!isExhausted(ordered[index])) {
+              selectedOffer = ordered[index];
+              nextPointer = (index + 1) % ordered.length;
+              found = true;
+              break;
             }
           }
+          if (!found) {
+            return this.getFallbackOffer(config);
+          }
         }
-      } catch (e) {
-        console.error('Failed to process scarcity logic', e);
       }
     }
 
@@ -247,26 +124,26 @@ export class StorefrontService {
       data: {
         type: 'SCAN',
         description: `Storefront Scan: ${location.name}`,
-        offerId: finalSelectedOffer.id,
+        offerId: selectedOffer.id,
         interestScore: 'low',
       },
     });
 
     await this.prisma.offer.update({
-      where: { id: finalSelectedOffer.id },
+      where: { id: selectedOffer.id },
       data: { scans: { increment: 1 } },
     });
 
-    // Atomically advance the pointer. The `pointer` in the WHERE clause makes the
-    // update conditional on the pointer value we read, so two concurrent requests
-    // can't both succeed in writing different values (optimistic concurrency).
-    await this.prisma.rotatorConfig.updateMany({
-      where: { id: config.id, pointer: config.pointer },
-      data: { pointer: nextPointer },
-    });
+    if (config.type !== ROTATION_STRATEGIES.RANDOM) {
+      // Optimistic concurrency: only advance if the pointer is unchanged.
+      await this.prisma.rotatorConfig.updateMany({
+        where: { id: config.id, pointer: config.pointer },
+        data: { pointer: nextPointer },
+      });
+    }
 
     return {
-      offer: finalSelectedOffer,
+      offer: this.toPublicOffer(selectedOffer),
       location: {
         id: location.id,
         name: location.name,
@@ -284,13 +161,21 @@ export class StorefrontService {
 
     // Redemption codes are sensitive entitlements; never expose them via the
     // public storefront endpoint.
-    const { redemptionCode, ...publicOffer } = offer;
-    return publicOffer;
+    return this.toPublicOffer(offer);
   }
 
-  async trackAction(locationId: string, offerId: string, type: string) {
+  async trackAction(
+    locationId: string,
+    offerId: string,
+    type: string,
+    context: TrackContext = {},
+  ) {
     if (!ALLOWED_TRACK_TYPES.has(type)) {
       throw new BadRequestException(`Unsupported engagement type: ${type}`);
+    }
+
+    if (type === 'QUICK_CLAIM' && !FEATURES.leadCapture) {
+      throw new BadRequestException('Lead capture is currently disabled');
     }
 
     const offer = await this.prisma.offer.findUnique({
@@ -300,7 +185,18 @@ export class StorefrontService {
       throw new BadRequestException('Offer not found');
     }
 
-    // Increment the specific stat on the offer
+    if (context.email !== undefined && context.email !== '') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(context.email)) {
+        throw new BadRequestException('Invalid email address');
+      }
+    }
+    if (context.phone !== undefined && context.phone !== '') {
+      if (!/^[+()\d\s-]{6,20}$/.test(context.phone)) {
+        throw new BadRequestException('Invalid phone number');
+      }
+    }
+
+    // Increment the specific stat on the offer.
     if (type === 'CLAIM' || type === 'REDEMPTION') {
       await this.prisma.offer.update({
         where: { id: offerId },
@@ -308,15 +204,318 @@ export class StorefrontService {
       });
     }
 
-    // Record the activity
+    const metadata =
+      type === 'QUICK_CLAIM' || context.duration !== undefined
+        ? JSON.stringify({
+            ...(context.email ? { email: context.email } : {}),
+            ...(context.phone ? { phone: context.phone } : {}),
+            ...(context.duration !== undefined
+              ? { duration: context.duration }
+              : {}),
+          })
+        : null;
+
     return this.prisma.activity.create({
       data: {
         type,
-        description: `${type} event at location ${locationId}`,
+        description:
+          type === 'QUICK_CLAIM'
+            ? `Lead captured for offer ${offerId}`
+            : `${type} event at location ${locationId}`,
         offerId,
         interestScore: type === 'SCAN' ? 'low' : 'high',
+        metadata,
       },
     });
+  }
+
+  private async findLocation(locationIdOrSlug: string) {
+    let location = await this.prisma.location
+      .findUnique({
+        where: { id: locationIdOrSlug },
+        include: { rotatorConfig: true },
+      })
+      .catch(() => null);
+
+    if (!location) {
+      location = await this.prisma.location
+        .findUnique({
+          where: { slug: locationIdOrSlug },
+          include: { rotatorConfig: true },
+        })
+        .catch(() => null);
+    }
+
+    return location;
+  }
+
+  /**
+   * Filter approved/date-valid offers and enforce "No Payment = No Visibility"
+   * using the business ID where available.
+   */
+  private async getEligibleOffers() {
+    const now = new Date();
+
+    const rawValidOffers = await this.prisma.offer.findMany({
+      where: {
+        status: OFFER_STATUS.APPROVED,
+        startDate: { lte: now },
+        endDate: { gte: now },
+      },
+    });
+
+    if (rawValidOffers.length === 0) return [];
+
+    const businessIds = [
+      ...new Set(
+        rawValidOffers
+          .map((o) => o.businessId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const legacyNames = [
+      ...new Set(
+        rawValidOffers
+          .filter((o) => !o.businessId)
+          .map((o) => o.businessName),
+      ),
+    ];
+
+    const profiles = await this.prisma.businessProfile.findMany({
+      where: {
+        OR: [
+          ...(businessIds.length ? [{ id: { in: businessIds } }] : []),
+          ...(legacyNames.length ? [{ name: { in: legacyNames } }] : []),
+        ],
+      },
+      select: {
+        id: true,
+        name: true,
+        subscriptionStatus: true,
+        planExpiresAt: true,
+        user: {
+          select: {
+            membership: {
+              select: {
+                isActive: true,
+                expiresAt: true,
+                planVariant: { select: { configuration: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const profilesById = new Map(profiles.map((p) => [p.id, p]));
+    const profilesByName = new Map(
+      profiles.map((p) => [p.name, p]),
+    );
+
+    const lockedOut = new Set<string>();
+    const priorityBoosted = new Set<string>();
+
+    for (const offer of rawValidOffers) {
+      const profile = offer.businessId
+        ? profilesById.get(offer.businessId)
+        : profilesByName.get(offer.businessName);
+
+      // Legacy/unlinked offers are not locked out; there is no billing record
+      // to evaluate yet.
+      if (!profile) continue;
+
+      let isLocked =
+        profile.subscriptionStatus !== SUBSCRIPTION_STATUS.ACTIVE ||
+        (profile.planExpiresAt !== null && profile.planExpiresAt < now);
+
+      if (profile.user?.membership) {
+        const membership = profile.user.membership;
+        if (
+          !membership.isActive ||
+          (membership.expiresAt && membership.expiresAt < now)
+        ) {
+          isLocked = true;
+        }
+
+        const configuration = this.parseJson<any>(
+          membership.planVariant?.configuration,
+        );
+        if (configuration?.featureFlags?.priorityBoost === true) {
+          priorityBoosted.add(profile.id);
+        }
+      }
+
+      if (isLocked) lockedOut.add(profile.id);
+    }
+
+    const validOffers = rawValidOffers.filter((offer) => {
+      const profile = offer.businessId
+        ? profilesById.get(offer.businessId)
+        : profilesByName.get(offer.businessName);
+      return !profile || !lockedOut.has(profile.id);
+    });
+
+    return validOffers.map((offer) => {
+      const profile = offer.businessId
+        ? profilesById.get(offer.businessId)
+        : profilesByName.get(offer.businessName);
+      if (profile && priorityBoosted.has(profile.id)) {
+        return { ...offer, rotationWeight: 2 };
+      }
+      return { ...offer, rotationWeight: 1 };
+    });
+  }
+
+  private orderPool(offers: any[], config: any): any[] {
+    const weights = this.parseJson<Record<string, number>>(config.weights);
+    const withWeights = offers.map((offer) => ({
+      offer,
+      weight:
+        Math.max(1, Number(weights[offer.id] || 1)) *
+        (offer.rotationWeight || 1),
+    }));
+
+    let sequence: string[] = [];
+    try {
+      sequence = JSON.parse(config.offerSequence || '[]');
+      if (!Array.isArray(sequence)) sequence = [];
+    } catch {
+      sequence = [];
+    }
+
+    const sequenceOffers = sequence
+      .map((id) => withWeights.find((entry) => entry.offer.id === id))
+      .filter((entry): entry is { offer: any; weight: number } => !!entry);
+
+    const others = withWeights
+      .filter((entry) => !sequence.includes(entry.offer.id))
+      .sort((a, b) => {
+        if (a.offer.isPremium !== b.offer.isPremium) {
+          return a.offer.isPremium ? -1 : 1;
+        }
+        return b.offer.createdAt.getTime() - a.offer.createdAt.getTime();
+      });
+
+    const ordered = [...sequenceOffers, ...others];
+
+    if (config.type === ROTATION_STRATEGIES.SPLIT) {
+      return ordered.flatMap((entry) =>
+        Array.from({ length: entry.weight }, () => entry.offer),
+      );
+    }
+
+    if (config.type === ROTATION_STRATEGIES.RANDOM) {
+      return this.weightedShuffle(ordered);
+    }
+
+    if (config.type === ROTATION_STRATEGIES.SCARCITY) {
+      const limits = this.parseJson<Record<string, number | string>>(
+        config.scarcityLimits,
+      );
+      return ordered
+        .filter((entry) => {
+          const rawLimit = limits[entry.offer.id];
+          if (rawLimit === undefined || rawLimit === null) return true;
+          const limit = Number(rawLimit);
+          if (!Number.isFinite(limit) || limit <= 0) return true;
+          return entry.offer.claims < limit;
+        })
+        .map((entry) => entry.offer);
+    }
+
+    return ordered.map((entry) => entry.offer);
+  }
+
+  private weightedShuffle(
+    entries: Array<{ offer: any; weight: number }>,
+  ): any[] {
+    const remaining = [...entries];
+    const result: any[] = [];
+
+    while (remaining.length > 0) {
+      const total = remaining.reduce((sum, entry) => sum + entry.weight, 0);
+      let cursor = Math.random() * total;
+      let index = remaining.length - 1;
+      for (let i = 0; i < remaining.length; i++) {
+        cursor -= remaining[i].weight;
+        if (cursor < 0) {
+          index = i;
+          break;
+        }
+      }
+      result.push(remaining[index].offer);
+      remaining.splice(index, 1);
+    }
+
+    return result;
+  }
+
+  private pickWeighted(offers: any[]): any {
+    const total = offers.reduce(
+      (sum, offer) => sum + (offer.rotationWeight || 1),
+      0,
+    );
+    let cursor = Math.random() * total;
+    for (const offer of offers) {
+      cursor -= offer.rotationWeight || 1;
+      if (cursor < 0) return offer;
+    }
+    return offers[offers.length - 1];
+  }
+
+  private toPublicOffer(offer: any) {
+    const {
+      redemptionCode: _redemptionCode,
+      rejectionReason: _rejectionReason,
+      rotationWeight: _rotationWeight,
+      ...publicOffer
+    } = offer;
+    return publicOffer;
+  }
+
+  private parseJson<T>(value?: string | null): T {
+    try {
+      return JSON.parse(value || '{}') as T;
+    } catch {
+      return {} as T;
+    }
+  }
+
+  private getFallbackPool(location?: any) {
+    const fallback = this.getFallbackOffer(location?.rotatorConfig);
+
+    if ('offer' in fallback) {
+      return {
+        offers: [fallback.offer],
+        location: fallback.location,
+        exposureType: 'fallback',
+      };
+    }
+
+    // Custom-link fallback: expose it as a synthetic redirect offer.
+    return {
+      offers: [
+        {
+          id: 'fallback-link',
+          businessName: 'MCOMLINKS',
+          headline: 'Continue to our partner',
+          description: 'You are being redirected.',
+          imageUrl: '',
+          ctaLabel: 'Continue',
+          ctaType: 'redirect',
+          leadDestination: fallback.url,
+          status: 'approved',
+          startDate: new Date(),
+          endDate: new Date('2099-12-31'),
+        },
+      ],
+      location: {
+        id: location?.id || 'unknown',
+        name: location?.name || 'MCOMLINKS',
+        campaignName: location?.campaignName || 'Universal Discovery',
+      },
+      exposureType: 'fallback',
+    };
   }
 
   private getFallbackOffer(config?: any) {

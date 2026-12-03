@@ -43,8 +43,14 @@ export class AdminOffersService {
   }
 
   async createGlobalOffer(data: CreateGlobalOfferDto) {
+    const business = await this.prisma.businessProfile.findFirst({
+      where: { name: data.businessName },
+      select: { id: true },
+    });
+
     const offer = await this.prisma.offer.create({
       data: {
+        businessId: business?.id || null,
         businessName: data.businessName,
         headline: data.headline,
         description: data.description,
@@ -65,9 +71,7 @@ export class AdminOffersService {
         visibility: data.visibility as any,
         targetPostcode: data.targetPostcode,
         isPremium: data.isPremium || false,
-        ...(data.seasonId
-          ? { season: { connect: { id: data.seasonId } } }
-          : {}),
+        seasonId: data.seasonId || null,
       },
     });
 
@@ -158,10 +162,12 @@ export class AdminOffersService {
     const offer = await this.prisma.offer.findUnique({ where: { id } });
     if (!offer) throw new NotFoundException('Offer not found');
 
-    // Billing state lives on the business profile. Offers are correlated to
-    // their business by name (existing platform convention).
+    // Billing state lives on the business profile. Prefer the stable ID and
+    // fall back to the legacy name only for rows that have not been backfilled.
     const updated = await this.prisma.businessProfile.updateMany({
-      where: { name: offer.businessName },
+      where: offer.businessId
+        ? { id: offer.businessId }
+        : { name: offer.businessName },
       data: { subscriptionStatus: status },
     });
 

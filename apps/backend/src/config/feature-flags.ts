@@ -1,0 +1,25 @@
+/**
+ * Phase 0 feature flags.
+ *
+ * Flags are environment-controlled so a change can be disabled without a code
+ * revert. Defaults are the safe production behaviour.
+ */
+function envBool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  return !['false', '0', 'off', 'no'].includes(raw.toLowerCase());
+}
+
+export const FEATURES = {
+  /** Scope offer reads/writes by businessId (legacy name fallback allowed). */
+  businessIdScoping: envBool('FEATURE_BUSINESS_ID_SCOPING', true),
+
+  /** Include QUICK_CLAIM lead capture in the tracking contract. */
+  leadCapture: envBool('FEATURE_LEAD_CAPTURE', true),
+};
+
+export type FeatureName = keyof typeof FEATURES;
+
+export function isFeatureEnabled(feature: FeatureName): boolean {
+  return FEATURES[feature];
+}

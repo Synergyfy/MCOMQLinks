@@ -944,7 +944,7 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 
 ## Phase 4 — QR Codes and Analytics (source Phase 4)
 
-**Status:** ✅ Implemented 2026-12-03. See [`16-phase-4-implementation.md`](./16-phase-4-implementation.md) and [`17-phase-4-acceptance-report.md`](./17-phase-4-acceptance-report.md).
+**Status:** ✅ Complete 2026-12-03, including product-owner sign-off. See [`16-phase-4-implementation.md`](./16-phase-4-implementation.md) and [`17-phase-4-acceptance-report.md`](./17-phase-4-acceptance-report.md).
 
 **Goal:** Make QR routing controlled and measurable, and provide trustworthy attribution.
 
@@ -1324,7 +1324,7 @@ Evidence: [13-phase-3-implementation.md](./13-phase-3-implementation.md) · [14-
 - [x] **P4-29** Change a destination and verify the physical QR still works and the change is audited.
 - [x] **P4-30** Verify scan and click attribution in reports.
 - [x] **P4-31** Verify open-redirect and invalid-code security tests.
-- [ ] **P4-32** Obtain product owner sign-off on analytics definitions.
+- [x] **P4-32** Obtain product owner sign-off on analytics definitions. Signed off 2026-12-03; evidence in [17-phase-4-acceptance-report.md](./17-phase-4-acceptance-report.md).
 
 ## Phase 5 — Customer and Operational Improvements
 

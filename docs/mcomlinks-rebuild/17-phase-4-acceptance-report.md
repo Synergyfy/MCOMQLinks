@@ -12,8 +12,8 @@
 **Phase 4 implementation checks passed** across schema, resolver, tracking,
 analytics, permissions, privacy, builds and browser surfaces.
 
-**P4-32** — product-owner sign-off on the analytics metric definitions — remains
-an approval gate. The definitions are recorded in
+**P4-32** — product-owner sign-off on the analytics metric definitions — was
+**approved 2026-12-03**. The definitions are recorded in
 [`16-phase-4-implementation.md`](./16-phase-4-implementation.md) and
 [`15-phase-4-implementation-plan.md`](./15-phase-4-implementation-plan.md) §9.2.
 
@@ -160,7 +160,7 @@ Seed totals after reset:
 | Item | Status |
 |---|---|
 | Phase 4 implementation | ✅ Complete 2026-12-03 |
-| P4-32 analytics metric definitions | ⏳ Awaiting product-owner sign-off |
+| P4-32 analytics metric definitions | ✅ Approved 2026-12-03 |
 
 The metric definitions are:
 
@@ -179,7 +179,6 @@ The metric definitions are:
 
 ## 8. Open items
 
-- Product-owner sign-off on the metric definitions (P4-32).
 - Optional signed partner conversion webhook remains behind
   `FEATURE_CONVERSION_WEBHOOK=false`.
 - Shared rate-limit store and multi-instance cache invalidation remain Phase 6.

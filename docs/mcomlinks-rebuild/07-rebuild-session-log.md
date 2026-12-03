@@ -414,7 +414,7 @@ Delivered:
 Evidence: [16-phase-4-implementation.md](./16-phase-4-implementation.md) ·
 [17-phase-4-acceptance-report.md](./17-phase-4-acceptance-report.md).
 
-P4-32 (product-owner sign-off on metric definitions) remains an approval gate.
+P4-32 (product-owner sign-off on metric definitions) was approved 2026-12-03.
 
 ## 8. Remaining work
 
@@ -434,7 +434,7 @@ the completion addendum above.
 
 - Phase 2: High Street Rotator — complete
 - Phase 3: Campaigns — complete, including product-owner sign-off
-- Phase 4: QR codes and analytics — implementation complete; P4-32 sign-off pending
+- Phase 4: QR codes and analytics — complete, including product-owner sign-off
 - Phase 5: Customer and operational improvements
 - Phase 6: Launch readiness
 

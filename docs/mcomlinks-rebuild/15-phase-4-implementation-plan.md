@@ -1,6 +1,6 @@
 # Phase 4 — QR Codes and Analytics Implementation Plan
 
-- **Status:** ✅ Implemented — 2026-12-03 (acceptance evidence in [`17-phase-4-acceptance-report.md`](./17-phase-4-acceptance-report.md))
+- **Status:** ✅ Complete — 2026-12-03, including P4-32 sign-off (evidence in [`17-phase-4-acceptance-report.md`](./17-phase-4-acceptance-report.md))
 - **Date:** 2026-12-03
 - **Scope:** Phase 4 of [`02-rebuild-context-roadmap-and-todo.md`](./02-rebuild-context-roadmap-and-todo.md)
 - **Implementation:** [`16-phase-4-implementation.md`](./16-phase-4-implementation.md)

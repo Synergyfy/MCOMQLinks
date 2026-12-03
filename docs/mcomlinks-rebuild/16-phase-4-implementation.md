@@ -1,6 +1,6 @@
 # Phase 4 — QR Codes and Analytics Implementation Record
 
-- **Status:** ✅ Implementation complete — 2026-12-03
+- **Status:** ✅ Complete — 2026-12-03, including product-owner sign-off on metric definitions
 - **Plan:** [`15-phase-4-implementation-plan.md`](./15-phase-4-implementation-plan.md)
 - **Acceptance:** [`17-phase-4-acceptance-report.md`](./17-phase-4-acceptance-report.md)
 - **Scope:** Phase 4 of [`02-rebuild-context-roadmap-and-todo.md`](./02-rebuild-context-roadmap-and-todo.md)
@@ -288,7 +288,6 @@ Evidence is recorded in [`17-phase-4-acceptance-report.md`](./17-phase-4-accepta
 
 ## 9. Known follow-ups
 
-- **P4-32:** product-owner sign-off on the analytics definitions is pending.
 - The optional signed partner conversion webhook is reserved by the
   `FEATURE_CONVERSION_WEBHOOK` flag but is not enabled.
 - Agent/Account Manager report filtering remains intentionally out of scope

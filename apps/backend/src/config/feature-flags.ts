@@ -28,6 +28,18 @@ export const FEATURES = {
 
   /** Phase 3 public brand campaign experiences. */
   brandCampaigns: envBool('FEATURE_BRAND_CAMPAIGNS', true),
+
+  /** Phase 4 managed QR codes and the /q resolver. */
+  managedQr: envBool('FEATURE_MANAGED_QR', true),
+
+  /** Phase 4 canonical TrackingEvent writes. */
+  trackingEvents: envBool('FEATURE_TRACKING_EVENTS', true),
+
+  /** Phase 4 reporting surfaces. */
+  analyticsV2: envBool('FEATURE_ANALYTICS_V2', true),
+
+  /** Phase 4 signed partner conversion webhook. */
+  conversionWebhook: envBool('FEATURE_CONVERSION_WEBHOOK', false),
 };
 
 export type FeatureName = keyof typeof FEATURES;

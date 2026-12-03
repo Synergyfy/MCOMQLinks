@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import AdminLayout from '../../components/AdminLayout'
 import LoadingScreen from '../LoadingScreen'
 import { api } from '../../api/apiClient'
+import { apiAssetUrl } from '../../api/tracking'
 
 interface RotatorSummary {
     id: string
@@ -461,23 +462,20 @@ export default function RotatorManager() {
         void navigator.clipboard.writeText(value)
     }
 
-    const downloadQR = async (slug: string) => {
-        const url = `https://api.qrserver.com/v1/create-qr-code/?size=1000x1000&data=${encodeURIComponent(`${window.location.origin}/h/${slug}`)}`
+    const downloadQR = async (slug: string, highStreetId?: string) => {
         try {
-            const response = await fetch(url)
-            const blob = await response.blob()
-            const blobUrl = window.URL.createObjectURL(blob)
-            const link = document.createElement('a')
-            link.href = blobUrl
-            link.download = `QR_high_street_${slug}.png`
-            document.body.appendChild(link)
-            link.click()
-            document.body.removeChild(link)
-            window.URL.revokeObjectURL(blobUrl)
-        } catch (error) {
-            console.error('QR download failed', error)
-            window.open(url, '_blank')
+            const response = await api.get<any>(
+                `/admin/qr-codes?highStreetId=${encodeURIComponent(highStreetId || '')}&limit=1`,
+            )
+            const managed = response?.items?.[0]
+            if (managed?.artworkPngPath) {
+                window.open(apiAssetUrl(managed.artworkPngPath), '_blank')
+                return
+            }
+        } catch {
+            // fall through to the legacy link
         }
+        window.open(`${window.location.origin}/h/${slug}`, '_blank')
     }
 
     const runFallbackTest = async () => {
@@ -734,7 +732,7 @@ export default function RotatorManager() {
                                             <button
                                                 className="db-btn db-btn-ghost"
                                                 style={{ fontSize: '0.72rem' }}
-                                                onClick={() => void downloadQR(detail.slug)}
+                                                onClick={() => void downloadQR(detail.slug, detail.id)}
                                             >
                                                 Download QR
                                             </button>

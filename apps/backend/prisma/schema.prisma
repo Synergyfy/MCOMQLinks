@@ -50,6 +50,10 @@ model Activity {
   groupId           String?
   campaignId        String?
   brandId           String?
+  // Phase 4 legacy projection. Canonical attribution lives on TrackingEvent.
+  qrCodeId          String?
+  dynamicLinkId     String?
+  destinationUrl    String?
   sessionId         String?
   createdAt         DateTime @default(now())
 
@@ -62,6 +66,165 @@ model Activity {
   @@index([groupId, type, createdAt])
   @@index([campaignId, type, createdAt])
   @@index([brandId, type, createdAt])
+  @@index([qrCodeId, type, createdAt])
+  @@index([dynamicLinkId, createdAt])
+  @@index([sessionId, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Phase 4: managed QR codes, dynamic destinations and attribution
+// ---------------------------------------------------------------------------
+
+model QRCode {
+  id                   String   @id @default(uuid())
+  publicCode           String   @unique
+  // Optional deterministic key used by backfill/seed. Production QR codes use
+  // a crypto-random publicCode and may leave this null.
+  sourceKey            String?  @unique
+  label                String
+  destinationType      String // HIGH_STREET | GROUP | BUSINESS_CAMPAIGN | BRAND_CAMPAIGN | OFFER
+  // Target columns are intentionally scalar: a scan must remain readable even
+  // if the target is archived later. Live target validation happens in QrService.
+  highStreetId         String?
+  groupId              String?
+  campaignId           String?
+  brandId              String?
+  promotionalItemId    String?
+  assignedBusinessId   String?
+  status               String   @default("draft") // draft | active | paused | retired
+  currentDynamicLinkId String?  @unique
+  currentDynamicLink   DynamicLink? @relation("QRCodeCurrentLink", fields: [currentDynamicLinkId], references: [id], onDelete: SetNull)
+  links                DynamicLink[] @relation("QRCodeLinks")
+  scanCount            Int      @default(0)
+  lastScanAt           DateTime?
+  createdById          String?
+  activatedById        String?
+  activatedAt          DateTime?
+  pausedAt             DateTime?
+  pauseReason          String?
+  retiredAt            DateTime?
+  metadata             String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([status])
+  @@index([destinationType, status])
+  @@index([highStreetId, status])
+  @@index([groupId, status])
+  @@index([campaignId, status])
+  @@index([brandId, status])
+  @@index([promotionalItemId])
+  @@index([assignedBusinessId, status])
+}
+
+model DynamicLink {
+  id              String   @id @default(uuid())
+  qrCodeId        String?
+  qrCode          QRCode?  @relation("QRCodeLinks", fields: [qrCodeId], references: [id], onDelete: Cascade)
+  currentFor      QRCode?  @relation("QRCodeCurrentLink")
+  version         Int      @default(1)
+  targetType      String
+  targetId        String
+  destinationPath String
+  status          String   @default("active") // active | superseded | retired
+  fallbackPath    String?
+  reason          String?
+  createdById     String?
+  createdAt       DateTime @default(now())
+
+  @@unique([qrCodeId, version])
+  @@index([qrCodeId, status])
+}
+
+model TrackingEvent {
+  id                String   @id @default(uuid())
+  eventKey          String?  @unique
+  eventType         String
+  occurredAt        DateTime @default(now())
+  sessionId         String?
+  customerId        String?
+  businessId        String?
+  highStreetId      String?
+  rotatorId         String?
+  rotatorItemId     String?
+  promotionalItemId String?
+  offerId           String?
+  campaignId        String?
+  groupId           String?
+  brandId           String?
+  qrCodeId          String?
+  dynamicLinkId     String?
+  destinationUrl    String?
+  device            String?
+  userAgentHash     String?
+  ipHash            String?
+  consentState      String   @default("unknown") // unknown | granted | denied
+  consentVersion    String?
+  metadata          String?
+  legacyActivityId  String?  @unique
+  createdAt         DateTime @default(now())
+
+  @@index([eventType, occurredAt])
+  @@index([businessId, eventType, occurredAt])
+  @@index([highStreetId, eventType, occurredAt])
+  @@index([rotatorId, eventType, occurredAt])
+  @@index([campaignId, eventType, occurredAt])
+  @@index([groupId, eventType, occurredAt])
+  @@index([brandId, eventType, occurredAt])
+  @@index([qrCodeId, eventType, occurredAt])
+  @@index([promotionalItemId, eventType, occurredAt])
+  @@index([rotatorItemId, eventType, occurredAt])
+  @@index([sessionId, occurredAt])
+  @@index([occurredAt])
+}
+
+model Lead {
+  id                String   @id @default(uuid())
+  businessId        String?
+  promotionalItemId String?
+  offerId           String?
+  campaignId        String?
+  qrCodeId          String?
+  trackingEventId   String?  @unique
+  name              String?
+  email             String?
+  phone             String?
+  consentState      String   @default("granted")
+  consentVersion    String?
+  status            String   @default("new") // new | contacted | qualified | converted | invalid | withdrawn
+  source            String   @default("CLAIM") // CLAIM | QUICK_CLAIM | MANUAL
+  metadata          String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([businessId, createdAt])
+  @@index([campaignId, createdAt])
+  @@index([qrCodeId, createdAt])
+  @@index([status, createdAt])
+}
+
+model Conversion {
+  id                String   @id @default(uuid())
+  businessId        String?
+  campaignId        String?
+  promotionalItemId String?
+  offerId           String?
+  leadId            String?
+  qrCodeId          String?
+  trackingEventId   String?  @unique
+  status            String   @default("confirmed") // confirmed | reversed
+  valueCents        Int?
+  currency          String   @default("GBP")
+  source            String   @default("MANUAL") // REDEMPTION | MANUAL | WEBHOOK
+  externalReference String?
+  occurredAt        DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([source, externalReference])
+  @@index([businessId, occurredAt])
+  @@index([campaignId, occurredAt])
+  @@index([status, occurredAt])
 }
 
 model Offer {

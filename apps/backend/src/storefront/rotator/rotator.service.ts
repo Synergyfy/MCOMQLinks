@@ -13,6 +13,7 @@ import {
   type RotationStrategy,
 } from '../../common/domain.constants';
 import { RotatorCacheService } from './rotator-cache.service';
+import { TrackingService } from '../../tracking/tracking.service';
 import { FEATURES } from '../../config/feature-flags';
 import {
   orderItems,
@@ -296,6 +297,7 @@ export class RotatorService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cache: RotatorCacheService,
+    private readonly tracking: TrackingService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -916,10 +918,11 @@ export class RotatorService {
         });
       }
 
-      await tx.activity.create({
-        data: {
-          type: 'IMPRESSION',
-          description: `Rotator impression: ${definition.context.name}`,
+      await this.tracking.record(
+        {
+          eventType: 'IMPRESSION',
+          activityType: 'IMPRESSION',
+          activityDescription: `Rotator impression: ${definition.context.name}`,
           offerId: selected.content.legacyOfferId,
           businessId: selected.businessId,
           highStreetId: definition.highStreet?.id ?? null,
@@ -934,7 +937,8 @@ export class RotatorService {
           device: tracking?.device ?? 'Unknown',
           interestScore: 'low',
         },
-      });
+        tx,
+      );
 
       return {
         item: selected,
@@ -1202,10 +1206,11 @@ export class RotatorService {
         }
       }
 
-      return tx.activity.create({
-        data: {
-          type,
-          description: this.activityDescription(type, definition, item),
+      return this.tracking.record(
+        {
+          eventType: this.tracking.normalizeType(type),
+          activityType: type,
+          activityDescription: this.activityDescription(type, definition, item),
           offerId: legacyOfferId,
           businessId,
           highStreetId: definition?.highStreet?.id ?? null,
@@ -1219,13 +1224,19 @@ export class RotatorService {
           sessionId: context.sessionId ?? null,
           visitorId: context.visitorId ?? 'Anonymous',
           device: context.device ?? 'Unknown',
-          interestScore: type === 'IMPRESSION' || type === 'SCAN' ? 'low' : 'high',
-          metadata,
+          interestScore:
+            type === 'IMPRESSION' || type === 'SCAN' ? 'low' : 'high',
+          metadata: this.parseJson<Record<string, unknown>>(metadata) ?? undefined,
         },
-      });
+        tx,
+      );
     });
 
-    return { id: activity.id, type, offerId: legacyOfferId };
+    return {
+      id: activity.id,
+      type: activity.eventType,
+      offerId: activity.offerId ?? legacyOfferId,
+    };
   }
 
   // -------------------------------------------------------------------------

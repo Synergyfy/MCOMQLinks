@@ -944,6 +944,8 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 
 ## Phase 4 — QR Codes and Analytics (source Phase 4)
 
+**Status:** ✅ Implemented 2026-12-03. See [`16-phase-4-implementation.md`](./16-phase-4-implementation.md) and [`17-phase-4-acceptance-report.md`](./17-phase-4-acceptance-report.md).
+
 **Goal:** Make QR routing controlled and measurable, and provide trustworthy attribution.
 
 **Scope:**
@@ -1282,46 +1284,46 @@ Evidence: [13-phase-3-implementation.md](./13-phase-3-implementation.md) · [14-
 
 ### QR and dynamic links
 
-- [ ] **P4-01** Add `QRCode`, `DynamicLink` and destination-history/audit models.
-- [ ] **P4-02** Add Admin QR list, create, label, assign destination and artwork download.
-- [ ] **P4-03** Add activate, pause, retire and test-destination actions.
-- [ ] **P4-04** Implement `/q/:publicCode` resolver with scan recording.
-- [ ] **P4-05** Implement safe fallback for paused/retired/invalid codes.
-- [ ] **P4-06** Enforce destination allowlisting and prevent open redirects.
-- [ ] **P4-07** Audit every destination change with actor and before/after.
-- [ ] **P4-08** Add scan and click statistics per QR code.
-- [ ] **P4-09** Migrate existing location QR links to managed QR records.
-- [ ] **P4-10** Keep `/r/:locationId` as a deterministic legacy redirect.
+- [x] **P4-01** Add `QRCode`, `DynamicLink` and destination-history/audit models.
+- [x] **P4-02** Add Admin QR list, create, label, assign destination and artwork download.
+- [x] **P4-03** Add activate, pause, retire and test-destination actions.
+- [x] **P4-04** Implement `/q/:publicCode` resolver with scan recording.
+- [x] **P4-05** Implement safe fallback for paused/retired/invalid codes.
+- [x] **P4-06** Enforce destination allowlisting and prevent open redirects.
+- [x] **P4-07** Audit every destination change with actor and before/after.
+- [x] **P4-08** Add scan and click statistics per QR code.
+- [x] **P4-09** Migrate existing location QR links to managed QR records.
+- [x] **P4-10** Keep `/r/:locationId` as a deterministic legacy redirect.
 
 ### Event tracking
 
-- [ ] **P4-11** Add `TrackingEvent` model and ingestion endpoint(s).
-- [ ] **P4-12** Record `QR_SCAN`, `IMPRESSION`, `OFFER_VIEW`, `CLICK`, `LEAD`, `REDEMPTION` and `CONVERSION`.
-- [ ] **P4-13** Add session ID handling and optional customer ID.
-- [ ] **P4-14** Add consent state and privacy-safe metadata.
-- [ ] **P4-15** Add event validation and rate limiting.
-- [ ] **P4-16** Add `Lead` model and capture flow where required.
-- [ ] **P4-17** Add `Conversion` model and integration/confirmation mechanism.
-- [ ] **P4-18** Migrate historical `Activity` rows where practical and preserve legacy reporting.
+- [x] **P4-11** Add `TrackingEvent` model and ingestion endpoint(s).
+- [x] **P4-12** Record `QR_SCAN`, `IMPRESSION`, `OFFER_VIEW`, `CLICK`, `LEAD`, `REDEMPTION` and `CONVERSION`.
+- [x] **P4-13** Add session ID handling and optional customer ID.
+- [x] **P4-14** Add consent state and privacy-safe metadata.
+- [x] **P4-15** Add event validation and rate limiting.
+- [x] **P4-16** Add `Lead` model and capture flow where required.
+- [x] **P4-17** Add `Conversion` model and integration/confirmation mechanism.
+- [x] **P4-18** Migrate historical `Activity` rows where practical and preserve legacy reporting.
 
 ### Reporting
 
-- [ ] **P4-19** Build business performance dashboard with impressions, views, clicks, leads and confirmed sales.
-- [ ] **P4-20** Build admin network analytics with all required filters.
-- [ ] **P4-21** Add breakdowns by item, rotator, campaign and QR code.
-- [ ] **P4-22** Add date-range and city/borough/high-street/group/brand filters.
-- [ ] **P4-23** Add CSV export.
-- [ ] **P4-24** Add clear metric definitions in the UI and docs.
-- [ ] **P4-25** Add tests for attribution and denominator correctness.
-- [ ] **P4-26** Verify no impressions are presented as unique customers.
-- [ ] **P4-27** Verify external sales are only shown as attributed when a confirmation mechanism exists.
+- [x] **P4-19** Build business performance dashboard with impressions, views, clicks, leads and confirmed sales.
+- [x] **P4-20** Build admin network analytics with all required filters.
+- [x] **P4-21** Add breakdowns by item, rotator, campaign and QR code.
+- [x] **P4-22** Add date-range and city/borough/high-street/group/brand filters.
+- [x] **P4-23** Add CSV export.
+- [x] **P4-24** Add clear metric definitions in the UI and docs.
+- [x] **P4-25** Add tests for attribution and denominator correctness.
+- [x] **P4-26** Verify no impressions are presented as unique customers.
+- [x] **P4-27** Verify external sales are only shown as attributed when a confirmation mechanism exists.
 
 ### Phase 4 verification
 
-- [ ] **P4-28** Scan a High Street QR, a group QR, a business campaign QR and a brand QR; verify each resolves correctly.
-- [ ] **P4-29** Change a destination and verify the physical QR still works and the change is audited.
-- [ ] **P4-30** Verify scan and click attribution in reports.
-- [ ] **P4-31** Verify open-redirect and invalid-code security tests.
+- [x] **P4-28** Scan a High Street QR, a group QR, a business campaign QR and a brand QR; verify each resolves correctly.
+- [x] **P4-29** Change a destination and verify the physical QR still works and the change is audited.
+- [x] **P4-30** Verify scan and click attribution in reports.
+- [x] **P4-31** Verify open-redirect and invalid-code security tests.
 - [ ] **P4-32** Obtain product owner sign-off on analytics definitions.
 
 ## Phase 5 — Customer and Operational Improvements

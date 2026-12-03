@@ -8,7 +8,7 @@
 // not re-roll the rotator when going back.
 
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useParams } from 'react-router-dom'
+import { useLocation, useParams, useSearchParams } from 'react-router-dom'
 import type { Offer } from '../types'
 import { fallbackOffer } from '../constants/fallbackOffer'
 import StorefrontHeader from '../components/StorefrontHeader'
@@ -19,6 +19,13 @@ import StorefrontFooter from '../components/StorefrontFooter'
 import LoadingScreen from './LoadingScreen'
 import FallbackPage from './FallbackPage'
 import {
+    getAttribution,
+    getOrCreateSessionId,
+    setAttribution,
+    setSessionId,
+    trackPublicEvent,
+} from '../api/tracking'
+import {
     fetchRotatorNext,
     toStorefrontOffer,
     type HighStreetFallback,
@@ -27,29 +34,13 @@ import {
     type StorefrontContext,
 } from '../api/storefront'
 
-const SESSION_KEY = 'mcom-storefront-session'
-
-function getSessionId(): string {
-    try {
-        const existing = sessionStorage.getItem(SESSION_KEY)
-        if (existing) return existing
-        const generated =
-            typeof crypto !== 'undefined' && 'randomUUID' in crypto
-                ? crypto.randomUUID()
-                : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-        sessionStorage.setItem(SESSION_KEY, generated)
-        return generated
-    } catch {
-        return `${Date.now()}-${Math.random().toString(36).slice(2)}`
-    }
-}
-
 export default function StorefrontPage() {
     const { locationId, slug } = useParams<{
         locationId?: string
         slug?: string
     }>()
     const { pathname } = useLocation()
+    const [searchParams] = useSearchParams()
     const identifier = slug || locationId
     const contextType: StorefrontContext = pathname.startsWith('/g/')
         ? 'group'
@@ -73,7 +64,35 @@ export default function StorefrontPage() {
     const requestSeq = useRef(0)
     const animationTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const touchStart = useRef<{ x: number; y: number } | null>(null)
-    const sessionId = useRef(getSessionId()).current
+    const viewedItems = useRef<Set<string>>(new Set())
+    const [sessionId] = useState(
+        () => searchParams.get('sid') || getOrCreateSessionId(),
+    )
+    const attributionToken = getAttribution()?.token
+
+    useEffect(() => {
+        const sid = searchParams.get('sid')
+        const token = searchParams.get('a')
+        if (sid) {
+            setSessionId(sid)
+            const existing = getAttribution()
+            setAttribution({
+                sessionId: sid,
+                token: token ?? existing?.token ?? null,
+                qrCodeId: existing?.qrCodeId ?? null,
+            })
+        }
+        if (searchParams.has('sid') || searchParams.has('a')) {
+            const url = new URL(window.location.href)
+            url.searchParams.delete('sid')
+            url.searchParams.delete('a')
+            window.history.replaceState(
+                {},
+                '',
+                `${url.pathname}${url.search}${url.hash}`,
+            )
+        }
+    }, [searchParams])
 
     useEffect(() => {
         if (!identifier) return
@@ -86,7 +105,7 @@ export default function StorefrontPage() {
         setHistory([])
         setCurrentIndex(0)
 
-        fetchRotatorNext(contextType, identifier, sessionId)
+        fetchRotatorNext(contextType, identifier, sessionId, attributionToken ?? undefined)
             .then((response) => {
                 if (requestSeq.current !== requestId) return
                 setLocation(response.context)
@@ -137,6 +156,7 @@ export default function StorefrontPage() {
                 contextType,
                 identifier,
                 sessionId,
+                attributionToken ?? undefined,
             )
             const nextOffer = toStorefrontOffer(
                 response.item,
@@ -186,6 +206,21 @@ export default function StorefrontPage() {
             handlePrev()
         }
     }
+
+    useEffect(() => {
+        const offer = history[currentIndex]
+        if (!offer || offer.id === 'fallback-branded') return
+        const key = offer.rotatorItemId || offer.id
+        if (viewedItems.current.has(key)) return
+        viewedItems.current.add(key)
+        void trackPublicEvent({
+            eventType: 'OFFER_VIEW',
+            sessionId,
+            attributionToken,
+            rotatorItemId: offer.rotatorItemId,
+            offerId: offer.id,
+        }).catch(() => undefined)
+    }, [history, currentIndex, sessionId, attributionToken])
 
     if (loading) {
         return <LoadingScreen />

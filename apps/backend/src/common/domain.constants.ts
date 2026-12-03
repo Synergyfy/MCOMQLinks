@@ -471,3 +471,101 @@ export function canTransitionCampaignParticipant(
     CAMPAIGN_PARTICIPANT_TRANSITIONS[from as CampaignParticipantStatus];
   return Boolean(allowed && allowed.includes(to as CampaignParticipantStatus));
 }
+
+// ---------------------------------------------------------------------------
+// Phase 4: managed QR codes and analytics
+// ---------------------------------------------------------------------------
+
+export const QR_DESTINATION_TYPE = {
+  HIGH_STREET: 'HIGH_STREET',
+  GROUP: 'GROUP',
+  BUSINESS_CAMPAIGN: 'BUSINESS_CAMPAIGN',
+  BRAND_CAMPAIGN: 'BRAND_CAMPAIGN',
+  OFFER: 'OFFER',
+} as const;
+
+export type QrDestinationType =
+  (typeof QR_DESTINATION_TYPE)[keyof typeof QR_DESTINATION_TYPE];
+
+export const QR_DESTINATION_TYPES: readonly QrDestinationType[] =
+  Object.values(QR_DESTINATION_TYPE);
+
+export const QR_STATUS = {
+  DRAFT: 'draft',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  RETIRED: 'retired',
+} as const;
+
+export type QrStatus = (typeof QR_STATUS)[keyof typeof QR_STATUS];
+
+export const DYNAMIC_LINK_STATUS = {
+  ACTIVE: 'active',
+  SUPERSEDED: 'superseded',
+  RETIRED: 'retired',
+} as const;
+
+export const TRACKING_EVENT_TYPE = {
+  QR_SCAN: 'QR_SCAN',
+  IMPRESSION: 'IMPRESSION',
+  OFFER_VIEW: 'OFFER_VIEW',
+  CLICK: 'CLICK',
+  LEAD: 'LEAD',
+  REDEMPTION: 'REDEMPTION',
+  CONVERSION: 'CONVERSION',
+  CALL_CLICK: 'CALL_CLICK',
+  DIRECTIONS: 'DIRECTIONS',
+  SAVE: 'SAVE',
+  ENGAGEMENT: 'ENGAGEMENT',
+} as const;
+
+export type TrackingEventType =
+  (typeof TRACKING_EVENT_TYPE)[keyof typeof TRACKING_EVENT_TYPE];
+
+export const TRACKING_EVENT_TYPES: readonly TrackingEventType[] =
+  Object.values(TRACKING_EVENT_TYPE);
+
+export const CONSENT_STATE = {
+  UNKNOWN: 'unknown',
+  GRANTED: 'granted',
+  DENIED: 'denied',
+} as const;
+
+export type ConsentState =
+  (typeof CONSENT_STATE)[keyof typeof CONSENT_STATE];
+
+export const LEAD_STATUS = {
+  NEW: 'new',
+  CONTACTED: 'contacted',
+  QUALIFIED: 'qualified',
+  CONVERTED: 'converted',
+  INVALID: 'invalid',
+  WITHDRAWN: 'withdrawn',
+} as const;
+
+export const CONVERSION_STATUS = {
+  CONFIRMED: 'confirmed',
+  REVERSED: 'reversed',
+} as const;
+
+export const CONVERSION_SOURCE = {
+  REDEMPTION: 'REDEMPTION',
+  MANUAL: 'MANUAL',
+  WEBHOOK: 'WEBHOOK',
+} as const;
+
+/** Legacy tracking aliases accepted by the old public routes. */
+export const LEGACY_TRACKING_EVENT_TYPE: Record<string, TrackingEventType> = {
+  SCAN: TRACKING_EVENT_TYPE.IMPRESSION,
+  IMPRESSION: TRACKING_EVENT_TYPE.IMPRESSION,
+  CLAIM: TRACKING_EVENT_TYPE.LEAD,
+  QUICK_CLAIM: TRACKING_EVENT_TYPE.LEAD,
+  VIEW: TRACKING_EVENT_TYPE.OFFER_VIEW,
+  CLICK: TRACKING_EVENT_TYPE.CLICK,
+  REDIRECT: TRACKING_EVENT_TYPE.CLICK,
+  REDEMPTION: TRACKING_EVENT_TYPE.REDEMPTION,
+  CALL_CLICK: TRACKING_EVENT_TYPE.CALL_CLICK,
+  DIRECTIONS: TRACKING_EVENT_TYPE.DIRECTIONS,
+  SAVE: TRACKING_EVENT_TYPE.SAVE,
+  ENGAGEMENT: TRACKING_EVENT_TYPE.ENGAGEMENT,
+};

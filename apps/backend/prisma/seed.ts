@@ -2,6 +2,7 @@ import "dotenv/config";
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../src/auth/password.util';
 import { runPhase2Backfill } from './phase2-backfill-rotators';
+import { runPhase4Backfill } from './phase4-backfill';
 
 const prisma = new PrismaClient();
 
@@ -238,6 +239,11 @@ async function main() {
     // 2. Clear old data
     await prisma.notification.deleteMany();
     await prisma.auditLog.deleteMany();
+    await prisma.conversion.deleteMany();
+    await prisma.lead.deleteMany();
+    await prisma.trackingEvent.deleteMany();
+    await prisma.dynamicLink.deleteMany();
+    await prisma.qRCode.deleteMany();
     await prisma.approval.deleteMany();
     await prisma.campaignRequestItem.deleteMany();
     await prisma.campaignParticipant.deleteMany();
@@ -912,6 +918,168 @@ async function main() {
     // fixtures, then project approved promotions into the legacy Offer table
     // used by claim/redeem.
     await runPhase2Backfill(prisma, { quiet: true });
+
+    // Phase 4: create managed QR fixtures and import the legacy Activity rows.
+    await runPhase4Backfill(prisma, { quiet: true });
+
+    const qrCodes = await prisma.qRCode.findMany({
+        include: { currentDynamicLink: true },
+    });
+    const now = Date.now();
+    await prisma.trackingEvent.createMany({
+        data: qrCodes.flatMap((qr) =>
+            Array.from({ length: 8 }).map((_, index) => ({
+                eventKey: `seed-scan-${qr.id}-${index}`,
+                eventType: 'QR_SCAN',
+                occurredAt: new Date(now - (index + 1) * 24 * 60 * 60 * 1000),
+                sessionId: `seed-qr-${qr.id}-${index}`,
+                qrCodeId: qr.id,
+                dynamicLinkId: qr.currentDynamicLinkId,
+                metadata: JSON.stringify({ source: 'QR' }),
+                consentState: 'unknown',
+            })),
+        ),
+        skipDuplicates: true,
+    });
+    for (const qr of qrCodes) {
+        await prisma.qRCode.update({
+            where: { id: qr.id },
+            data: {
+                scanCount: 8,
+                lastScanAt: new Date(now - 24 * 60 * 60 * 1000),
+            },
+        });
+    }
+
+    const activeRotators = await prisma.rotator.findMany({
+        where: { status: 'active' },
+        include: {
+            items: {
+                where: { status: 'included' },
+                include: {
+                    promotionalItem: {
+                        select: { legacyOfferId: true },
+                    },
+                },
+            },
+        },
+    });
+
+    const itemEvents: any[] = [];
+    for (const rotator of activeRotators) {
+        for (const item of rotator.items) {
+            const context = {
+                businessId: item.businessId,
+                highStreetId: rotator.highStreetId,
+                rotatorId: rotator.id,
+                rotatorItemId: item.id,
+                promotionalItemId: item.promotionalItemId,
+                offerId: item.promotionalItem?.legacyOfferId ?? null,
+                campaignId: item.campaignId ?? rotator.campaignId,
+                groupId: rotator.groupId,
+                brandId: item.brandId ?? rotator.brandId,
+            };
+            const sessionId = `seed-item-${item.id}`;
+            const events = [
+                ['IMPRESSION', 10],
+                ['OFFER_VIEW', 6],
+                ['CLICK', 3],
+                ['CALL_CLICK', 1],
+            ] as const;
+            for (const [eventType, count] of events) {
+                for (let index = 0; index < count; index += 1) {
+                    itemEvents.push({
+                        eventKey: `seed-item-${item.id}-${eventType}-${index}`,
+                        eventType,
+                        occurredAt: new Date(
+                            now - (index + 1) * 12 * 60 * 60 * 1000,
+                        ),
+                        sessionId,
+                        ...context,
+                        consentState: 'unknown',
+                    });
+                }
+            }
+        }
+    }
+    if (itemEvents.length) {
+        await prisma.trackingEvent.createMany({
+            data: itemEvents,
+            skipDuplicates: true,
+        });
+    }
+
+    const peckhamQr = qrCodes.find(
+        (qr) => qr.sourceKey === 'high-street:loc-peckham-01',
+    );
+    const peckhamRotator = activeRotators.find(
+        (rotator) => rotator.highStreetId === 'loc-peckham-01',
+    );
+    const leadItem = peckhamRotator?.items[0];
+    if (leadItem) {
+        const leadEvent = await prisma.trackingEvent.create({
+            data: {
+                eventKey: 'seed-lead-1',
+                eventType: 'LEAD',
+                occurredAt: new Date(now - 6 * 60 * 60 * 1000),
+                sessionId: 'seed-session-lead',
+                businessId: leadItem.businessId,
+                highStreetId: peckhamRotator.highStreetId,
+                rotatorId: peckhamRotator.id,
+                rotatorItemId: leadItem.id,
+                promotionalItemId: leadItem.promotionalItemId,
+                offerId: leadItem.promotionalItem?.legacyOfferId ?? null,
+                qrCodeId: peckhamQr?.id ?? null,
+                dynamicLinkId: peckhamQr?.currentDynamicLinkId ?? null,
+                consentState: 'granted',
+            },
+        });
+        await prisma.lead.create({
+            data: {
+                businessId: leadItem.businessId,
+                promotionalItemId: leadItem.promotionalItemId,
+                offerId: leadItem.promotionalItem?.legacyOfferId ?? null,
+                qrCodeId: peckhamQr?.id ?? null,
+                trackingEventId: leadEvent.id,
+                name: 'Demo Customer',
+                email: 'customer@example.com',
+                phone: '07000000000',
+                consentState: 'granted',
+                source: 'CLAIM',
+            },
+        });
+        const conversionEvent = await prisma.trackingEvent.create({
+            data: {
+                eventKey: 'seed-conversion-1',
+                eventType: 'CONVERSION',
+                occurredAt: new Date(now - 2 * 60 * 60 * 1000),
+                sessionId: 'seed-session-lead',
+                businessId: leadItem.businessId,
+                highStreetId: peckhamRotator.highStreetId,
+                rotatorId: peckhamRotator.id,
+                rotatorItemId: leadItem.id,
+                promotionalItemId: leadItem.promotionalItemId,
+                offerId: leadItem.promotionalItem?.legacyOfferId ?? null,
+                qrCodeId: peckhamQr?.id ?? null,
+                dynamicLinkId: peckhamQr?.currentDynamicLinkId ?? null,
+                consentState: 'granted',
+            },
+        });
+        await prisma.conversion.create({
+            data: {
+                businessId: leadItem.businessId,
+                promotionalItemId: leadItem.promotionalItemId,
+                offerId: leadItem.promotionalItem?.legacyOfferId ?? null,
+                qrCodeId: peckhamQr?.id ?? null,
+                trackingEventId: conversionEvent.id,
+                status: 'confirmed',
+                valueCents: 2500,
+                currency: 'GBP',
+                source: 'MANUAL',
+                externalReference: 'seed-order-1',
+            },
+        });
+    }
 
     console.log('Seeding finished.');
 }

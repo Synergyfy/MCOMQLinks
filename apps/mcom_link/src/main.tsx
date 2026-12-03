@@ -14,6 +14,8 @@ import ProtectedRoute from './components/ProtectedRoute.tsx'
 // Pages
 import App from './App.tsx' // The homepage/marketing site
 import StorefrontPage from './pages/StorefrontPage.tsx'
+import QrResolverPage from './pages/QrResolverPage.tsx'
+import OfferDetailPage from './pages/OfferDetailPage.tsx'
 import ClaimPage from './pages/ClaimPage.tsx'
 import RedeemPage from './pages/RedeemPage.tsx'
 import ConfirmationPage from './pages/ConfirmationPage.tsx'
@@ -30,6 +32,7 @@ import ProductsServicesPage from './pages/dashboard/ProductsServicesPage.tsx'
 import ParticipationPage from './pages/dashboard/ParticipationPage.tsx'
 import CampaignsPage from './pages/dashboard/CampaignsPage.tsx'
 import AnalyticsPage from './pages/dashboard/AnalyticsPage.tsx'
+import QrCodesPage from './pages/dashboard/QrCodesPage.tsx'
 import SettingsPage from './pages/dashboard/SettingsPage.tsx'
 import BillingPage from './pages/dashboard/BillingPage.tsx'
 
@@ -38,6 +41,8 @@ import AdminDashboard from './pages/admin/AdminDashboard.tsx'
 import AdminGroupsPage from './pages/admin/AdminGroupsPage.tsx'
 import AdminCampaignsPage from './pages/admin/AdminCampaignsPage.tsx'
 import AdminBrandsPage from './pages/admin/AdminBrandsPage.tsx'
+import AdminQrCodesPage from './pages/admin/AdminQrCodesPage.tsx'
+import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage.tsx'
 import BusinessesPage from './pages/admin/BusinessesPage.tsx'
 import AdminBusinessDetailPage from './pages/admin/AdminBusinessDetailPage.tsx'
 import ApprovalsPage from './pages/admin/ApprovalsPage.tsx'
@@ -75,6 +80,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/c/:slug" element={<StorefrontPage />} />
           <Route path="/b/:slug" element={<StorefrontPage />} />
           <Route path="/r/:locationId" element={<StorefrontPage />} />
+          <Route path="/q/:publicCode" element={<QrResolverPage />} />
+          <Route path="/offer/:promotionalItemId" element={<OfferDetailPage />} />
 
           {/* Engagement Routes */}
           <Route path="/claim/:offerId" element={<ClaimPage />} />
@@ -87,6 +94,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/dashboard/offers" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><PromotionsPage /></ProtectedRoute>} />
           <Route path="/dashboard/participation" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><ParticipationPage /></ProtectedRoute>} />
           <Route path="/dashboard/campaigns" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><CampaignsPage /></ProtectedRoute>} />
+          <Route path="/dashboard/qr-codes" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><QrCodesPage /></ProtectedRoute>} />
           <Route path="/dashboard/analytics" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><AnalyticsPage /></ProtectedRoute>} />
           <Route path="/dashboard/settings" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><SettingsPage /></ProtectedRoute>} />
           <Route path="/dashboard/billing" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><BillingPage /></ProtectedRoute>} />
@@ -102,6 +110,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/admin/groups" element={<ProtectedRoute roles={['ADMIN']}><AdminGroupsPage /></ProtectedRoute>} />
           <Route path="/admin/campaigns" element={<ProtectedRoute roles={['ADMIN']}><AdminCampaignsPage /></ProtectedRoute>} />
           <Route path="/admin/brands" element={<ProtectedRoute roles={['ADMIN']}><AdminBrandsPage /></ProtectedRoute>} />
+          <Route path="/admin/qr-codes" element={<ProtectedRoute roles={['ADMIN']}><AdminQrCodesPage /></ProtectedRoute>} />
+          <Route path="/admin/analytics" element={<ProtectedRoute roles={['ADMIN']}><AdminAnalyticsPage /></ProtectedRoute>} />
           <Route path="/admin/rotators" element={<ProtectedRoute roles={['ADMIN']}><RotatorManager /></ProtectedRoute>} />
           <Route path="/admin/locations" element={<ProtectedRoute roles={['ADMIN']}><LocationManager /></ProtectedRoute>} />
           <Route path="/admin/offers" element={<ProtectedRoute roles={['ADMIN']}><AdminOfferManager /></ProtectedRoute>} />

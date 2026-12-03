@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import AdminLayout from '../../components/AdminLayout'
 import { api } from '../../api/apiClient'
+import { apiAssetUrl } from '../../api/tracking'
 import LoadingScreen from '../LoadingScreen'
 import type { Offer } from '../../types'
 
@@ -31,6 +32,7 @@ export default function LocationManager() {
     const [rotatorConfig, setRotatorConfig] = useState<RotatorConfig | null>(null)
     const [isQRModalOpen, setIsQRModalOpen] = useState(false)
     const [selectedQRLocation, setSelectedQRLocation] = useState<any>(null)
+    const [managedQr, setManagedQr] = useState<any>(null)
     const [offerSearchTerm, setOfferSearchTerm] = useState('')
     const [showAddOfferPanel, setShowAddOfferPanel] = useState(false)
     const [newLocation, setNewLocation] = useState({
@@ -151,28 +153,26 @@ export default function LocationManager() {
         }
     }
 
-    const openQRModal = (loc: any) => {
+    const openQRModal = async (loc: any) => {
         setSelectedQRLocation(loc)
         setIsQRModalOpen(true)
+        setManagedQr(null)
+        try {
+            const response = await api.get<any>(
+                `/admin/qr-codes?highStreetId=${encodeURIComponent(loc.id)}&limit=1`,
+            )
+            setManagedQr(response?.items?.[0] ?? null)
+        } catch {
+            setManagedQr(null)
+        }
     }
 
     const downloadQR = async (loc: any) => {
-        const url = `https://api.qrserver.com/v1/create-qr-code/?size=1000x1000&data=${encodeURIComponent(window.location.origin + '/r/' + loc.id)}`
-        try {
-            const response = await fetch(url)
-            const blob = await response.blob()
-            const blobUrl = window.URL.createObjectURL(blob)
-            const link = document.createElement('a')
-            link.href = blobUrl
-            link.download = `QR_${loc.id}_${loc.name.replace(/\s+/g, '_')}.png`
-            document.body.appendChild(link)
-            link.click()
-            document.body.removeChild(link)
-            window.URL.revokeObjectURL(blobUrl)
-        } catch (error) {
-            console.error('Download failed', error)
-            window.open(url, '_blank')
+        if (managedQr?.artworkPngPath) {
+            window.open(apiAssetUrl(managedQr.artworkPngPath), '_blank')
+            return
         }
+        window.open(`/admin/qr-codes?highStreetId=${encodeURIComponent(loc.id)}`, '_blank')
     }
 
     const copyToClipboard = (text: string, id: string) => {
@@ -418,11 +418,7 @@ export default function LocationManager() {
                                                     boxShadow: '0 2px 4px rgba(0,0,0,0.05)'
                                                 }}
                                             >
-                                                <img
-                                                    src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(window.location.origin + '/r/' + loc.id)}`}
-                                                    alt="QR Code"
-                                                    style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }}
-                                                />
+                                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="5" height="5" x="3" y="3" rx="1" /><rect width="5" height="5" x="16" y="3" rx="1" /><rect width="5" height="5" x="3" y="16" rx="1" /><path d="M21 16h-3a2 2 0 0 0-2 2v3" /></svg>
                                             </button>
                                         </div>
                                     </td>
@@ -943,11 +939,17 @@ export default function LocationManager() {
                                 marginBottom: '1.5rem',
                                 boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.1)'
                             }}>
-                                <img
-                                    src={`https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(window.location.origin + '/r/' + selectedQRLocation.id)}`}
-                                    alt="QR Code Large"
-                                    style={{ width: '250px', height: '250px', display: 'block' }}
-                                />
+                                {managedQr?.artworkPath ? (
+                                    <img
+                                        src={apiAssetUrl(managedQr.artworkPath)}
+                                        alt="QR Code Large"
+                                        style={{ width: '250px', height: '250px', display: 'block' }}
+                                    />
+                                ) : (
+                                    <div style={{ width: '250px', height: '250px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: '0.8rem' }}>
+                                        Loading managed QR artwork...
+                                    </div>
+                                )}
                             </div>
                             <h4 style={{ fontWeight: 800, marginBottom: '0.5rem' }}>{selectedQRLocation.name}</h4>
                             <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '2rem' }}>
@@ -957,7 +959,7 @@ export default function LocationManager() {
 
                             <div className="db-grid-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                                 <a
-                                    href={`/r/${selectedQRLocation.id}`}
+                                    href={managedQr?.publicUrl || `/r/${selectedQRLocation.id}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="db-btn db-btn-ghost"

@@ -3,8 +3,9 @@
 // Validates fields, saves data, shows confirmation
 
 import { useEffect, useState } from 'react'
-import { useParams, useSearchParams, useNavigate } from 'react-router-dom'
+import { useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import { api } from '../api/apiClient'
+import { createLead, getAttribution } from '../api/tracking'
 import type { Offer } from '../types'
 import StorefrontFooter from '../components/StorefrontFooter'
 import FallbackPage from './FallbackPage'
@@ -14,14 +15,22 @@ export default function ClaimPage() {
     const { offerId } = useParams<{ offerId: string }>()
     const [searchParams] = useSearchParams()
     const navigate = useNavigate()
-    const locationId = searchParams.get('location') || ''
+    const routerLocation = useLocation()
+    const navigationState = (routerLocation.state || {}) as {
+        location?: string
+        email?: string
+        phone?: string
+        rotatorItemId?: string
+    }
+    const locationId = navigationState.location || searchParams.get('location') || ''
+    const rotatorItemId = navigationState.rotatorItemId
 
     const [offer, setOffer] = useState<Offer | null>(null)
     const [loading, setLoading] = useState(true)
     const [formData, setFormData] = useState({
         name: '',
-        email: searchParams.get('email') || '',
-        phone: searchParams.get('phone') || '',
+        email: navigationState.email || searchParams.get('email') || '',
+        phone: navigationState.phone || searchParams.get('phone') || '',
     })
     const [errors, setErrors] = useState<Record<string, string>>({})
     const [consent, setConsent] = useState(false)
@@ -94,8 +103,19 @@ export default function ClaimPage() {
         setSubmitting(true)
 
         try {
-            // Log form submission (STEP 8)
-            await api.get(`/r/${locationId}/track/${offer.id}/claim?name=${encodeURIComponent(formData.name)}&email=${encodeURIComponent(formData.email)}&phone=${encodeURIComponent(formData.phone)}`)
+            const attribution = getAttribution()
+            await createLead({
+                name: formData.name,
+                email: formData.email,
+                phone: formData.phone,
+                consentState: 'granted',
+                consentVersion: '2026-12-03',
+                source: 'CLAIM',
+                sessionId: attribution?.sessionId,
+                attributionToken: attribution?.token,
+                offerId: offer.id,
+                rotatorItemId,
+            })
 
             // Navigate to confirmation (STEP 7)
             navigate(`/confirmed/${offer.id}?location=${locationId}`)

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { trackStorefrontEvent } from '../api/storefront'
+import { getAttribution, trackPublicEvent } from '../api/tracking'
 import type { Offer } from '../types'
 
 interface CTAButtonProps {
@@ -29,42 +29,45 @@ export default function CTAButton({ offer, locationId }: CTAButtonProps) {
 
         setError('')
 
-        // Capture the lead only when the customer supplied contact details.
-        if (email.trim() || phone.trim()) {
-            try {
-                await trackStorefrontEvent(contextId, offer.id, 'quick_claim', {
-                    email: email.trim() || undefined,
-                    phone: phone.trim() || undefined,
-                })
-            } catch (err) {
-                console.error('Failed to capture lead:', err)
-            }
-        }
-
-        // Log the CTA click for analytics.
+        // Log one canonical CTA click. PII is captured later by the consenting
+        // claim flow, never in the tracking event.
+        const attribution = getAttribution()
         try {
-            await trackStorefrontEvent(contextId, offer.id, 'click')
+            await trackPublicEvent({
+                eventType: 'CLICK',
+                sessionId: attribution?.sessionId,
+                attributionToken: attribution?.token,
+                rotatorItemId: offer.rotatorItemId,
+                offerId: offer.id,
+                action:
+                    offer.ctaType === 'redirect'
+                        ? 'redirect'
+                        : offer.ctaType,
+                destinationUrl:
+                    offer.leadDestination || offer.redirectUrl || undefined,
+            })
         } catch (err) {
             console.error('Failed to track click:', err)
         }
 
         switch (offer.ctaType) {
             case 'claim': {
-                const params = new URLSearchParams({ location: contextId })
-                if (email.trim()) params.set('email', email.trim())
-                if (phone.trim()) params.set('phone', phone.trim())
-                navigate(`/claim/${offer.id}?${params.toString()}`)
+                navigate(`/claim/${offer.id}`, {
+                    state: {
+                        location: contextId,
+                        email: email.trim() || undefined,
+                        phone: phone.trim() || undefined,
+                        rotatorItemId: offer.rotatorItemId,
+                    },
+                })
                 break
             }
             case 'redeem':
-                navigate(`/redeem/${offer.id}?location=${contextId}`)
+                navigate(`/redeem/${offer.id}`, {
+                    state: { location: contextId, rotatorItemId: offer.rotatorItemId },
+                })
                 break
             case 'redirect':
-                try {
-                    await trackStorefrontEvent(contextId, offer.id, 'redirect')
-                } catch (err) {
-                    console.error('Failed to track redirect:', err)
-                }
                 window.open(
                     offer.leadDestination || offer.redirectUrl || '/',
                     '_blank',
@@ -72,11 +75,6 @@ export default function CTAButton({ offer, locationId }: CTAButtonProps) {
                 )
                 break
             case 'call': {
-                try {
-                    await trackStorefrontEvent(contextId, offer.id, 'call_click')
-                } catch (err) {
-                    console.error('Failed to track call:', err)
-                }
                 const phone = (offer.leadDestination || '').replace(
                     /[^\d+]/g,
                     '',
@@ -85,11 +83,6 @@ export default function CTAButton({ offer, locationId }: CTAButtonProps) {
                 break
             }
             case 'contact': {
-                try {
-                    await trackStorefrontEvent(contextId, offer.id, 'click')
-                } catch (err) {
-                    console.error('Failed to track contact:', err)
-                }
                 const destination = offer.leadDestination || ''
                 if (destination.includes('@')) {
                     window.location.href = `mailto:${destination}`

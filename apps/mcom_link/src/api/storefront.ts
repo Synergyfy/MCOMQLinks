@@ -166,9 +166,11 @@ export async function fetchOfferPool(locationId: string): Promise<StorefrontPool
 export async function fetchHighStreetNext(
     idOrSlug: string,
     sessionId?: string,
+    attributionToken?: string,
 ): Promise<HighStreetNextResponse> {
     const params = new URLSearchParams()
     if (sessionId) params.set('sessionId', sessionId)
+    if (attributionToken) params.set('a', attributionToken)
     const suffix = params.toString() ? `?${params.toString()}` : ''
     return apiRequest<HighStreetNextResponse>(
         `/h/${encodeURIComponent(idOrSlug)}${suffix}`,
@@ -191,13 +193,15 @@ export async function fetchRotatorNext(
     context: StorefrontContext,
     idOrSlug: string,
     sessionId?: string,
+    attributionToken?: string,
 ): Promise<RotatorNextResponse> {
     const params = new URLSearchParams()
     if (sessionId) params.set('sessionId', sessionId)
+    if (attributionToken) params.set('a', attributionToken)
     const suffix = params.toString() ? `?${params.toString()}` : ''
 
     if (context === 'high-street') {
-        const response = await fetchHighStreetNext(idOrSlug, sessionId)
+        const response = await fetchHighStreetNext(idOrSlug, sessionId, attributionToken)
         return {
             context: contextFromHighStreet(response.highStreet),
             rotator: response.rotator,

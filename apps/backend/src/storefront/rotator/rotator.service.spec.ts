@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { RotatorService } from './rotator.service';
 import { RotatorCacheService } from './rotator-cache.service';
+import { TrackingService } from '../../tracking/tracking.service';
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 const ACTIVE_START = new Date('2026-01-01T00:00:00Z');
@@ -154,6 +155,15 @@ function makeHarness(options: HarnessOptions = {}) {
         .fn()
         .mockImplementation(async ({ data }) => ({ id: 'activity-1', ...data })),
     },
+    trackingEvent: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      create: jest
+        .fn()
+        .mockImplementation(async ({ data }) => ({
+          id: 'tracking-1',
+          ...data,
+        })),
+    },
   };
 
   const prisma: any = {
@@ -201,7 +211,8 @@ function makeHarness(options: HarnessOptions = {}) {
   };
 
   const cache = new RotatorCacheService();
-  const service = new RotatorService(prisma, cache);
+  const tracking = new TrackingService(prisma);
+  const service = new RotatorService(prisma, cache, tracking);
   return { service, prisma, tx, cache, highStreet };
 }
 
@@ -456,7 +467,8 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
           rotatorItemId: 'ri-1',
           promotionalItemId: 'promo-1',
           sessionId: 'session-1',
-          metadata: JSON.stringify({ email: 'customer@example.com' }),
+          // Phase 4: PII is never written into the Activity projection.
+          metadata: null,
         }),
       }),
     );

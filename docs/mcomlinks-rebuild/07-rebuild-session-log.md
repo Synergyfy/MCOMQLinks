@@ -394,6 +394,28 @@ Delivered:
 Evidence: [13-phase-3-implementation.md](./13-phase-3-implementation.md) ·
 [14-phase-3-acceptance-report.md](./14-phase-3-acceptance-report.md).
 
+## 7e. Phase 4 implementation addendum (2026-12-03)
+
+Phase 4 — QR Codes and Analytics is implemented.
+
+Delivered:
+
+- `QRCode`, versioned `DynamicLink`, `TrackingEvent`, `Lead` and `Conversion`.
+- Stable `/q/:publicCode` resolver with scan recording, signed attribution and
+  safe fallbacks.
+- Local QR artwork generation and admin/business QR workspaces.
+- Canonical tracking with `Activity` compatibility projection.
+- Consenting lead capture, confirmed conversions and retention tooling.
+- Admin and business analytics with filters, breakdowns, leads, conversions and
+  CSV export.
+- Storefront attribution, offer detail page and public QR routes.
+- Seed and backfill fixtures for five QR contexts.
+
+Evidence: [16-phase-4-implementation.md](./16-phase-4-implementation.md) ·
+[17-phase-4-acceptance-report.md](./17-phase-4-acceptance-report.md).
+
+P4-32 (product-owner sign-off on metric definitions) remains an approval gate.
+
 ## 8. Remaining work
 
 ### Phase 1 remaining
@@ -412,7 +434,7 @@ the completion addendum above.
 
 - Phase 2: High Street Rotator — complete
 - Phase 3: Campaigns — complete, including product-owner sign-off
-- Phase 4: QR codes and analytics
+- Phase 4: QR codes and analytics — implementation complete; P4-32 sign-off pending
 - Phase 5: Customer and operational improvements
 - Phase 6: Launch readiness
 
@@ -430,9 +452,11 @@ the completion addendum above.
 6. `phase1-completion.sql`
 7. `phase2-migration.sql`
 8. `phase3-migration.sql`
-9. `db:backfill-phase2` (fresh legacy data)
-10. `db:backfill-phase3` (validation/reporting)
-11. `pnpm --filter backend run seed`
+9. `phase4-migration.sql`
+10. `db:backfill-phase2` (fresh legacy data)
+11. `db:backfill-phase3` (validation/reporting)
+12. `db:backfill-phase4` (QR contexts + legacy event import)
+13. `pnpm --filter backend run seed`
 
 Never use `prisma db push` as the migration or verification mechanism in this
 repository. Use the read-only `prisma migrate diff` check instead.

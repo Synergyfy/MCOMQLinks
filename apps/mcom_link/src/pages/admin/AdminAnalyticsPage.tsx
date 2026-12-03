@@ -1,0 +1,332 @@
+import { useEffect, useMemo, useState } from 'react'
+import AdminLayout from '../../components/AdminLayout'
+import { api } from '../../api/apiClient'
+import {
+    downloadAnalyticsCsv,
+    getAdminBreakdown,
+    getAdminConversions,
+    getAdminLeads,
+    getAdminOverview,
+    getAdminTimeseries,
+    type AnalyticsOverview,
+} from '../../api/analytics'
+
+function isoDate(daysAgo: number): string {
+    const date = new Date()
+    date.setDate(date.getDate() - daysAgo)
+    return date.toISOString().slice(0, 10)
+}
+
+const METRICS: Array<{ key: keyof AnalyticsOverview; label: string }> = [
+    { key: 'scans', label: 'QR scans' },
+    { key: 'impressions', label: 'Impressions' },
+    { key: 'views', label: 'Offer views' },
+    { key: 'clicks', label: 'Clicks' },
+    { key: 'uniqueSessions', label: 'Unique sessions' },
+    { key: 'leads', label: 'Leads' },
+    { key: 'redemptions', label: 'Redemptions' },
+    { key: 'conversions', label: 'Confirmed sales' },
+]
+
+export default function AdminAnalyticsPage() {
+    const [from, setFrom] = useState(isoDate(30))
+    const [to, setTo] = useState(isoDate(0))
+    const [dimension, setDimension] = useState('item')
+    const [overview, setOverview] = useState<AnalyticsOverview | null>(null)
+    const [series, setSeries] = useState<any[]>([])
+    const [breakdown, setBreakdown] = useState<any>(null)
+    const [leads, setLeads] = useState<any[]>([])
+    const [conversions, setConversions] = useState<any[]>([])
+    const [tab, setTab] = useState<'overview' | 'leads' | 'conversions'>('overview')
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState<string | null>(null)
+    const [conversionForm, setConversionForm] = useState({
+        businessId: '',
+        campaignId: '',
+        qrCodeId: '',
+        valueCents: '',
+        source: 'MANUAL',
+        externalReference: '',
+    })
+
+    const filters = useMemo(
+        () => ({ from, to, dimension }),
+        [from, to, dimension],
+    )
+
+    const load = async () => {
+        try {
+            setLoading(true)
+            const [overviewData, seriesData, breakdownData, leadData, conversionData] =
+                await Promise.all([
+                    getAdminOverview(filters),
+                    getAdminTimeseries({ from, to, interval: 'day' }),
+                    getAdminBreakdown(filters),
+                    getAdminLeads({ from, to, limit: 50 }),
+                    getAdminConversions({ from, to }),
+                ])
+            setOverview(overviewData)
+            setSeries(seriesData)
+            setBreakdown(breakdownData)
+            setLeads(leadData.items ?? [])
+            setConversions(conversionData)
+            setError(null)
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    useEffect(() => {
+        void load()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [from, to, dimension])
+
+    const chartMax = Math.max(
+        1,
+        ...series.map((row) => Math.max(row.impressions, row.clicks, row.scans)),
+    )
+
+    const createConversion = async () => {
+        try {
+            await api.post('/admin/analytics/conversions', {
+                businessId: conversionForm.businessId || undefined,
+                campaignId: conversionForm.campaignId || undefined,
+                qrCodeId: conversionForm.qrCodeId || undefined,
+                valueCents: conversionForm.valueCents
+                    ? Number(conversionForm.valueCents)
+                    : undefined,
+                source: conversionForm.source,
+                externalReference:
+                    conversionForm.externalReference || undefined,
+            })
+            setConversionForm({
+                businessId: '',
+                campaignId: '',
+                qrCodeId: '',
+                valueCents: '',
+                source: 'MANUAL',
+                externalReference: '',
+            })
+            await load()
+        } catch (e) {
+            setError((e as Error).message)
+        }
+    }
+
+    return (
+        <AdminLayout title="Analytics">
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
+                <div>
+                    <h1 style={{ margin: 0, fontSize: '1.5rem', fontWeight: 900 }}>Network analytics</h1>
+                    <p style={{ margin: '0.35rem 0 0', color: '#64748b', fontSize: '0.85rem' }}>
+                        Impressions are deliveries, not unique people. Every rate shows its denominator.
+                    </p>
+                </div>
+                <button
+                    className="db-btn db-btn-ghost"
+                    onClick={() =>
+                        void downloadAnalyticsCsv(
+                            '/admin/analytics/export',
+                            { ...filters },
+                            `mcomlinks-analytics-${to || 'today'}.csv`,
+                        ).catch((e) => setError((e as Error).message))
+                    }
+                >
+                    Export CSV
+                </button>
+            </div>
+
+            {error && (
+                <div style={{ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca', borderRadius: '0.75rem', padding: '0.75rem 1rem', marginBottom: '1rem' }}>
+                    {error}
+                </div>
+            )}
+
+            <div className="db-card" style={{ marginBottom: '1rem' }}>
+                <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'end' }}>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
+                        From
+                        <input type="date" className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={from} onChange={(event) => setFrom(event.target.value)} />
+                    </label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
+                        To
+                        <input type="date" className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={to} onChange={(event) => setTo(event.target.value)} />
+                    </label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
+                        Breakdown
+                        <select className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={dimension} onChange={(event) => setDimension(event.target.value)}>
+                            {['item', 'rotator', 'business', 'highStreet', 'group', 'campaign', 'brand', 'qrCode'].map((value) => (
+                                <option key={value} value={value}>{value}</option>
+                            ))}
+                        </select>
+                    </label>
+                    <div style={{ display: 'flex', gap: '0.25rem', marginLeft: 'auto' }}>
+                        {(['overview', 'leads', 'conversions'] as const).map((value) => (
+                            <button
+                                key={value}
+                                className={`db-btn ${tab === value ? 'db-btn-primary' : 'db-btn-ghost'}`}
+                                onClick={() => setTab(value)}
+                                style={{ textTransform: 'capitalize' }}
+                            >
+                                {value}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            </div>
+
+            {loading ? (
+                <div style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8' }}>Loading analytics...</div>
+            ) : tab === 'overview' ? (
+                <>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem', marginBottom: '1rem' }}>
+                        {METRICS.map((metric) => (
+                            <div key={metric.key} className="db-card" style={{ padding: '0.85rem' }}>
+                                <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase' }}>{metric.label}</div>
+                                <div style={{ fontSize: '1.5rem', fontWeight: 900, marginTop: '0.2rem' }}>
+                                    {Number(overview?.[metric.key] ?? 0).toLocaleString()}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    <div className="db-card" style={{ marginBottom: '1rem' }}>
+                        <h2 className="db-card-title">Daily trend</h2>
+                        <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0.35rem', height: 180, overflowX: 'auto', paddingTop: '0.5rem' }}>
+                            {series.length === 0 ? (
+                                <div style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No events in this range.</div>
+                            ) : series.map((row) => (
+                                <div key={row.date} style={{ minWidth: 28, flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.2rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'end', gap: 2, height: 140 }}>
+                                        <div title={`${row.impressions} impressions`} style={{ width: 8, height: `${(row.impressions / chartMax) * 130}px`, background: '#2563eb', borderRadius: 3 }} />
+                                        <div title={`${row.clicks} clicks`} style={{ width: 8, height: `${(row.clicks / chartMax) * 130}px`, background: '#10b981', borderRadius: 3 }} />
+                                        <div title={`${row.scans} scans`} style={{ width: 8, height: `${(row.scans / chartMax) * 130}px`, background: '#f59e0b', borderRadius: 3 }} />
+                                    </div>
+                                    <span style={{ fontSize: '0.55rem', color: '#94a3b8', writingMode: 'vertical-rl' }}>{row.date.slice(5)}</span>
+                                </div>
+                            ))}
+                        </div>
+                        <div style={{ display: 'flex', gap: '1rem', fontSize: '0.7rem', color: '#64748b', marginTop: '0.5rem' }}>
+                            <span>■ Impressions</span>
+                            <span style={{ color: '#10b981' }}>■ Clicks</span>
+                            <span style={{ color: '#f59e0b' }}>■ QR scans</span>
+                        </div>
+                    </div>
+
+                    <div className="db-card">
+                        <h2 className="db-card-title">Breakdown by {breakdown?.dimension ?? dimension}</h2>
+                        {!breakdown?.rows?.length ? (
+                            <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No attributed rows in this range.</p>
+                        ) : (
+                            <div style={{ overflowX: 'auto' }}>
+                                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                                    <thead>
+                                        <tr style={{ textAlign: 'left', color: '#64748b' }}>
+                                            <th style={{ padding: '0.6rem' }}>ID</th>
+                                            <th style={{ padding: '0.6rem' }}>Scans</th>
+                                            <th style={{ padding: '0.6rem' }}>Impressions</th>
+                                            <th style={{ padding: '0.6rem' }}>Views</th>
+                                            <th style={{ padding: '0.6rem' }}>Clicks</th>
+                                            <th style={{ padding: '0.6rem' }}>Leads</th>
+                                            <th style={{ padding: '0.6rem' }}>Sales</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {breakdown.rows.map((row: any) => (
+                                            <tr key={row.id} style={{ borderTop: '1px solid #e2e8f0' }}>
+                                                <td style={{ padding: '0.6rem', fontFamily: 'monospace', fontSize: '0.72rem' }}>{row.id}</td>
+                                                <td style={{ padding: '0.6rem' }}>{row.scans}</td>
+                                                <td style={{ padding: '0.6rem' }}>{row.impressions}</td>
+                                                <td style={{ padding: '0.6rem' }}>{row.views}</td>
+                                                <td style={{ padding: '0.6rem' }}>{row.clicks}</td>
+                                                <td style={{ padding: '0.6rem' }}>{row.leads}</td>
+                                                <td style={{ padding: '0.6rem' }}>{row.conversions}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </div>
+                </>
+            ) : tab === 'leads' ? (
+                <div className="db-card">
+                    <h2 className="db-card-title">Leads</h2>
+                    {leads.length === 0 ? (
+                        <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No leads in this range.</p>
+                    ) : (
+                        <div style={{ overflowX: 'auto' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                                <thead>
+                                    <tr style={{ textAlign: 'left', color: '#64748b' }}>
+                                        <th style={{ padding: '0.6rem' }}>Name</th>
+                                        <th style={{ padding: '0.6rem' }}>Email</th>
+                                        <th style={{ padding: '0.6rem' }}>Status</th>
+                                        <th style={{ padding: '0.6rem' }}>Consent</th>
+                                        <th style={{ padding: '0.6rem' }}>Created</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {leads.map((lead) => (
+                                        <tr key={lead.id} style={{ borderTop: '1px solid #e2e8f0' }}>
+                                            <td style={{ padding: '0.6rem' }}>{lead.name || '—'}</td>
+                                            <td style={{ padding: '0.6rem' }}>{lead.email || '—'}</td>
+                                            <td style={{ padding: '0.6rem' }}>{lead.status}</td>
+                                            <td style={{ padding: '0.6rem' }}>{lead.consentState}</td>
+                                            <td style={{ padding: '0.6rem' }}>{new Date(lead.createdAt).toLocaleString()}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(280px, 1fr)', gap: '1rem', alignItems: 'start' }}>
+                    <div className="db-card">
+                        <h2 className="db-card-title">Confirmed sales</h2>
+                        {conversions.length === 0 ? (
+                            <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>No confirmed conversions in this range.</p>
+                        ) : (
+                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
+                                <thead>
+                                    <tr style={{ textAlign: 'left', color: '#64748b' }}>
+                                        <th style={{ padding: '0.6rem' }}>Source</th>
+                                        <th style={{ padding: '0.6rem' }}>Value</th>
+                                        <th style={{ padding: '0.6rem' }}>Status</th>
+                                        <th style={{ padding: '0.6rem' }}>Reference</th>
+                                        <th style={{ padding: '0.6rem' }}>Occurred</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {conversions.map((conversion) => (
+                                        <tr key={conversion.id} style={{ borderTop: '1px solid #e2e8f0' }}>
+                                            <td style={{ padding: '0.6rem' }}>{conversion.source}</td>
+                                            <td style={{ padding: '0.6rem' }}>{conversion.valueCents != null ? `£${(conversion.valueCents / 100).toFixed(2)}` : '—'}</td>
+                                            <td style={{ padding: '0.6rem' }}>{conversion.status}</td>
+                                            <td style={{ padding: '0.6rem' }}>{conversion.externalReference || '—'}</td>
+                                            <td style={{ padding: '0.6rem' }}>{new Date(conversion.occurredAt).toLocaleString()}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+                    <div className="db-card">
+                        <h2 className="db-card-title">Record conversion</h2>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                            <input className="db-input" placeholder="Business ID (optional)" value={conversionForm.businessId} onChange={(event) => setConversionForm({ ...conversionForm, businessId: event.target.value })} />
+                            <input className="db-input" placeholder="Campaign ID (optional)" value={conversionForm.campaignId} onChange={(event) => setConversionForm({ ...conversionForm, campaignId: event.target.value })} />
+                            <input className="db-input" placeholder="QR code ID (optional)" value={conversionForm.qrCodeId} onChange={(event) => setConversionForm({ ...conversionForm, qrCodeId: event.target.value })} />
+                            <input className="db-input" placeholder="Value in pence" value={conversionForm.valueCents} onChange={(event) => setConversionForm({ ...conversionForm, valueCents: event.target.value })} />
+                            <input className="db-input" placeholder="External reference" value={conversionForm.externalReference} onChange={(event) => setConversionForm({ ...conversionForm, externalReference: event.target.value })} />
+                            <button className="db-btn db-btn-primary" onClick={() => void createConversion()}>Record confirmed sale</button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </AdminLayout>
+    )
+}

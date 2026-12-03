@@ -201,6 +201,10 @@ export default function AdminDashboard() {
                     <div style={{ padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
                         <strong style={{ fontSize: '0.85rem' }}>QR and attribution</strong>
                         <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.2rem' }}>Phase 4 — managed QR codes, resolver and analytics.</div>
+                        <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+                            <Link to="/admin/qr-codes" className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem', display: 'inline-flex' }}>Open QR codes</Link>
+                            <Link to="/admin/analytics" className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem', display: 'inline-flex' }}>Open analytics</Link>
+                        </div>
                     </div>
                     <div style={{ padding: '0.85rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem' }}>
                         <strong style={{ fontSize: '0.85rem' }}>Customer accounts</strong>

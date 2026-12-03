@@ -3,8 +3,9 @@
 // No form needed — just display code and track redemption
 
 import { useEffect, useState } from 'react'
-import { useParams, useSearchParams, useNavigate } from 'react-router-dom'
+import { useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
 import { api } from '../api/apiClient'
+import { getAttribution, recordRedemption } from '../api/tracking'
 import type { Offer } from '../types'
 import StorefrontFooter from '../components/StorefrontFooter'
 import FallbackPage from './FallbackPage'
@@ -14,7 +15,12 @@ export default function RedeemPage() {
     const { offerId } = useParams<{ offerId: string }>()
     const [searchParams] = useSearchParams()
     const navigate = useNavigate()
-    const locationId = searchParams.get('location') || ''
+    const routerLocation = useLocation()
+    const navigationState = (routerLocation.state || {}) as {
+        location?: string
+        rotatorItemId?: string
+    }
+    const locationId = navigationState.location || searchParams.get('location') || ''
 
     const [offer, setOffer] = useState<Offer | null>(null)
     const [loading, setLoading] = useState(true)
@@ -36,8 +42,14 @@ export default function RedeemPage() {
                         isActive: data.status === 'approved',
                     })
 
-                    // Log redemption event (STEP 8)
-                    api.get(`/r/${locationId || 'unknown'}/track/${offerId}/redemption`).catch(() => { })
+                    // Log canonical redemption event (STEP 8)
+                    const attribution = getAttribution()
+                    recordRedemption({
+                        sessionId: attribution?.sessionId,
+                        attributionToken: attribution?.token,
+                        offerId,
+                        rotatorItemId: navigationState.rotatorItemId,
+                    }).catch(() => undefined)
                 }
             } catch (e) {
                 console.error('Failed to fetch offer:', e)
@@ -46,7 +58,7 @@ export default function RedeemPage() {
             }
         }
         fetchOffer()
-    }, [offerId, locationId])
+    }, [offerId, locationId, navigationState.rotatorItemId])
 
     if (loading) return <LoadingScreen />
 

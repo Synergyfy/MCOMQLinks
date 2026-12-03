@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -16,9 +17,15 @@ import { CommonModule } from './common/common.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { BusinessModule } from './business/business.module';
 import { CampaignsModule } from './campaigns/campaigns.module';
+import { TrackingModule } from './tracking/tracking.module';
+import { QrModule } from './qr/qr.module';
+import { ReportingModule } from './analytics/reporting.module';
 
 @Module({
   imports: [
+    ThrottlerModule.forRoot([
+      { name: 'default', ttl: 60000, limit: 120 },
+    ]),
     PrismaModule,
     CommonModule,
     NotificationsModule,
@@ -33,6 +40,9 @@ import { CampaignsModule } from './campaigns/campaigns.module';
     McomModule,
     BusinessModule,
     CampaignsModule,
+    TrackingModule,
+    QrModule,
+    ReportingModule,
   ],
   controllers: [AppController],
   providers: [AppService],

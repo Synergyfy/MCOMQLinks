@@ -1,0 +1,108 @@
+import { api } from './apiClient';
+import { API_BASE_URL } from './constants';
+
+export interface AnalyticsFilters {
+    [key: string]: string | undefined;
+    from?: string;
+    to?: string;
+    city?: string;
+    borough?: string;
+    highStreetId?: string;
+    businessId?: string;
+    groupId?: string;
+    campaignId?: string;
+    brandId?: string;
+    rotatorId?: string;
+    qrCodeId?: string;
+    promotionalItemId?: string;
+    dimension?: string;
+    interval?: string;
+}
+
+export interface AnalyticsOverview {
+    from: string;
+    to: string;
+    scans: number;
+    impressions: number;
+    views: number;
+    clicks: number;
+    leads: number;
+    redemptions: number;
+    conversions: number;
+    conversionValueCents: number;
+    uniqueSessions: number;
+    byType: Array<{ eventType: string; count: number }>;
+}
+
+function queryString(filters: Record<string, unknown>): string {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined && value !== null && value !== '') params.set(key, String(value));
+    }
+    const suffix = params.toString();
+    return suffix ? `?${suffix}` : '';
+}
+
+export function getAdminOverview(filters: AnalyticsFilters = {}) {
+    return api.get<AnalyticsOverview>(`/admin/analytics/overview${queryString(filters)}`);
+}
+
+export function getAdminTimeseries(filters: AnalyticsFilters = {}) {
+    return api.get<any[]>(`/admin/analytics/timeseries${queryString(filters)}`);
+}
+
+export function getAdminBreakdown(filters: AnalyticsFilters = {}) {
+    return api.get<any>(`/admin/analytics/breakdown${queryString(filters)}`);
+}
+
+export function getAdminLeads(filters: Record<string, string | number | undefined> = {}) {
+    return api.get<any>(`/admin/analytics/leads${queryString(filters)}`);
+}
+
+export function getAdminConversions(filters: Record<string, string | number | undefined> = {}) {
+    return api.get<any[]>(`/admin/analytics/conversions${queryString(filters)}`);
+}
+
+export function getBusinessOverview(filters: AnalyticsFilters = {}) {
+    return api.get<AnalyticsOverview>(`/dashboard/analytics/overview${queryString(filters)}`);
+}
+
+export function getBusinessTimeseries(filters: AnalyticsFilters = {}) {
+    return api.get<any[]>(`/dashboard/analytics/timeseries${queryString(filters)}`);
+}
+
+export function getBusinessBreakdown(filters: AnalyticsFilters = {}) {
+    return api.get<any>(`/dashboard/analytics/breakdown${queryString(filters)}`);
+}
+
+export function getBusinessLeads(filters: Record<string, string | number | undefined> = {}) {
+    return api.get<any>(`/dashboard/analytics/leads${queryString(filters)}`);
+}
+
+export function getBusinessConversions(filters: Record<string, string | number | undefined> = {}) {
+    return api.get<any[]>(`/dashboard/analytics/conversions${queryString(filters)}`);
+}
+
+export async function downloadAnalyticsCsv(
+    path: '/admin/analytics/export' | '/dashboard/analytics/export',
+    filters: Record<string, string | number | undefined>,
+    filename: string,
+): Promise<void> {
+    const token = localStorage.getItem('access_token');
+    const base = API_BASE_URL.endsWith('/') ? API_BASE_URL.slice(0, -1) : API_BASE_URL;
+    const response = await fetch(`${base}${path}${queryString(filters)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+        throw new Error('Could not export analytics');
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+}

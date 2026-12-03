@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import DashboardLayout from '../../components/DashboardLayout'
 import StatusBadge from '../../components/StatusBadge'
 import { coreApi } from '../../api/core'
@@ -204,10 +205,16 @@ export default function ParticipationPage() {
                 <div className="db-card">
                     <h2 className="db-card-title" style={{ marginBottom: '0.75rem' }}>QR & Links</h2>
                     <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem', lineHeight: 1.55 }}>
-                        QR codes are created and owned by 247GBS. Dynamic links and campaign attribution
-                        arrive in Phase 4; until then, your live content is reached through the High Street
-                        rotator link.
+                        QR codes are created and owned by 247GBS. View, download and copy the codes assigned
+                        to your High Street, group and business campaigns from the QR &amp; Links page.
                     </p>
+                    <Link
+                        to="/dashboard/qr-codes"
+                        className="db-btn db-btn-ghost"
+                        style={{ marginTop: '0.75rem', fontSize: '0.75rem', textDecoration: 'none', display: 'inline-flex' }}
+                    >
+                        Open QR &amp; Links
+                    </Link>
                     {data?.highStreet?.slug && (
                         <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                             <a

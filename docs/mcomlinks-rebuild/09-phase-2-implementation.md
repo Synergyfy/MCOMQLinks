@@ -4,6 +4,7 @@
 - **Branch:** `feat/phase-2-high-street-rotator`
 - **Scope:** Phase 2 of [`02-rebuild-context-roadmap-and-todo.md`](./02-rebuild-context-roadmap-and-todo.md)
 - **Phase 1 evidence:** [`05-phase-1-implementation.md`](./05-phase-1-implementation.md) · [`08-phase-1-security-review.md`](./08-phase-1-security-review.md)
+- **Local database setup:** [`10-local-database-setup.md`](./10-local-database-setup.md)
 
 This record covers the High Street model, the rotator engine, admin
 configuration, business participation and the customer storefront. Group
@@ -62,6 +63,8 @@ idempotent without making the legacy config a runtime dependency.
 ### SQL
 
 ```bash
+pnpm --filter backend exec prisma migrate deploy
+psql "$DATABASE_URL" -f prisma/baseline-schema-reconcile.sql
 psql "$DATABASE_URL" -f prisma/phase0-migration.sql
 psql "$DATABASE_URL" -f prisma/phase1-migration.sql
 psql "$DATABASE_URL" -f prisma/phase1-remove-agent-workspace.sql

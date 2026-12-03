@@ -71,6 +71,11 @@ pnpm --filter backend db:backfill-phase2
 pnpm --filter backend seed        # fresh environments
 ```
 
+> Do **not** use `prisma db push` as the migration mechanism. It mutates the
+> database directly and can hide a missing statement in the SQL migration.
+> Validate parity with the read-only
+> `prisma migrate diff --from-url ... --to-schema-datamodel ... --script`.
+
 ### Backfill
 
 `prisma/phase2-backfill-rotators.ts` exports `runPhase2Backfill()` and is also
@@ -211,7 +216,12 @@ small.
 - Frontend build: passed.
 - Tests: **9 suites / 53 tests passed**.
 - `phase2-migration.sql` ran twice successfully.
-- `prisma db push` reports the database in sync with the schema.
+- Migration parity verified without `db push`: a fresh pre–Phase 2 database
+  was created from the Phase 1 baseline, `phase2-migration.sql` was applied,
+  and `prisma migrate diff --from-url ... --to-schema-datamodel ... --script`
+  returned **“This is an empty migration.”** (no drift).
+- The working database was recreated from the Phase 1 template + only
+  `phase2-migration.sql` + seed, with no `prisma db push` step.
 - Phase 2 backfill ran twice with no duplicate rotators/items; second run
   created 0 rotators/items.
 - Fresh seed completed and produced:

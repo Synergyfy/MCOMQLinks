@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { mockAgents } from '../mock/agents'
 import '../styles/dashboard.css'
 
 interface AgentLayoutProps {
@@ -18,6 +17,8 @@ const NavIcon = ({ type, size = 20 }: { type: string; size?: number }) => {
             return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><line x1="19" x2="19" y1="8" y2="14" /><line x1="16" x2="22" y1="11" y2="11" /></svg>
         case 'performance':
             return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83" /><path d="M22 12A10 10 0 0 0 12 2v10z" /></svg>
+        case 'tasks':
+            return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>
         default:
             return null
     }
@@ -26,20 +27,30 @@ const NavIcon = ({ type, size = 20 }: { type: string; size?: number }) => {
 export default function AgentLayout({ children, title }: AgentLayoutProps) {
     const location = useLocation()
     const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-    const agent = mockAgents[0]
+    let sessionUser: { name?: string; role?: string; email?: string } | null = null
+    try {
+        const raw = localStorage.getItem('user')
+        sessionUser = raw ? JSON.parse(raw) : null
+    } catch {
+        sessionUser = null
+    }
+    const agentName = sessionUser?.name || 'Workspace User'
+    const agentRole = (sessionUser?.role || 'AGENT').replace('_', ' ')
 
     const navItems = [
-        { label: 'Agent Dashboard', path: '/agent', icon: 'dashboard' },
-        { label: 'My Portfolio', path: '/agent/portfolio', icon: 'portfolio' },
+        { label: 'Workspace Overview', path: '/agent', icon: 'dashboard' },
+        { label: 'My Businesses', path: '/agent/businesses', icon: 'portfolio' },
+        { label: 'Task Inbox', path: '/agent/tasks', icon: 'tasks' },
         { label: 'Onboard Business', path: '/agent/onboard', icon: 'onboard' },
-        { label: 'Global Performance', path: '/agent/performance', icon: 'performance' },
+        { label: 'Performance', path: '/agent/performance', icon: 'performance' },
     ]
 
     const tabLabels: Record<string, string> = {
-        'Agent Dashboard': 'Home',
-        'My Portfolio': 'Portfolio',
+        'Workspace Overview': 'Home',
+        'My Businesses': 'Businesses',
+        'Task Inbox': 'Tasks',
         'Onboard Business': 'Onboard',
-        'Global Performance': 'Stats',
+        'Performance': 'Stats',
     }
 
     return (
@@ -84,10 +95,12 @@ export default function AgentLayout({ children, title }: AgentLayoutProps) {
 
                 <div className="db-sidebar-footer">
                     <div className="db-user-card">
-                        <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>JT</div>
+                        <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800 }}>
+                            {agentName.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()}
+                        </div>
                         <div className="db-user-info">
-                            <div className="db-user-name">{agent.name}</div>
-                            <div className="db-user-role">{agent.role}</div>
+                            <div className="db-user-name">{agentName}</div>
+                            <div className="db-user-role" style={{ textTransform: 'capitalize' }}>{agentRole}</div>
                         </div>
                     </div>
                 </div>

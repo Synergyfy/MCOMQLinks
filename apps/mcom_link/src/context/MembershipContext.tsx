@@ -41,7 +41,9 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
       subscriptionStatus: mockStatus || 'pending',
     };
   });
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(() =>
+    typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('access_token')),
+  );
   const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
 
   const fetchAll = useCallback(async () => {
@@ -49,6 +51,20 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
     if (!token) {
       setLoading(false);
       return;
+    }
+
+    // Membership and business profile only apply to BUSINESS accounts. Admin
+    // and workspace roles must not call business-scoped endpoints.
+    try {
+      const stored = localStorage.getItem('user');
+      const role = stored ? JSON.parse(stored).role : '';
+      if (role && role !== 'BUSINESS' && role !== 'CONSULTANT') {
+        setLoading(false);
+        setHasLoadedOnce(true);
+        return;
+      }
+    } catch {
+      // Fall through to the normal fetch when the session cannot be parsed.
     }
 
     try {

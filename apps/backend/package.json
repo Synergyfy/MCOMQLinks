@@ -22,7 +22,8 @@
     "seed": "prisma db seed",
     "db:backfill-offer-business": "ts-node prisma/backfill-offer-business.ts",
     "db:report-data-quality": "ts-node prisma/report-data-quality.ts",
-    "db:phase0-baseline": "ts-node prisma/phase0-baseline.ts"
+    "db:phase0-baseline": "ts-node prisma/phase0-baseline.ts",
+    "db:backfill-assignments": "ts-node prisma/backfill-assignments.ts"
   },
   "dependencies": {
     "@mcom/common": "workspace:*",

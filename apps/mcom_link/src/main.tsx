@@ -25,22 +25,30 @@ import PricingPage from './pages/PricingPage.tsx'
 
 // Dashboard Pages
 import DashboardHome from './pages/dashboard/DashboardHome.tsx'
-import OffersPage from './pages/dashboard/OffersPage.tsx'
+import PromotionsPage from './pages/dashboard/PromotionsPage.tsx'
+import ProductsServicesPage from './pages/dashboard/ProductsServicesPage.tsx'
+import ParticipationPage from './pages/dashboard/ParticipationPage.tsx'
+import CampaignsPage from './pages/dashboard/CampaignsPage.tsx'
 import AnalyticsPage from './pages/dashboard/AnalyticsPage.tsx'
 import SupportPage from './pages/dashboard/SupportPage.tsx'
 import SettingsPage from './pages/dashboard/SettingsPage.tsx'
 import BillingPage from './pages/dashboard/BillingPage.tsx'
 
 // Agent Pages
-import AgentDashboard from './pages/agent/AgentDashboard.tsx'
-import PortfolioPage from './pages/agent/PortfolioPage.tsx'
+import WorkspaceHome from './pages/agent/WorkspaceHome.tsx'
+import WorkspaceBusinessesPage from './pages/agent/WorkspaceBusinessesPage.tsx'
+import WorkspaceBusinessDetailPage from './pages/agent/WorkspaceBusinessDetailPage.tsx'
+import WorkspaceTasksPage from './pages/agent/WorkspaceTasksPage.tsx'
 import OnboardingPage from './pages/agent/OnboardingPage.tsx'
 import AgentPerformancePage from './pages/agent/AgentPerformancePage.tsx'
-import BusinessDetailsPage from './pages/agent/BusinessDetailsPage.tsx'
-import BusinessCommLogPage from './pages/agent/BusinessCommLogPage.tsx'
 
 // Admin Pages
 import AdminDashboard from './pages/admin/AdminDashboard.tsx'
+import BusinessesPage from './pages/admin/BusinessesPage.tsx'
+import ApprovalsPage from './pages/admin/ApprovalsPage.tsx'
+import CampaignRequestsPage from './pages/admin/CampaignRequestsPage.tsx'
+import AssignmentsPage from './pages/admin/AssignmentsPage.tsx'
+import TasksPage from './pages/admin/TasksPage.tsx'
 import LocationManager from './pages/admin/LocationManager.tsx'
 import AdminOfferManager from './pages/admin/AdminOfferManager.tsx'
 import MerchantControl from './pages/admin/MerchantControl.tsx'
@@ -76,23 +84,31 @@ createRoot(document.getElementById('root')!).render(
 
           {/* Business Owner Dashboard Routes */}
           <Route path="/dashboard" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><DashboardHome /></ProtectedRoute>} />
-          <Route path="/dashboard/offers" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><OffersPage /></ProtectedRoute>} />
+          <Route path="/dashboard/products" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><ProductsServicesPage /></ProtectedRoute>} />
+          <Route path="/dashboard/offers" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><PromotionsPage /></ProtectedRoute>} />
+          <Route path="/dashboard/participation" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><ParticipationPage /></ProtectedRoute>} />
+          <Route path="/dashboard/campaigns" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><CampaignsPage /></ProtectedRoute>} />
           <Route path="/dashboard/analytics" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><AnalyticsPage /></ProtectedRoute>} />
           <Route path="/dashboard/support" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><SupportPage /></ProtectedRoute>} />
           <Route path="/dashboard/settings" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><SettingsPage /></ProtectedRoute>} />
           <Route path="/dashboard/billing" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><BillingPage /></ProtectedRoute>} />
           <Route path="/dashboard/membership" element={<ProtectedRoute roles={['BUSINESS']} requireLinksAccess><BillingPage /></ProtectedRoute>} />
 
-          {/* Agent Platform Routes */}
-          <Route path="/agent" element={<ProtectedRoute roles={['AGENT']}><AgentDashboard /></ProtectedRoute>} />
-          <Route path="/agent/portfolio" element={<ProtectedRoute roles={['AGENT']}><PortfolioPage /></ProtectedRoute>} />
-          <Route path="/agent/onboard" element={<ProtectedRoute roles={['AGENT']}><OnboardingPage /></ProtectedRoute>} />
-          <Route path="/agent/performance" element={<ProtectedRoute roles={['AGENT']}><AgentPerformancePage /></ProtectedRoute>} />
-          <Route path="/agent/business/:id" element={<ProtectedRoute roles={['AGENT']}><BusinessDetailsPage /></ProtectedRoute>} />
-          <Route path="/agent/business/:id/logs" element={<ProtectedRoute roles={['AGENT']}><BusinessCommLogPage /></ProtectedRoute>} />
+          {/* Agent / Account Manager Workspace Routes */}
+          <Route path="/agent" element={<ProtectedRoute roles={['AGENT', 'ACCOUNT_MANAGER']}><WorkspaceHome /></ProtectedRoute>} />
+          <Route path="/agent/businesses" element={<ProtectedRoute roles={['AGENT', 'ACCOUNT_MANAGER']}><WorkspaceBusinessesPage /></ProtectedRoute>} />
+          <Route path="/agent/businesses/:id" element={<ProtectedRoute roles={['AGENT', 'ACCOUNT_MANAGER']}><WorkspaceBusinessDetailPage /></ProtectedRoute>} />
+          <Route path="/agent/tasks" element={<ProtectedRoute roles={['AGENT', 'ACCOUNT_MANAGER']}><WorkspaceTasksPage /></ProtectedRoute>} />
+          <Route path="/agent/onboard" element={<ProtectedRoute roles={['AGENT', 'ACCOUNT_MANAGER']}><OnboardingPage /></ProtectedRoute>} />
+          <Route path="/agent/performance" element={<ProtectedRoute roles={['AGENT', 'ACCOUNT_MANAGER']}><AgentPerformancePage /></ProtectedRoute>} />
 
           {/* Admin Platform Routes */}
           <Route path="/admin" element={<ProtectedRoute roles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
+          <Route path="/admin/businesses" element={<ProtectedRoute roles={['ADMIN']}><BusinessesPage /></ProtectedRoute>} />
+          <Route path="/admin/approvals" element={<ProtectedRoute roles={['ADMIN']}><ApprovalsPage /></ProtectedRoute>} />
+          <Route path="/admin/campaign-requests" element={<ProtectedRoute roles={['ADMIN']}><CampaignRequestsPage /></ProtectedRoute>} />
+          <Route path="/admin/assignments" element={<ProtectedRoute roles={['ADMIN']}><AssignmentsPage /></ProtectedRoute>} />
+          <Route path="/admin/tasks" element={<ProtectedRoute roles={['ADMIN']}><TasksPage /></ProtectedRoute>} />
           <Route path="/admin/locations" element={<ProtectedRoute roles={['ADMIN']}><LocationManager /></ProtectedRoute>} />
           <Route path="/admin/offers" element={<ProtectedRoute roles={['ADMIN']}><AdminOfferManager /></ProtectedRoute>} />
           <Route path="/admin/merchants" element={<ProtectedRoute roles={['ADMIN']}><MerchantControl /></ProtectedRoute>} />

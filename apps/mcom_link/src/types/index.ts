@@ -287,3 +287,192 @@ export interface PurchasedPackage {
     expiresAt?: string
 }
 
+
+// ---------------------------------------------------------------------------
+// Phase 1: core foundation (business catalog, promotions, workflow)
+// ---------------------------------------------------------------------------
+
+export type ContentStatus =
+    | 'draft'
+    | 'submitted'
+    | 'under_review'
+    | 'changes_required'
+    | 'approved'
+    | 'scheduled'
+    | 'active'
+    | 'paused'
+    | 'completed'
+    | 'rejected'
+    | 'expired'
+
+export type ItemType = 'PRODUCT' | 'SERVICE' | 'OFFER' | 'COUPON' | 'ANNOUNCEMENT'
+export type AssignmentRole = 'ACCOUNT_MANAGER' | 'AGENT'
+
+export interface BusinessAssignment {
+    id: string
+    businessId: string
+    userId: string
+    role: AssignmentRole
+    isPrimary: boolean
+    active: boolean
+    user?: { id: string; name?: string; email: string; role: string }
+    business?: { id: string; name: string }
+}
+
+export interface BusinessProduct {
+    id: string
+    businessId: string
+    name: string
+    description: string
+    category?: string | null
+    price?: number | null
+    imageUrl?: string | null
+    status: ContentStatus
+    createdAt: string
+    updatedAt: string
+}
+
+export interface BusinessService extends BusinessProduct {
+    duration?: string | null
+}
+
+export interface PromotionalOfferDetail {
+    id?: string
+    price?: number | null
+    terms?: string | null
+    redemptionInstructions?: string | null
+    validityNotes?: string | null
+}
+
+export interface Coupon {
+    id?: string
+    code: string
+    maxRedemptions?: number | null
+    perCustomerLimit?: number | null
+    terms?: string | null
+}
+
+export interface PromotionalItem {
+    id: string
+    businessId: string
+    itemType: ItemType
+    title: string
+    shortDescription: string
+    imageUrl?: string | null
+    mediaType: string
+    destinationType: string
+    destinationUrl?: string | null
+    ctaLabel: string
+    ctaType: CTAType
+    status: ContentStatus
+    startDate: string
+    endDate?: string | null
+    submittedAt?: string | null
+    approvedAt?: string | null
+    rejectionReason?: string | null
+    changesRequested?: string | null
+    createdAt: string
+    updatedAt: string
+    offerDetail?: PromotionalOfferDetail | null
+    coupon?: Coupon | null
+    business?: { id: string; name: string }
+}
+
+export interface CampaignRequest {
+    id: string
+    businessId: string
+    title: string
+    objective: string
+    audience?: string | null
+    highStreetId?: string | null
+    requestedStartDate?: string | null
+    requestedEndDate?: string | null
+    budget?: number | null
+    notes?: string | null
+    status: string
+    adminNotes?: string | null
+    submittedAt?: string | null
+    decidedAt?: string | null
+    createdAt: string
+    business?: { id: string; name: string }
+}
+
+export interface TaskSubmission {
+    id: string
+    taskId: string
+    submittedById?: string | null
+    notes?: string | null
+    assetUrl?: string | null
+    status: string
+    reviewNotes?: string | null
+    createdAt: string
+}
+
+export interface TaskItem {
+    id: string
+    businessId?: string | null
+    createdById?: string | null
+    assignedToId?: string | null
+    title: string
+    description: string
+    type: string
+    priority: string
+    status: string
+    dueAt?: string | null
+    acceptedAt?: string | null
+    submittedAt?: string | null
+    reviewNotes?: string | null
+    completedAt?: string | null
+    createdAt: string
+    business?: { id: string; name: string } | null
+    assignedTo?: { id: string; name?: string; email: string; role: string } | null
+    submissions?: TaskSubmission[]
+}
+
+export interface NotificationItem {
+    id: string
+    userId: string
+    type: string
+    title: string
+    body?: string | null
+    link?: string | null
+    readAt?: string | null
+    createdAt: string
+}
+
+export interface BusinessMe {
+    id: string
+    name: string
+    description: string
+    contactEmail: string
+    contactPhone?: string | null
+    address?: string | null
+    ownerName?: string
+    borough?: string | null
+    city?: string | null
+    postcode?: string | null
+    highStreetId?: string | null
+    highStreet?: { id: string; name: string; city?: string | null } | null
+    plan: string
+    subscriptionStatus: string
+    status: string
+    assignments?: BusinessAssignment[]
+}
+
+export interface AdminBusiness extends BusinessMe {
+    logoUrl?: string | null
+    user?: { id: string; name?: string; email: string; role: string }
+    assignments?: BusinessAssignment[]
+    products?: BusinessProduct[]
+    services?: BusinessService[]
+    promotionalItems?: PromotionalItem[]
+    campaignRequests?: CampaignRequest[]
+    tasks?: TaskItem[]
+    _count?: {
+        products: number
+        services: number
+        promotionalItems: number
+        campaignRequests: number
+        tasks?: number
+    }
+}

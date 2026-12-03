@@ -833,7 +833,9 @@ The source document defines Phase 1–5. This plan adds **Phase 0** (decisions a
 - Decisions D1–D8 and open decisions are recorded.
 - Target schema and phase 1 API contracts are reviewed.
 
-## Phase 1 — Core Foundation (source Phase 1)
+## Phase 1 — Core Foundation (source Phase 1) (🚧 in progress)
+
+**Status:** Foundation shipped 2026-12-03 — see [05-phase-1-implementation.md](./05-phase-1-implementation.md). Remaining items are listed there.
 
 **Goal:** Deliver a coherent business/admin/agent foundation with products, services, offers, approvals and assignments.
 
@@ -1018,108 +1020,110 @@ IDs are stable references for issues, PRs and phase tracking. Check items only w
 - [x] **P0-19** Create feature flags for new reads/writes and a documented rollback path.
 - [x] **P0-20** Record current production data counts and key reporting baselines before migration.
 
-## Phase 1 — Core Foundation
+## Phase 1 — Core Foundation (🚧 in progress)
+
+Completed items reflect the first Phase 1 delivery. See [05-phase-1-implementation.md](./05-phase-1-implementation.md) for scope, verification and remaining work.
 
 ### Identity, roles and business records
 
-- [ ] **P1-01** Add `ACCOUNT_MANAGER` and `CUSTOMER` role constants and guard support.
-- [ ] **P1-02** Extend `BusinessProfile` with CHS account ID, High Street/location references, borough, city, postcode and status fields.
+- [x] **P1-01** Add `ACCOUNT_MANAGER` and `CUSTOMER` role constants and guard support.
+- [x] **P1-02** Extend `BusinessProfile` with CHS account ID, High Street/location references, borough, city, postcode and status fields.
 - [ ] **P1-03** Implement CHS business-detail sync so existing data is reused rather than requested again.
-- [ ] **P1-04** Add `BusinessAssignment` with role (`ACCOUNT_MANAGER`/`AGENT`), primary flag, assigner and history.
-- [ ] **P1-05** Backfill existing `agentId` values into `BusinessAssignment`.
-- [ ] **P1-06** Add an authorization service that resolves business scope from the authenticated user and assignment.
-- [ ] **P1-07** Enforce business scope on every business-content endpoint.
-- [ ] **P1-08** Add an audit log for assignments, approvals and content changes.
+- [x] **P1-04** Add `BusinessAssignment` with role (`ACCOUNT_MANAGER`/`AGENT`), primary flag, assigner and history.
+- [x] **P1-05** Backfill existing `agentId` values into `BusinessAssignment`.
+- [x] **P1-06** Add an authorization service that resolves business scope from the authenticated user and assignment.
+- [x] **P1-07** Enforce business scope on every business-content endpoint.
+- [x] **P1-08** Add an audit log for assignments, approvals and content changes.
 
 ### Catalog and content
 
-- [ ] **P1-09** Add `BusinessProduct` model and CRUD.
-- [ ] **P1-10** Add `BusinessService` model and CRUD.
-- [ ] **P1-11** Add `PromotionalItem` with type, destination, CTA, dates and approval fields.
-- [ ] **P1-12** Add `PromotionalOffer` with pricing, terms, redemption instructions and validity.
-- [ ] **P1-13** Add `Coupon` with code, limits, validity and redemption rules.
+- [x] **P1-09** Add `BusinessProduct` model and CRUD.
+- [x] **P1-10** Add `BusinessService` model and CRUD.
+- [x] **P1-11** Add `PromotionalItem` with type, destination, CTA, dates and approval fields.
+- [x] **P1-12** Add `PromotionalOffer` with pricing, terms, redemption instructions and validity.
+- [x] **P1-13** Add `Coupon` with code, limits, validity and redemption rules.
 - [ ] **P1-14** Add optional MCOM Mall product/service references and selection.
 - [ ] **P1-15** Add content preview before submission.
-- [ ] **P1-16** Add draft save, submit, edit and resubmit flows.
-- [ ] **P1-17** Implement the full content status machine and transition guards.
+- [x] **P1-16** Add draft save, submit, edit and resubmit flows.
+- [x] **P1-17** Implement the full content status machine and transition guards.
 - [ ] **P1-18** Ensure edits to approved live content that affect offer, price, destination or terms create a new approval version.
 
 ### Approval and campaign requests
 
-- [ ] **P1-19** Add `Approval` model and approval history.
+- [x] **P1-19** Add `Approval` model and approval history.
 - [ ] **P1-20** Implement Admin approve, reject, request changes and pause actions.
-- [ ] **P1-21** Show rejection/change reasons to the business.
-- [ ] **P1-22** Add `CampaignRequest` (or draft Campaign) submission from the business dashboard.
-- [ ] **P1-23** Add Admin campaign request queue with objective, audience, location, dates and content review.
-- [ ] **P1-24** Add campaign request statuses and notifications.
-- [ ] **P1-25** Add “Request My Own Campaign” entry point and multi-step form.
+- [x] **P1-21** Show rejection/change reasons to the business.
+- [x] **P1-22** Add `CampaignRequest` (or draft Campaign) submission from the business dashboard.
+- [x] **P1-23** Add Admin campaign request queue with objective, audience, location, dates and content review.
+- [x] **P1-24** Add campaign request statuses and notifications.
+- [x] **P1-25** Add “Request My Own Campaign” entry point and multi-step form.
 
 ### Participation and visibility
 
-- [ ] **P1-26** Show the business’s assigned High Street and participation status.
-- [ ] **P1-27** Show group memberships and group participation status where applicable.
+- [x] **P1-26** Show the business’s assigned High Street and participation status.
+- [x] **P1-27** Show group memberships and group participation status where applicable.
 - [ ] **P1-28** Allow the business to select approved items for consideration in High Street/group participation.
-- [ ] **P1-29** Show which items are submitted, under review, approved, included, paused, completed or rejected.
-- [ ] **P1-30** Add read-only QR/links placeholder with correct ownership messaging until Phase 4.
+- [x] **P1-29** Show which items are submitted, under review, approved, included, paused, completed or rejected.
+- [x] **P1-30** Add read-only QR/links placeholder with correct ownership messaging until Phase 4.
 
 ### Tasks, support and notifications
 
-- [ ] **P1-31** Add `Task` model with lifecycle, assignment and due date.
-- [ ] **P1-32** Add task creation by Admin or AM.
-- [ ] **P1-33** Add task acceptance, work submission and review.
-- [ ] **P1-34** Add task audit trail and reviewer notes.
+- [x] **P1-31** Add `Task` model with lifecycle, assignment and due date.
+- [x] **P1-32** Add task creation by Admin or AM.
+- [x] **P1-33** Add task acceptance, work submission and review.
+- [x] **P1-34** Add task audit trail and reviewer notes.
 - [ ] **P1-35** Add business support request → task conversion.
-- [ ] **P1-36** Add `Notification` model and in-app notifications for approvals, changes, assignments and tasks.
+- [x] **P1-36** Add `Notification` model and in-app notifications for approvals, changes, assignments and tasks.
 - [ ] **P1-37** Add optional email notification hooks (feature-flagged).
 
 ### Business dashboard UI
 
-- [ ] **P1-38** Restructure business navigation: Overview, Products & Services, Offers & Coupons, Rotator Participation, Campaigns, QR & Links, Performance, Account Manager/Agent, Support.
-- [ ] **P1-39** Build product list/create/edit/preview.
-- [ ] **P1-40** Build service list/create/edit/preview.
-- [ ] **P1-41** Build offer/coupon list/create/edit/preview with full fields.
-- [ ] **P1-42** Build promotion status list with all lifecycle states and reasons.
-- [ ] **P1-43** Build participation view with High Street and group cards.
+- [x] **P1-38** Restructure business navigation: Overview, Products & Services, Offers & Coupons, Rotator Participation, Campaigns, QR & Links, Performance, Account Manager/Agent, Support.
+- [x] **P1-39** Build product list/create/edit/preview.
+- [x] **P1-40** Build service list/create/edit/preview.
+- [x] **P1-41** Build offer/coupon list/create/edit/preview with full fields.
+- [x] **P1-42** Build promotion status list with all lifecycle states and reasons.
+- [x] **P1-43** Build participation view with High Street and group cards.
 - [ ] **P1-44** Build campaign request list and detail.
 - [ ] **P1-45** Build support and assigned-AM/agent panel.
-- [ ] **P1-46** Replace hardcoded dashboard metrics with real API data.
+- [x] **P1-46** Replace hardcoded dashboard metrics with real API data.
 - [ ] **P1-47** Add empty, loading and error states for every section.
 - [ ] **P1-48** Validate mobile layouts for all new business screens.
 
 ### Admin dashboard UI
 
-- [ ] **P1-49** Add navigation: Businesses, Products & Services, Offers & Coupons, Campaign Requests, Approvals, Agents & Account Managers, Tasks & Assignments.
+- [x] **P1-49** Add navigation: Businesses, Products & Services, Offers & Coupons, Campaign Requests, Approvals, Agents & Account Managers, Tasks & Assignments.
 - [ ] **P1-50** Build business list/detail with CHS data, participation and assignments.
-- [ ] **P1-51** Build product/service review queue.
-- [ ] **P1-52** Build offer/coupon review queue with preview and diff.
-- [ ] **P1-53** Build approve/reject/request-changes actions with reasons.
-- [ ] **P1-54** Build campaign request queue and review screen.
-- [ ] **P1-55** Build AM/Agent assignment UI with primary assignment.
-- [ ] **P1-56** Build task creation, assignment, review and completion UI.
+- [x] **P1-51** Build product/service review queue.
+- [x] **P1-52** Build offer/coupon review queue with preview and diff.
+- [x] **P1-53** Build approve/reject/request-changes actions with reasons.
+- [x] **P1-54** Build campaign request queue and review screen.
+- [x] **P1-55** Build AM/Agent assignment UI with primary assignment.
+- [x] **P1-56** Build task creation, assignment, review and completion UI.
 - [ ] **P1-57** Build audit/history view for content and tasks.
 - [ ] **P1-58** Add clear “not configured yet” states for rotators/QR/campaigns that belong to later phases.
 
 ### Agent / Account Manager UI
 
-- [ ] **P1-59** Add role-aware workspace for Agent and Account Manager.
-- [ ] **P1-60** Build assigned businesses list with status and needs-attention indicators.
-- [ ] **P1-61** Build business detail with CHS data, products, services, offers, participation and tasks.
+- [x] **P1-59** Add role-aware workspace for Agent and Account Manager.
+- [x] **P1-60** Build assigned businesses list with status and needs-attention indicators.
+- [x] **P1-61** Build business detail with CHS data, products, services, offers, participation and tasks.
 - [ ] **P1-62** Build product/service preparation flow on behalf of the business.
 - [ ] **P1-63** Build offer/coupon preparation flow on behalf of the business.
 - [ ] **P1-64** Build campaign request assistance flow.
-- [ ] **P1-65** Build task inbox, accept, work, submit and review states.
-- [ ] **P1-66** Show submitted work and completed tasks.
-- [ ] **P1-67** Add permission-aware actions so Agents cannot publish or configure rotators.
+- [x] **P1-65** Build task inbox, accept, work, submit and review states.
+- [x] **P1-66** Show submitted work and completed tasks.
+- [x] **P1-67** Add permission-aware actions so Agents cannot publish or configure rotators.
 - [ ] **P1-68** Add portfolio performance summary for AM and assigned-business performance for Agent.
 
 ### Phase 1 verification
 
 - [ ] **P1-69** Add API tests for every business-content endpoint and ownership boundary.
-- [ ] **P1-70** Add approval workflow tests for every transition and invalid transition.
-- [ ] **P1-71** Add task lifecycle tests including unauthorized review.
-- [ ] **P1-72** Add seed/demo data and a scripted end-to-end walkthrough.
+- [x] **P1-70** Add approval workflow tests for every transition and invalid transition.
+- [x] **P1-71** Add task lifecycle tests including unauthorized review.
+- [x] **P1-72** Add seed/demo data and a scripted end-to-end walkthrough.
 - [ ] **P1-73** Run a security review of object-level authorization.
-- [ ] **P1-74** Confirm no client can set status, approval, ownership or billing fields directly.
+- [x] **P1-74** Confirm no client can set status, approval, ownership or billing fields directly.
 - [ ] **P1-75** Confirm Phase 1 exit criteria with product owner.
 
 ## Phase 2 — High Street Rotator

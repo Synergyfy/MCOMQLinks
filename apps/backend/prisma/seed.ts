@@ -235,6 +235,18 @@ async function main() {
     console.log(`Seeded ${seedPlans.length} plans with 3 variants each.`);
 
     // 2. Clear old data
+    await prisma.notification.deleteMany();
+    await prisma.auditLog.deleteMany();
+    await prisma.taskSubmission.deleteMany();
+    await prisma.task.deleteMany();
+    await prisma.approval.deleteMany();
+    await prisma.campaignRequest.deleteMany();
+    await prisma.coupon.deleteMany();
+    await prisma.promotionalOffer.deleteMany();
+    await prisma.promotionalItem.deleteMany();
+    await prisma.businessAssignment.deleteMany();
+    await prisma.businessProduct.deleteMany();
+    await prisma.businessService.deleteMany();
     await prisma.rotatorConfig.deleteMany();
     await prisma.location.deleteMany();
     await prisma.businessProfile.deleteMany();
@@ -256,6 +268,17 @@ async function main() {
         },
     });
 
+    const seededAccountManager = await prisma.user.upsert({
+        where: { email: 'manager@mcomlinks.com' },
+        update: { role: 'ACCOUNT_MANAGER' },
+        create: {
+            email: 'manager@mcomlinks.com',
+            password: seededPassword,
+            name: 'Demo Account Manager',
+            role: 'ACCOUNT_MANAGER',
+        },
+    });
+
     await prisma.user.upsert({
         where: { email: 'customer@mcomlinks.com' },
         update: { role: 'CUSTOMER' },
@@ -273,7 +296,14 @@ async function main() {
         { key: 'tech', name: 'Tech World', email: 'tech@mcomlinks.com', postcode: 'SE15 6AA' },
     ];
 
-    const businesses: Record<string, { profileId: string }> = {};
+    const businesses: Record<string, { profileId: string; userId: string }> = {};
+    const demoVariant = await prisma.planVariant.findFirst({
+        where: {
+            plan: { slug: 'hyper-local' },
+            tierLevel: { name: 'STANDARD' },
+        },
+        include: { prices: { where: { isActive: true }, take: 1 } },
+    });
     for (const fixture of businessFixtures) {
         const owner = await prisma.user.upsert({
             where: { email: fixture.email },
@@ -300,7 +330,24 @@ async function main() {
                 agentId: seededAgent.id,
             },
         });
-        businesses[fixture.key] = { profileId: profile.id };
+        businesses[fixture.key] = { profileId: profile.id, userId: owner.id };
+
+        if (demoVariant) {
+            const expiry = new Date(Date.now() + 180 * 86_400_000);
+            await prisma.membership.upsert({
+                where: { userId: owner.id },
+                update: { isActive: true, expiresAt: expiry, endDate: expiry },
+                create: {
+                    userId: owner.id,
+                    planVariantId: demoVariant.id,
+                    priceId: demoVariant.prices[0]?.id,
+                    isActive: true,
+                    startDate: new Date(),
+                    expiresAt: expiry,
+                    endDate: expiry,
+                },
+            });
+        }
     }
 
     console.log(`Created ${businessFixtures.length} business profiles and demo agent/customer fixtures.`);
@@ -395,6 +442,281 @@ async function main() {
         }
     });
     console.log(`Created location: ${peckham.name} (id: ${peckham.id})`);
+
+    // 4b. Phase 1 fixtures: high street links, assignments, catalog, promotions,
+    // campaign requests and tasks.
+    await prisma.businessProfile.updateMany({
+        data: {
+            highStreetId: peckham.id,
+            borough: 'Southwark',
+            city: 'London',
+            postcode: 'SE15',
+        },
+    });
+
+    for (const key of Object.keys(businesses)) {
+        await prisma.businessAssignment.createMany({
+            data: [
+                {
+                    businessId: businesses[key].profileId,
+                    userId: seededAccountManager.id,
+                    role: 'ACCOUNT_MANAGER',
+                    isPrimary: true,
+                    assignedById: demoAdmin.id,
+                },
+                {
+                    businessId: businesses[key].profileId,
+                    userId: seededAgent.id,
+                    role: 'AGENT',
+                    isPrimary: true,
+                    assignedById: demoAdmin.id,
+                },
+            ],
+        });
+    }
+
+    const bellaProduct = await prisma.businessProduct.create({
+        data: {
+            businessId: businesses.bella.profileId,
+            name: 'Handmade Leather Tote',
+            description: 'Locally made leather tote in three colourways.',
+            category: 'Accessories',
+            price: 89.0,
+            imageUrl: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=600',
+            status: 'approved',
+        },
+    });
+    await prisma.businessProduct.create({
+        data: {
+            businessId: businesses.tech.profileId,
+            name: 'Refurbished Smartphone',
+            description: 'Grade A refurbished devices with a 12-month warranty.',
+            category: 'Electronics',
+            price: 249.0,
+            status: 'draft',
+        },
+    });
+
+    await prisma.businessService.create({
+        data: {
+            businessId: businesses.bella.profileId,
+            name: 'Personal Styling Session',
+            description: 'One-to-one styling appointment with a boutique stylist.',
+            category: 'Styling',
+            price: 35.0,
+            duration: '45 minutes',
+            status: 'approved',
+        },
+    });
+    const techService = await prisma.businessService.create({
+        data: {
+            businessId: businesses.tech.profileId,
+            name: 'While-you-wait Screen Repair',
+            description: 'Most phone screens replaced within 30 minutes.',
+            category: 'Repairs',
+            price: 45.0,
+            duration: '30 minutes',
+            status: 'draft',
+        },
+    });
+
+    await prisma.promotionalItem.create({
+        data: {
+            businessId: businesses.bella.profileId,
+            itemType: 'OFFER',
+            title: 'Spring Accessories Event',
+            shortDescription: '20% off all accessories this weekend.',
+            imageUrl: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600',
+            destinationType: 'EXTERNAL',
+            destinationUrl: 'https://example.com/bella-spring',
+            ctaLabel: 'Claim offer',
+            ctaType: 'claim',
+            productId: bellaProduct.id,
+            status: 'approved',
+            submittedAt: new Date(),
+            approvedAt: new Date(),
+            approvedById: demoAdmin.id,
+            createdById: businesses.bella.userId,
+            offerDetail: {
+                create: {
+                    price: 0,
+                    terms: 'One per customer. Cannot be combined with other offers.',
+                    redemptionInstructions: 'Show this offer at the till.',
+                },
+            },
+        },
+    });
+
+    await prisma.promotionalItem.create({
+        data: {
+            businessId: businesses.fashion.profileId,
+            itemType: 'COUPON',
+            title: '£10 Off Orders Over £50',
+            shortDescription: 'Use the code at checkout in store or online.',
+            destinationType: 'EXTERNAL',
+            destinationUrl: 'https://example.com/fashion-coupon',
+            ctaLabel: 'Redeem coupon',
+            ctaType: 'redeem',
+            status: 'approved',
+            submittedAt: new Date(),
+            approvedAt: new Date(),
+            approvedById: demoAdmin.id,
+            createdById: businesses.fashion.userId,
+            coupon: {
+                create: {
+                    code: 'STYLE10',
+                    maxRedemptions: 250,
+                    perCustomerLimit: 1,
+                    terms: 'Minimum spend £50.',
+                },
+            },
+        },
+    });
+
+    const techPromotion = await prisma.promotionalItem.create({
+        data: {
+            businessId: businesses.tech.profileId,
+            itemType: 'SERVICE',
+            title: 'Free Diagnostics Week',
+            shortDescription: 'No-cost diagnostics on all repairs booked this week.',
+            destinationType: 'INTERNAL',
+            ctaLabel: 'Book a slot',
+            ctaType: 'redirect',
+            serviceId: techService.id,
+            status: 'submitted',
+            submittedAt: new Date(),
+            createdById: businesses.tech.userId,
+        },
+    });
+
+    await prisma.approval.create({
+        data: {
+            entityType: 'PROMOTIONAL_ITEM',
+            entityId: techPromotion.id,
+            status: 'pending',
+            requestedById: businesses.tech.userId,
+        },
+    });
+
+    await prisma.promotionalItem.create({
+        data: {
+            businessId: businesses.tech.profileId,
+            itemType: 'PRODUCT',
+            title: 'Trade-in Your Old Phone',
+            shortDescription: 'Get an instant valuation and trade in at the counter.',
+            destinationType: 'INTERNAL',
+            ctaLabel: 'Learn more',
+            ctaType: 'redirect',
+            status: 'draft',
+            createdById: businesses.tech.userId,
+        },
+    });
+
+    const campaignRequest = await prisma.campaignRequest.create({
+        data: {
+            businessId: businesses.bella.profileId,
+            title: 'Mother’s Day Boutique Weekend',
+            objective: 'Drive footfall for a three-day gifting event.',
+            audience: 'Local shoppers and existing customers',
+            highStreetId: peckham.id,
+            requestedStartDate: new Date('2027-03-12T00:00:00Z'),
+            requestedEndDate: new Date('2027-03-14T23:59:59Z'),
+            budget: 250,
+            status: 'submitted',
+            submittedAt: new Date(),
+        },
+    });
+    await prisma.approval.create({
+        data: {
+            entityType: 'CAMPAIGN_REQUEST',
+            entityId: campaignRequest.id,
+            status: 'pending',
+            requestedById: businesses.bella.userId,
+        },
+    });
+
+    const openTask = await prisma.task.create({
+        data: {
+            businessId: businesses.bella.profileId,
+            createdById: demoAdmin.id,
+            assignedToId: seededAgent.id,
+            title: 'Photograph the spring window display',
+            description: 'Capture three landscape images and upload them for the rotator.',
+            type: 'CONTENT',
+            priority: 'high',
+            status: 'open',
+            dueAt: new Date(Date.now() + 3 * 86_400_000),
+        },
+    });
+
+    const submittedTask = await prisma.task.create({
+        data: {
+            businessId: businesses.fashion.profileId,
+            createdById: seededAccountManager.id,
+            assignedToId: seededAgent.id,
+            title: 'Confirm coupon terms with the owner',
+            description: 'Check the £10 minimum spend and redemption limits.',
+            type: 'REVIEW',
+            priority: 'normal',
+            status: 'submitted',
+            acceptedAt: new Date(Date.now() - 2 * 86_400_000),
+            submittedAt: new Date(Date.now() - 86_400_000),
+        },
+    });
+    await prisma.taskSubmission.create({
+        data: {
+            taskId: submittedTask.id,
+            submittedById: seededAgent.id,
+            notes: 'Owner confirmed £50 minimum spend and one redemption per customer.',
+            status: 'submitted',
+        },
+    });
+
+    await prisma.task.create({
+        data: {
+            businessId: businesses.tech.profileId,
+            createdById: demoAdmin.id,
+            assignedToId: seededAgent.id,
+            title: 'Collect approved repair images',
+            description: 'Images received and added to the tech content library.',
+            type: 'CONTENT',
+            priority: 'low',
+            status: 'completed',
+            acceptedAt: new Date(Date.now() - 5 * 86_400_000),
+            submittedAt: new Date(Date.now() - 4 * 86_400_000),
+            completedAt: new Date(Date.now() - 3 * 86_400_000),
+            reviewedById: seededAccountManager.id,
+            reviewNotes: 'Approved.',
+        },
+    });
+
+    await prisma.notification.createMany({
+        data: [
+            {
+                userId: demoAdmin.id,
+                type: 'workflow',
+                title: 'Promotion awaiting review',
+                body: 'Tech World submitted "Free Diagnostics Week".',
+                link: '/admin/approvals',
+            },
+            {
+                userId: seededAgent.id,
+                type: 'task',
+                title: 'New task assigned',
+                body: openTask.title,
+                link: '/agent/tasks',
+            },
+            {
+                userId: businesses.bella.userId,
+                type: 'approval',
+                title: 'Promotion approved',
+                body: 'Spring Accessories Event is now approved.',
+                link: '/dashboard/offers',
+            },
+        ],
+    });
+
+    console.log('Created Phase 1 fixtures: assignments, catalog, promotions, campaign request and tasks.');
 
     // 5. Create some initial activities
     await prisma.activity.createMany({

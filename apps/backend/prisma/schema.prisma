@@ -24,6 +24,13 @@ model User {
   autoRenew          Boolean          @default(true)
   membership         Membership?
   membershipPayments MembershipPayment[]
+  assignments        BusinessAssignment[] @relation("AssignmentUser")
+  assignmentsMade    BusinessAssignment[] @relation("AssignmentAssigner")
+  notifications      Notification[]
+  createdTasks       Task[]           @relation("TaskCreator")
+  assignedTasks      Task[]           @relation("TaskAssignee")
+  taskSubmissions    TaskSubmission[] @relation("TaskSubmitter")
+  reviewedSubmissions TaskSubmission[] @relation("TaskSubmissionReviewer")
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 }
@@ -102,6 +109,13 @@ model BusinessProfile {
   ownerName          String  @default("")
   plan               String  @default("None") // None, Hyper-local, Nearby, National
   subscriptionStatus String  @default("pending") // active, suspended, pending
+  status             String  @default("active") // active, suspended, pending, archived
+  chsAccountId       String? @unique
+  highStreetId       String?
+  highStreet         Location? @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
+  borough            String?
+  city               String?
+  postcode           String?
   activePlanId       String?
   activePlan         Plan?   @relation(fields: [activePlanId], references: [id])
   planExpiresAt      DateTime?
@@ -110,6 +124,260 @@ model BusinessProfile {
   agent              User?   @relation("AgentBusinesses", fields: [agentId], references: [id])
   agentId            String?
   offers             Offer[]
+  assignments        BusinessAssignment[]
+  products           BusinessProduct[]
+  services           BusinessService[]
+  promotionalItems   PromotionalItem[]
+  campaignRequests   CampaignRequest[]
+  tasks              Task[]
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([highStreetId])
+  @@index([status])
+}
+
+model BusinessAssignment {
+  id           String   @id @default(uuid())
+  businessId   String
+  business     BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation("AssignmentUser", fields: [userId], references: [id], onDelete: Cascade)
+  role         String // ACCOUNT_MANAGER | AGENT
+  isPrimary    Boolean  @default(false)
+  active       Boolean  @default(true)
+  assignedById String?
+  assignedBy   User?    @relation("AssignmentAssigner", fields: [assignedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([businessId, userId, role])
+  @@index([businessId])
+  @@index([userId])
+  @@index([role, active])
+}
+
+model BusinessProduct {
+  id          String   @id @default(uuid())
+  businessId  String
+  business    BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  description String   @default("")
+  category    String?
+  price       Float?
+  imageUrl    String?
+  status      String   @default("draft")
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([businessId])
+  @@index([status])
+}
+
+model BusinessService {
+  id          String   @id @default(uuid())
+  businessId  String
+  business    BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name        String
+  description String   @default("")
+  category    String?
+  price       Float?
+  duration    String?
+  imageUrl    String?
+  status      String   @default("draft")
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([businessId])
+  @@index([status])
+}
+
+model PromotionalItem {
+  id                String   @id @default(uuid())
+  businessId        String
+  business          BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  itemType          String   // PRODUCT | SERVICE | OFFER | COUPON | ANNOUNCEMENT
+  title             String
+  shortDescription  String   @default("")
+  imageUrl          String?
+  mediaType         String   @default("image")
+  destinationType   String   @default("INTERNAL") // INTERNAL | EXTERNAL | PHONE | EMAIL | BOOKING
+  destinationUrl    String?
+  ctaLabel          String   @default("Find out more")
+  ctaType           String   @default("redirect")
+  productId         String?
+  serviceId         String?
+  legacyOfferId     String?  @unique
+  status            String   @default("draft")
+  startDate         DateTime @default(now())
+  endDate           DateTime?
+  submittedAt       DateTime?
+  approvedAt        DateTime?
+  approvedById      String?
+  rejectionReason   String?
+  changesRequested  String?
+  publishedAt       DateTime?
+  archivedAt        DateTime?
+  createdById       String?
+  preparedByAgentId String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  offerDetail       PromotionalOffer?
+  coupon            Coupon?
+
+  @@index([businessId])
+  @@index([status])
+  @@index([businessId, status])
+}
+
+model PromotionalOffer {
+  id                     String   @id @default(uuid())
+  promotionalItemId      String   @unique
+  promotionalItem        PromotionalItem @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
+  price                  Float?
+  terms                  String?
+  redemptionInstructions String?
+  validityNotes          String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+}
+
+model Coupon {
+  id                String   @id @default(uuid())
+  promotionalItemId String   @unique
+  promotionalItem   PromotionalItem @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
+  code              String
+  maxRedemptions    Int?
+  perCustomerLimit  Int      @default(1)
+  terms             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([code])
+}
+
+model Approval {
+  id               String   @id @default(uuid())
+  entityType       String   // PROMOTIONAL_ITEM | PRODUCT | SERVICE | CAMPAIGN_REQUEST
+  entityId         String
+  status           String   @default("pending") // pending | approved | rejected | changes_requested
+  requestedById    String?
+  reviewerId       String?
+  decisionNotes    String?
+  changesRequested String?
+  decidedAt        DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([entityType, entityId])
+  @@index([status])
+}
+
+model CampaignRequest {
+  id                 String   @id @default(uuid())
+  businessId         String
+  business           BusinessProfile @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  title              String
+  objective          String   @default("")
+  audience           String?
+  highStreetId       String?
+  requestedStartDate DateTime?
+  requestedEndDate   DateTime?
+  budget             Float?
+  notes              String?
+  status             String   @default("draft") // draft | submitted | under_review | changes_requested | approved | rejected | cancelled
+  adminNotes         String?
+  reviewedById       String?
+  submittedAt        DateTime?
+  decidedAt          DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([businessId])
+  @@index([status])
+}
+
+model Task {
+  id           String   @id @default(uuid())
+  businessId   String?
+  business     BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  createdById  String?
+  createdBy    User?    @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  assignedToId String?
+  assignedTo   User?    @relation("TaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  title        String
+  description  String   @default("")
+  type         String   @default("GENERAL")
+  priority     String   @default("normal") // low | normal | high | urgent
+  status       String   @default("open") // open | accepted | in_progress | submitted | changes_requested | completed | cancelled
+  dueAt        DateTime?
+  acceptedAt   DateTime?
+  submittedAt  DateTime?
+  reviewedById String?
+  reviewNotes  String?
+  completedAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  submissions  TaskSubmission[]
+
+  @@index([businessId])
+  @@index([assignedToId])
+  @@index([status])
+  @@index([createdById])
+}
+
+model TaskSubmission {
+  id            String   @id @default(uuid())
+  taskId        String
+  task          Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  submittedById String?
+  submittedBy   User?    @relation("TaskSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  notes         String?
+  assetUrl      String?
+  status        String   @default("submitted") // submitted | changes_requested | approved
+  reviewNotes   String?
+  reviewedById  String?
+  reviewedBy    User?    @relation("TaskSubmissionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt    DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([taskId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   @default("info")
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?
+  actorRole  String?
+  action     String
+  entityType String
+  entityId   String?
+  businessId String?
+  before     String?
+  after      String?
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([businessId])
+  @@index([actorId])
+  @@index([createdAt])
 }
 
 model Location {
@@ -123,6 +391,7 @@ model Location {
   scope         String         @default("hyperlocal") // national, hyperlocal
   isActive      Boolean        @default(true)
   rotatorConfig RotatorConfig?
+  businesses    BusinessProfile[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 }

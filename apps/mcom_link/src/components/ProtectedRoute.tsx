@@ -75,7 +75,8 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, roles, requir
 
     // Role-based gating for authenticated sessions.
     if (roles && roles.length > 0) {
-        const role = user?.role || '';
+        const rawRole = user?.role || '';
+        const role = rawRole === 'CONSULTANT' ? 'AGENT' : rawRole;
         if (!roles.includes(role)) {
             return <Navigate to="/" replace />;
         }

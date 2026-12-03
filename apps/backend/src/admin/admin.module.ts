@@ -12,6 +12,7 @@ import { AdminPlansModule } from './plans/admin-plans.module';
 import { CmsModule } from './cms/cms.module';
 import { PromoModule } from './promo/promo.module';
 import { AdsModule } from './ads/ads.module';
+import { AdminCoreModule } from './core/admin-core.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { AdsModule } from './ads/ads.module';
     CmsModule,
     PromoModule,
     AdsModule,
+    AdminCoreModule,
   ],
   controllers: [AdminController],
   providers: [AdminService],

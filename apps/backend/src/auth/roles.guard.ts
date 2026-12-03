@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY, UserRole } from './roles.decorator';
+import { normalizeRole } from '../common/domain.constants';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -23,7 +24,7 @@ export class RolesGuard implements CanActivate {
     }
 
     const { user } = context.switchToHttp().getRequest();
-    if (!user || !requiredRoles.includes(user.role)) {
+    if (!user || !requiredRoles.includes(normalizeRole(user.role))) {
       throw new ForbiddenException(
         'You do not have permission to access this resource',
       );

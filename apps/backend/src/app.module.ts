@@ -13,10 +13,16 @@ import { AdminModule } from './admin/admin.module';
 
 import { AgentModule } from './agent/agent.module';
 import { McomModule } from './mcom/mcom.module';
+import { CommonModule } from './common/common.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { BusinessModule } from './business/business.module';
+import { WorkspaceModule } from './workspace/workspace.module';
 
 @Module({
   imports: [
     PrismaModule,
+    CommonModule,
+    NotificationsModule,
     AuthModule,
     DashboardModule,
     AnalyticsModule,
@@ -27,6 +33,8 @@ import { McomModule } from './mcom/mcom.module';
     AdminModule,
     AgentModule,
     McomModule,
+    BusinessModule,
+    WorkspaceModule,
   ],
   controllers: [AppController],
   providers: [AppService],

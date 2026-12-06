@@ -9,8 +9,10 @@ import * as crypto from 'crypto';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hashPassword } from '../../auth/password.util';
+import { issueSessionTokens } from '../../auth/token.util';
 import { encryptToken, decryptToken } from '../crypto.util';
 import { FEATURES } from '../../config/feature-flags';
+import { CentralGeographyService } from '../geography/central-geography.service';
 
 const DEFAULT_CENTRAL_URL = 'https://auth.mcomsolutions.com';
 
@@ -66,6 +68,7 @@ export class McomCentralService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly geography: CentralGeographyService,
   ) {}
 
   centralUrl(): string {
@@ -191,6 +194,85 @@ export class McomCentralService {
   }
 
   // ─── Local session helpers ─────────────────────────────────────────────
+
+  private parsePermissions(raw?: string | null): Record<string, boolean> {
+    if (!raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  /**
+   * Resolve whether the local database already grants MCOM Links access.
+   *
+   * Wallet purchases are settled entirely inside MCOM Links and do not create a
+   * package in Central Hub, so Central's permission snapshot cannot be treated
+   * as the only source of truth. Returns `null` when no local entitlement
+   * records exist at all.
+   */
+  private async getLocalLinksEntitlement(
+    userId: string,
+  ): Promise<boolean | null> {
+    const now = new Date();
+
+    const membership = await this.prisma.membership.findUnique({
+      where: { userId },
+    });
+    if (membership) {
+      return (
+        membership.isActive &&
+        (!membership.expiresAt || new Date(membership.expiresAt) > now)
+      );
+    }
+
+    const profile = await this.prisma.businessProfile.findUnique({
+      where: { userId },
+    });
+    if (profile) {
+      return (
+        profile.subscriptionStatus === 'active' &&
+        Boolean(profile.plan) &&
+        profile.plan !== 'None' &&
+        (!profile.planExpiresAt || new Date(profile.planExpiresAt) > now)
+      );
+    }
+
+    return null;
+  }
+
+  /**
+   * Merge Central Hub permissions with locally recorded entitlements. A paid
+   * local membership must survive re-authentication even when Central Hub has
+   * no matching package (e.g. MCOM Wallet purchases).
+   */
+  private async mergePermissionsWithLocalEntitlement(
+    userId: string,
+    centralPermissions?: Record<string, boolean> | null,
+    storedPermissions?: Record<string, boolean> | null,
+  ): Promise<Record<string, boolean>> {
+    const entitlement = await this.getLocalLinksEntitlement(userId);
+    const stored =
+      storedPermissions ??
+      this.parsePermissions(
+        (
+          await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { mcomPermissions: true },
+          })
+        )?.mcomPermissions,
+      );
+
+    // An active local membership/profile always wins. When there are no local
+    // records, retain any explicitly granted flag (e.g. an admin override).
+    const hasLocalAccess = entitlement ?? stored.canAccess_links === true;
+
+    return hasLocalAccess
+      ? { ...(centralPermissions || {}), canAccess_links: true }
+      : { ...(centralPermissions || {}) };
+  }
 
   /**
    * Returns a valid (non-expired) central access token for a local user,
@@ -332,6 +414,22 @@ export class McomCentralService {
     }
 
     const existing = existingByMcom ?? existingByEmail ?? null;
+
+    // Central Hub does not know about every local purchase (notably MCOM Wallet
+    // purchases, which never leave this platform). Preserve a paid local
+    // entitlement across re-logins instead of letting the Central snapshot
+    // revoke `canAccess_links`.
+    let effectivePermissions: Record<string, boolean> = {
+      ...(userInfo.permissions || {}),
+    };
+    if (role === 'BUSINESS' && existing) {
+      effectivePermissions = await this.mergePermissionsWithLocalEntitlement(
+        existing.id,
+        userInfo.permissions,
+        this.parsePermissions(existing.mcomPermissions),
+      );
+    }
+
     const baseData = {
       mcomUserId: userInfo.sub,
       name: userInfo.name || existing?.name || email,
@@ -340,7 +438,7 @@ export class McomCentralService {
       mcomRefreshToken: tokenSet.refreshToken
         ? encryptToken(tokenSet.refreshToken)
         : existing?.mcomRefreshToken ?? null,
-      mcomPermissions: JSON.stringify(userInfo.permissions || {}),
+      mcomPermissions: JSON.stringify(effectivePermissions),
     };
 
     let localUser;
@@ -370,14 +468,14 @@ export class McomCentralService {
       await this.linkCustomerProfile(localUser, userInfo);
     }
 
-    const access_token = this.jwtService.sign({
+    const tokens = issueSessionTokens(this.jwtService, {
       email: localUser.email,
       sub: localUser.id,
       role: localUser.role,
     });
 
     return {
-      access_token,
+      ...tokens,
       user: {
         id: localUser.id,
         email: localUser.email,
@@ -386,7 +484,7 @@ export class McomCentralService {
         mcomUserId: localUser.mcomUserId,
         mcomRole: userInfo.role,
         // Customers never receive business permissions.
-        permissions: role === 'BUSINESS' ? userInfo.permissions || {} : {},
+        permissions: role === 'BUSINESS' ? effectivePermissions : {},
         membershipLevel:
           role === 'BUSINESS' ? userInfo.membershipLevel : undefined,
         membershipStatus:
@@ -510,7 +608,22 @@ export class McomCentralService {
     const borough = bp.borough?.name ?? location.borough;
     if (borough) data.borough = borough;
     const highStreetId = bp.highStreetId ?? location.highStreetId;
-    if (highStreetId) data.highStreetId = highStreetId;
+    if (highStreetId) {
+      try {
+        // Central Hub owns the high street hierarchy. Mirror the selected
+        // high street locally before using it as a foreign key, otherwise a
+        // business with a Central-assigned high street cannot sign in.
+        const localHighStreet =
+          await this.geography.ensureLocalHighStreet(highStreetId);
+        data.highStreetId = localHighStreet.id;
+      } catch (error) {
+        this.logger.warn(
+          `Could not link Central high street "${highStreetId}" to a local record: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
 
     await this.prisma.businessProfile.updateMany({
       where: { userId },
@@ -531,11 +644,21 @@ export class McomCentralService {
     );
   }
 
-  async syncPermissions(userId: string, permissions: Record<string, boolean>) {
+  async syncPermissions(
+    userId: string,
+    permissions: Record<string, boolean>,
+  ): Promise<Record<string, boolean>> {
+    const merged = await this.mergePermissionsWithLocalEntitlement(
+      userId,
+      permissions,
+    );
+
     await this.prisma.user.update({
       where: { id: userId },
-      data: { mcomPermissions: JSON.stringify(permissions || {}) },
+      data: { mcomPermissions: JSON.stringify(merged) },
     });
+
+    return merged;
   }
 
   private decodeJwtPayload(token: string): Record<string, any> | null {

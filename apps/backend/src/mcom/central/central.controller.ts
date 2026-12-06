@@ -71,7 +71,10 @@ export class McomSsoController {
     const accessToken = await this.central.getValidCentralToken(req.user.id);
     const userInfo = await this.central.fetchUserInfo(accessToken);
 
-    await this.central.syncPermissions(req.user.id, userInfo.permissions);
+    const permissions = await this.central.syncPermissions(
+      req.user.id,
+      userInfo.permissions,
+    );
 
     return {
       mcomUserId: userInfo.sub,
@@ -79,7 +82,7 @@ export class McomSsoController {
       role: userInfo.role,
       membershipLevel: userInfo.membershipLevel,
       membershipStatus: userInfo.membershipStatus,
-      permissions: userInfo.permissions,
+      permissions,
       packages: userInfo.packages,
     };
   }

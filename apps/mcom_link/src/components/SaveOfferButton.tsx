@@ -47,7 +47,7 @@ export default function SaveOfferButton({
                     eventType: 'SAVE',
                     sessionId: attribution?.sessionId,
                     attributionToken: attribution?.token,
-                    offerId: promotionalItemId,
+                    promotionalItemId,
                 }).catch(() => undefined)
             } else {
                 await customerApi.unsaveOffer(promotionalItemId)

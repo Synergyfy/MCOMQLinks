@@ -128,7 +128,6 @@ export class BusinessService {
         borough: dto.borough,
         city: dto.city,
         postcode: dto.postcode,
-        highStreetId: dto.highStreetId,
         primaryColor: dto.primaryColor,
         secondaryColor: dto.secondaryColor,
       },
@@ -165,6 +164,7 @@ export class BusinessService {
         category: dto.category,
         price: dto.price,
         imageUrl: dto.imageUrl,
+        linkUrl: dto.linkUrl,
         mcomProductId: dto.mcomProductId,
         mcomMallUrl: dto.mcomMallUrl,
         status: CONTENT_STATUS.DRAFT,
@@ -195,6 +195,7 @@ export class BusinessService {
         category: dto.category,
         price: dto.price,
         imageUrl: dto.imageUrl,
+        linkUrl: dto.linkUrl,
         mcomProductId: dto.mcomProductId,
         mcomMallUrl: dto.mcomMallUrl,
       },
@@ -244,6 +245,7 @@ export class BusinessService {
         price: dto.price,
         duration: dto.duration,
         imageUrl: dto.imageUrl,
+        linkUrl: dto.linkUrl,
         mcomServiceId: dto.mcomServiceId,
         mcomMallUrl: dto.mcomMallUrl,
         status: CONTENT_STATUS.DRAFT,
@@ -275,6 +277,7 @@ export class BusinessService {
         price: dto.price,
         duration: dto.duration,
         imageUrl: dto.imageUrl,
+        linkUrl: dto.linkUrl,
         mcomServiceId: dto.mcomServiceId,
         mcomMallUrl: dto.mcomMallUrl,
       },
@@ -344,6 +347,7 @@ export class BusinessService {
     return this.prisma.promotionalItem.findMany({
       where: {
         businessId,
+        archivedAt: null,
         ...(status ? { status } : {}),
       },
       include: { offerDetail: true, coupon: true },
@@ -403,7 +407,9 @@ export class BusinessService {
         offerDetail: dto.offer
           ? {
               create: {
+                offerType: dto.offer.offerType ?? 'GENERAL',
                 price: dto.offer.price,
+                originalPrice: dto.offer.originalPrice,
                 terms: dto.offer.terms,
                 redemptionInstructions: dto.offer.redemptionInstructions,
                 validityNotes: dto.offer.validityNotes,
@@ -444,63 +450,44 @@ export class BusinessService {
     const item = await this.findPromotionForWrite(user, id);
     const isLive = LIVE_CONTENT_STATUSES.includes(item.status as any);
 
+    if (isLive) {
+      const revision = await this.prisma.promotionalItem.findFirst({
+        where: {
+          revisionOfId: item.id,
+          status: {
+            in: [
+              CONTENT_STATUS.DRAFT,
+              CONTENT_STATUS.CHANGES_REQUIRED,
+              CONTENT_STATUS.REJECTED,
+            ],
+          },
+        },
+        include: { offerDetail: true, coupon: true },
+        orderBy: { updatedAt: 'desc' },
+      });
+
+      if (revision) {
+        return this.applyRevisionUpdate(user, revision, dto);
+      }
+
+      const awaitingReview = await this.prisma.promotionalItem.count({
+        where: {
+          revisionOfId: item.id,
+          status: { in: [CONTENT_STATUS.SUBMITTED, CONTENT_STATUS.UNDER_REVIEW] },
+        },
+      });
+      if (awaitingReview > 0) {
+        throw new BadRequestException(
+          'Changes to this promotion are already awaiting review',
+        );
+      }
+
+      return this.createRevision(user, item, dto);
+    }
+
     const updated = await this.prisma.promotionalItem.update({
       where: { id: item.id },
-      data: {
-        ...(isLive
-          ? {
-              status: CONTENT_STATUS.DRAFT,
-              pausedAt: null,
-              pauseReason: null,
-            }
-          : {}),
-        title: dto.title,
-        shortDescription: dto.shortDescription,
-        imageUrl: dto.imageUrl,
-        mediaType: dto.mediaType,
-        destinationType: dto.destinationType,
-        destinationUrl: dto.destinationUrl,
-        ctaLabel: dto.ctaLabel,
-        ctaType: dto.ctaType,
-        startDate: dto.startDate ? new Date(dto.startDate) : undefined,
-        endDate: dto.endDate ? new Date(dto.endDate) : undefined,
-        offerDetail: dto.offer
-          ? {
-              upsert: {
-                create: {
-                  price: dto.offer.price,
-                  terms: dto.offer.terms,
-                  redemptionInstructions: dto.offer.redemptionInstructions,
-                  validityNotes: dto.offer.validityNotes,
-                },
-                update: {
-                  price: dto.offer.price,
-                  terms: dto.offer.terms,
-                  redemptionInstructions: dto.offer.redemptionInstructions,
-                  validityNotes: dto.offer.validityNotes,
-                },
-              },
-            }
-          : undefined,
-        coupon: dto.coupon
-          ? {
-              upsert: {
-                create: {
-                  code: dto.coupon.code,
-                  maxRedemptions: dto.coupon.maxRedemptions,
-                  perCustomerLimit: dto.coupon.perCustomerLimit ?? 1,
-                  terms: dto.coupon.terms,
-                },
-                update: {
-                  code: dto.coupon.code,
-                  maxRedemptions: dto.coupon.maxRedemptions,
-                  perCustomerLimit: dto.coupon.perCustomerLimit ?? 1,
-                  terms: dto.coupon.terms,
-                },
-              },
-            }
-          : undefined,
-      },
+      data: this.promotionUpdateData(dto, item),
       include: { offerDetail: true, coupon: true },
     });
 
@@ -517,6 +504,184 @@ export class BusinessService {
     return updated;
   }
 
+  private promotionUpdateData(dto: UpdatePromotionalItemDto, current: any) {
+    const offer = dto.offer;
+    const coupon = dto.coupon;
+    return {
+      title: dto.title ?? current.title,
+      shortDescription: dto.shortDescription ?? current.shortDescription,
+      imageUrl: dto.imageUrl !== undefined ? dto.imageUrl : current.imageUrl,
+      mediaType: dto.mediaType ?? current.mediaType,
+      destinationType: dto.destinationType ?? current.destinationType,
+      destinationUrl: dto.destinationUrl ?? current.destinationUrl,
+      ctaLabel: dto.ctaLabel ?? current.ctaLabel,
+      ctaType: dto.ctaType ?? current.ctaType,
+      startDate: dto.startDate ? new Date(dto.startDate) : undefined,
+      endDate: dto.endDate ? new Date(dto.endDate) : undefined,
+      ...(offer
+        ? {
+            offerDetail: {
+              upsert: {
+                create: {
+                  offerType: offer.offerType ?? 'GENERAL',
+                  price: offer.price,
+                  originalPrice: offer.originalPrice,
+                  terms: offer.terms,
+                  redemptionInstructions: offer.redemptionInstructions,
+                  validityNotes: offer.validityNotes,
+                },
+                update: {
+                  offerType: offer.offerType ?? 'GENERAL',
+                  price: offer.price,
+                  originalPrice: offer.originalPrice,
+                  terms: offer.terms,
+                  redemptionInstructions: offer.redemptionInstructions,
+                  validityNotes: offer.validityNotes,
+                },
+              },
+            },
+          }
+        : {}),
+      ...(coupon
+        ? {
+            coupon: {
+              upsert: {
+                create: {
+                  code: coupon.code,
+                  maxRedemptions: coupon.maxRedemptions,
+                  perCustomerLimit: coupon.perCustomerLimit ?? 1,
+                  terms: coupon.terms,
+                },
+                update: {
+                  code: coupon.code,
+                  maxRedemptions: coupon.maxRedemptions,
+                  perCustomerLimit: coupon.perCustomerLimit ?? 1,
+                  terms: coupon.terms,
+                },
+              },
+            },
+          }
+        : {}),
+    };
+  }
+
+  private async applyRevisionUpdate(
+    user: AuthenticatedUser,
+    revision: any,
+    dto: UpdatePromotionalItemDto,
+  ) {
+    const updated = await this.prisma.promotionalItem.update({
+      where: { id: revision.id },
+      data: this.promotionUpdateData(dto, revision),
+      include: { offerDetail: true, coupon: true },
+    });
+    await this.audit.record({
+      actor: user,
+      action: 'promotion.revision_updated',
+      entityType: 'PromotionalItem',
+      entityId: revision.id,
+      businessId: revision.businessId,
+      before: revision,
+      after: updated,
+    });
+    return updated;
+  }
+
+  private async createRevision(
+    user: AuthenticatedUser,
+    item: any,
+    dto: UpdatePromotionalItemDto,
+  ) {
+    const offer = dto.offer
+      ? {
+          offerType: dto.offer.offerType ?? item.offerDetail?.offerType ?? 'GENERAL',
+          price: dto.offer.price ?? item.offerDetail?.price,
+          originalPrice:
+            dto.offer.originalPrice ?? item.offerDetail?.originalPrice,
+          terms: dto.offer.terms ?? item.offerDetail?.terms,
+          redemptionInstructions:
+            dto.offer.redemptionInstructions ??
+            item.offerDetail?.redemptionInstructions,
+          validityNotes:
+            dto.offer.validityNotes ?? item.offerDetail?.validityNotes,
+        }
+      : item.offerDetail;
+    const coupon = dto.coupon
+      ? {
+          code: dto.coupon.code,
+          maxRedemptions: dto.coupon.maxRedemptions,
+          perCustomerLimit: dto.coupon.perCustomerLimit ?? 1,
+          terms: dto.coupon.terms ?? item.coupon?.terms,
+        }
+      : item.coupon;
+
+    const revision = await this.prisma.promotionalItem.create({
+      data: {
+        businessId: item.businessId,
+        itemType: item.itemType,
+        title: dto.title ?? item.title,
+        shortDescription:
+          dto.shortDescription ?? item.shortDescription,
+        imageUrl: dto.imageUrl !== undefined ? dto.imageUrl : item.imageUrl,
+        mediaType: dto.mediaType ?? item.mediaType,
+        destinationType:
+          dto.destinationType ?? item.destinationType,
+        destinationUrl: dto.destinationUrl ?? item.destinationUrl,
+        ctaLabel: dto.ctaLabel ?? item.ctaLabel,
+        ctaType: dto.ctaType ?? item.ctaType,
+        productId: item.productId,
+        serviceId: item.serviceId,
+        startDate: dto.startDate
+          ? new Date(dto.startDate)
+          : item.startDate,
+        endDate: dto.endDate ? new Date(dto.endDate) : item.endDate,
+        revisionOfId: item.id,
+        status: CONTENT_STATUS.DRAFT,
+        participationInterest: item.participationInterest,
+        createdById: user.id,
+        ...(offer
+          ? {
+              offerDetail: {
+                create: {
+                  offerType: offer.offerType ?? 'GENERAL',
+                  price: offer.price,
+                  originalPrice: offer.originalPrice,
+                  terms: offer.terms,
+                  redemptionInstructions: offer.redemptionInstructions,
+                  validityNotes: offer.validityNotes,
+                },
+              },
+            }
+          : {}),
+        ...(coupon
+          ? {
+              coupon: {
+                create: {
+                  code: coupon.code,
+                  maxRedemptions: coupon.maxRedemptions,
+                  perCustomerLimit: coupon.perCustomerLimit ?? 1,
+                  terms: coupon.terms,
+                },
+              },
+            }
+          : {}),
+      },
+      include: { offerDetail: true, coupon: true },
+    });
+
+    await this.audit.record({
+      actor: user,
+      action: 'promotion.revision_created',
+      entityType: 'PromotionalItem',
+      entityId: revision.id,
+      businessId: item.businessId,
+      before: { liveId: item.id, status: item.status },
+      after: { revisionId: revision.id, status: revision.status },
+    });
+
+    return revision;
+  }
+
   async deletePromotion(user: AuthenticatedUser, id: string) {
     const item = await this.findPromotionForWrite(user, id);
     if (![CONTENT_STATUS.DRAFT, CONTENT_STATUS.REJECTED].includes(item.status as any)) {
@@ -524,7 +689,7 @@ export class BusinessService {
         'Only draft or rejected promotions can be deleted',
       );
     }
-    if (item.version > 0 || item.legacyOfferId) {
+    if (item.version > 0) {
       throw new BadRequestException(
         'This promotion has a live approval history. Submit a new version or request changes instead of deleting it.',
       );
@@ -741,15 +906,21 @@ export class BusinessService {
     const rotator =
       business.highStreet?.rotators[0] ?? null;
 
-    const [itemsByStatus, promotions, rotatorItems, eventCounts, eventsByRotator] =
-      await Promise.all([
+    const [
+      itemsByStatus,
+      promotions,
+      rotatorItems,
+      eventCounts,
+      eventsByRotator,
+      groupMemberships,
+    ] = await Promise.all([
         this.prisma.promotionalItem.groupBy({
           by: ['status'],
-          where: { businessId },
+          where: { businessId, archivedAt: null },
           _count: { status: true },
         }),
         this.prisma.promotionalItem.findMany({
-          where: { businessId },
+          where: { businessId, archivedAt: null },
           select: {
             id: true,
             title: true,
@@ -784,44 +955,80 @@ export class BusinessService {
               },
             })
           : Promise.resolve([]),
-        this.prisma.activity.groupBy({
-          by: ['type'],
+        this.prisma.trackingEvent.groupBy({
+          by: ['eventType'],
           where: {
             businessId,
-            type: {
+            eventType: {
               in: [
                 'IMPRESSION',
-                'SCAN',
-                'VIEW',
+                'QR_SCAN',
+                'OFFER_VIEW',
                 'CLICK',
-                'REDIRECT',
-                'CLAIM',
-                'QUICK_CLAIM',
+                'LEAD',
                 'REDEMPTION',
               ],
             },
           },
           _count: { _all: true },
         }),
-        this.prisma.activity.groupBy({
-          by: ['rotatorId', 'type'],
+        this.prisma.trackingEvent.groupBy({
+          by: ['rotatorId', 'eventType'],
           where: {
             businessId,
             rotatorId: { not: null },
-            type: {
+            eventType: {
               in: [
                 'IMPRESSION',
-                'SCAN',
-                'VIEW',
+                'QR_SCAN',
+                'OFFER_VIEW',
                 'CLICK',
-                'REDIRECT',
-                'CLAIM',
-                'QUICK_CLAIM',
+                'LEAD',
                 'REDEMPTION',
               ],
             },
           },
           _count: { _all: true },
+        }),
+        this.prisma.groupMembership.findMany({
+          where: { businessId },
+          include: {
+            group: {
+              select: {
+                id: true,
+                slug: true,
+                name: true,
+                status: true,
+                campaigns: {
+                  where: {
+                    campaignType: 'GROUP',
+                    status: { in: ['active', 'scheduled', 'paused'] },
+                  },
+                  orderBy: { createdAt: 'desc' },
+                  select: {
+                    id: true,
+                    slug: true,
+                    name: true,
+                    status: true,
+                    startDate: true,
+                    endDate: true,
+                    participants: {
+                      where: { businessId },
+                      select: {
+                        id: true,
+                        promotionalItemId: true,
+                        status: true,
+                        promotionalItem: {
+                          select: { id: true, title: true, status: true },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { joinedAt: 'desc' },
         }),
       ]);
 
@@ -831,7 +1038,7 @@ export class BusinessService {
 
     const eventTotal = (types: string[]): number =>
       eventCounts
-        .filter((row) => types.includes(row.type))
+        .filter((row) => types.includes(row.eventType))
         .reduce((total, row) => total + row._count._all, 0);
 
     const rotatorIds = Array.from(
@@ -862,17 +1069,13 @@ export class BusinessService {
         clicks: 0,
         claims: 0,
       };
-      if (row.type === 'IMPRESSION' || row.type === 'SCAN') {
+      if (row.eventType === 'IMPRESSION' || row.eventType === 'QR_SCAN') {
         entry.impressions += row._count._all;
       }
-      if (row.type === 'CLICK' || row.type === 'REDIRECT') {
+      if (row.eventType === 'CLICK') {
         entry.clicks += row._count._all;
       }
-      if (
-        row.type === 'CLAIM' ||
-        row.type === 'QUICK_CLAIM' ||
-        row.type === 'REDEMPTION'
-      ) {
+      if (row.eventType === 'LEAD' || row.eventType === 'REDEMPTION') {
         entry.claims += row._count._all;
       }
       byRotatorMap.set(row.rotatorId, entry);
@@ -899,7 +1102,27 @@ export class BusinessService {
             strategy: rotator.strategy,
           }
         : null,
-      groups: [],
+      groups: groupMemberships.map((membership) => ({
+        id: membership.group.id,
+        slug: membership.group.slug,
+        name: membership.group.name,
+        status: membership.group.status,
+        membership: {
+          id: membership.id,
+          role: membership.role,
+          status: membership.status,
+          joinedAt: membership.joinedAt,
+        },
+        campaigns: membership.group.campaigns.map((campaign) => ({
+          id: campaign.id,
+          slug: campaign.slug,
+          name: campaign.name,
+          status: campaign.status,
+          startDate: campaign.startDate,
+          endDate: campaign.endDate,
+          participants: campaign.participants,
+        })),
+      })),
       items: promotions.map((item) => {
         const inclusion = inclusionByItemId.get(item.id) ?? null;
         return {
@@ -927,10 +1150,10 @@ export class BusinessService {
         return acc;
       }, {}),
       performance: {
-        impressions: eventTotal(['IMPRESSION', 'SCAN']),
-        views: eventTotal(['VIEW']),
-        clicks: eventTotal(['CLICK', 'REDIRECT']),
-        claims: eventTotal(['CLAIM', 'QUICK_CLAIM', 'REDEMPTION']),
+        impressions: eventTotal(['IMPRESSION', 'QR_SCAN']),
+        views: eventTotal(['OFFER_VIEW']),
+        clicks: eventTotal(['CLICK']),
+        claims: eventTotal(['LEAD', 'REDEMPTION']),
         byRotator: Array.from(byRotatorMap.values()),
       },
       notes:

@@ -1,4 +1,4 @@
-import { api } from './apiClient'
+import { api, apiUpload } from './apiClient'
 import type {
     Brand,
     BusinessMe,
@@ -23,6 +23,13 @@ export interface NotificationListResponse {
 
 export const coreApi = {
     me: () => api.get<BusinessMe>('/businesses/me'),
+    uploads: {
+        image: (file: File) => {
+            const formData = new FormData()
+            formData.append('file', file)
+            return apiUpload<{ id?: string; url: string }>('/uploads', formData)
+        },
+    },
     updateMe: (data: Partial<BusinessMe>) =>
         api.patch<BusinessMe>('/businesses/me', data),
     syncFromCentral: () =>
@@ -253,6 +260,10 @@ export const adminApi = {
             }),
         resume: (id: string) =>
             api.post<PromotionalItem>(`/admin/promotions/${id}/resume`, {}),
+        archive: (id: string, reason?: string) =>
+            api.post<PromotionalItem>(`/admin/promotions/${id}/archive`, {
+                reason,
+            }),
     },
     approvals: {
         list: (status?: string) =>
@@ -295,6 +306,15 @@ export const adminApi = {
                 campaignType: 'GROUP',
                 ...data,
             }),
+        reorderCampaigns: (id: string, campaignIds: string[]) =>
+            api.patch<Campaign[]>(`/admin/groups/${id}/campaigns/order`, {
+                campaignIds,
+            }),
+        makeCampaignMaster: (id: string, campaignId: string) =>
+            api.post<Campaign[]>(
+                `/admin/groups/${id}/campaigns/${campaignId}/master`,
+                {},
+            ),
     },
     campaigns: {
         list: (filters: Record<string, string | undefined> = {}) => {

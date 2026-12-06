@@ -6,7 +6,6 @@ export interface TrackingContext {
   rotatorId?: string | null;
   rotatorItemId?: string | null;
   promotionalItemId?: string | null;
-  offerId?: string | null;
   campaignId?: string | null;
   groupId?: string | null;
   brandId?: string | null;
@@ -27,17 +26,6 @@ export interface RecordTrackingInput extends TrackingContext {
   consentState?: string;
   consentVersion?: string | null;
   metadata?: Record<string, unknown> | null;
-  legacyActivityId?: string | null;
-
-  /**
-   * Optional Activity compatibility override. The rotator passes its existing
-   * legacy type so Phase 2/3 reports keep their exact semantics during the
-   * transition.
-   */
-  activityType?: string | null;
-  activityDescription?: string;
-  interestScore?: string;
-  visitorId?: string;
 }
 
 export interface ItemTrackingContext extends TrackingContext {
@@ -55,7 +43,7 @@ export interface CreateLeadInput {
   sessionId?: string;
   attributionToken?: string;
   rotatorItemId?: string;
-  offerId?: string;
+  promotionalItemId?: string;
   businessId?: string;
   campaignId?: string;
   qrCodeId?: string;

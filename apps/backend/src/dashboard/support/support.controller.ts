@@ -10,15 +10,12 @@ import {
 import {
   ApiBearerAuth,
   ApiOperation,
-  ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import { SupportService } from './support.service';
 import {
-  CreateSupportMessageDto,
   CreateSupportReplyDto,
   CreateSupportThreadDto,
-  SupportMessageDto,
 } from './dto/support.dto';
 import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { GetUser } from '../../auth/get-user.decorator';
@@ -33,25 +30,6 @@ import type { AuthenticatedUser } from '../../common/access-control';
 @Controller('dashboard/support')
 export class SupportController {
   constructor(private readonly supportService: SupportService) {}
-
-  @Get('messages')
-  @ApiOperation({ summary: 'Get all legacy support messages for the current user' })
-  @ApiResponse({ status: 200, type: [SupportMessageDto] })
-  async getMessages(
-    @GetUser('id') userId: string,
-  ): Promise<SupportMessageDto[]> {
-    return this.supportService.getMessages(userId);
-  }
-
-  @Post('messages')
-  @ApiOperation({ summary: 'Send a legacy support message' })
-  @ApiResponse({ status: 201, type: SupportMessageDto })
-  async createMessage(
-    @GetUser('id') userId: string,
-    @Body() createMessageDto: CreateSupportMessageDto,
-  ): Promise<SupportMessageDto> {
-    return this.supportService.createMessage(createMessageDto, userId);
-  }
 
   @Get('threads')
   @ApiOperation({ summary: 'List the business support threads' })

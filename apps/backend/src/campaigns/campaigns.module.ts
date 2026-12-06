@@ -12,6 +12,7 @@ import {
   AdminCampaignsController,
   AdminGroupsController,
   BusinessCampaignsController,
+  PublicGroupsController,
 } from './campaigns.controller';
 
 @Module({
@@ -22,6 +23,7 @@ import {
     AdminCampaignRequestsController,
     AdminBrandsController,
     BusinessCampaignsController,
+    PublicGroupsController,
   ],
   providers: [GroupsService, BrandsService, CampaignsService],
   exports: [GroupsService, BrandsService, CampaignsService],

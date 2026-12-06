@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { useParams } from 'react-router-dom'
-import { api } from '../api/apiClient'
+import { getAttribution, trackPublicEvent } from '../api/tracking'
 import type { Offer } from '../types'
 
 interface OfferCardProps {
@@ -8,12 +7,9 @@ interface OfferCardProps {
 }
 
 export default function OfferCard({ offer }: Readonly<OfferCardProps>) {
-    const { locationId, slug } = useParams<{ locationId?: string; slug?: string }>()
-    const contextId = offer.highStreetId || locationId || slug || 'unknown'
     const secondsViewed = useRef(0)
 
-    // Track engagement time (STEP 8 - Deep Insights).
-    // Log the total duration once on unmount; never re-subscribe per second.
+    // Time-on-offer only; the rotator view is recorded when the card renders.
     useEffect(() => {
         const timer = setInterval(() => {
             secondsViewed.current += 1
@@ -22,22 +18,34 @@ export default function OfferCard({ offer }: Readonly<OfferCardProps>) {
         return () => {
             clearInterval(timer)
             if (secondsViewed.current > 2) {
-                api.get(`/r/${contextId}/track/${offer.id}/engagement?duration=${secondsViewed.current}`).catch(() => { })
+                const attribution = getAttribution()
+                void trackPublicEvent({
+                    eventType: 'ENGAGEMENT',
+                    sessionId: attribution?.sessionId,
+                    attributionToken: attribution?.token,
+                    rotatorItemId: offer.rotatorItemId,
+                    promotionalItemId: offer.promotionalItemId || offer.id,
+                    metadata: { duration: secondsViewed.current },
+                }).catch(() => undefined)
             }
         }
-    }, [offer.id, contextId])
+    }, [offer.id, offer.promotionalItemId, offer.rotatorItemId])
 
-    // Ghost Lead Profiling: a stable, deterministic count (no Math.random during
-// render) so it does not flicker on every re-render.
-const lookingNow = 2 + (offer.businessName.length % 4)
+    const handleDirections = () => {
+        const attribution = getAttribution()
+        void trackPublicEvent({
+            eventType: 'DIRECTIONS',
+            sessionId: attribution?.sessionId,
+            attributionToken: attribution?.token,
+            rotatorItemId: offer.rotatorItemId,
+            promotionalItemId: offer.promotionalItemId || offer.id,
+        }).catch(() => undefined)
 
-    const handleIntent = (type: 'directions' | 'call_click') => {
-        api.get(`/r/${contextId}/track/${offer.id}/${type}`).catch(() => { })
-
-        if (type === 'directions') {
-            const query = offer.googleMapsLocation || offer.businessName;
-            window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`, '_blank')
-        }
+        const query = offer.businessName
+        window.open(
+            `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`,
+            '_blank',
+        )
     }
 
     return (
@@ -69,12 +77,6 @@ const lookingNow = 2 + (offer.businessName.length % 4)
             <div className="sf-offer-content">
                 <div className="sf-business-meta">
                     <div className="sf-business-name">{offer.businessName}</div>
-                    {/* Ghost Lead Profiling: Show how long they've been looking */}
-                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                        <div className="sf-live-indicator">
-                            <span className="sf-dot"></span> {lookingNow} Looking Now
-                        </div>
-                    </div>
                 </div>
 
                 <h1 className="sf-offer-headline">{offer.headline}</h1>
@@ -85,9 +87,8 @@ const lookingNow = 2 + (offer.businessName.length % 4)
                     </p>
                 )}
 
-                {/* --- Intent Trigger Grid (STEP 2) --- */}
                 <div className="sf-intent-grid" style={{ display: 'flex', justifyContent: 'center' }}>
-                    <button className="sf-intent-btn" onClick={() => handleIntent('directions')} style={{ width: '100%', maxWidth: '280px', justifyContent: 'center', background: '#f8fafc' }}>
+                    <button className="sf-intent-btn" onClick={handleDirections} style={{ width: '100%', maxWidth: '280px', justifyContent: 'center', background: '#f8fafc' }}>
                         <span className="sf-intent-icon">📍</span>
                         <span style={{ fontWeight: 800 }}>Getting Here</span>
                     </button>

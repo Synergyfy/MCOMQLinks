@@ -109,7 +109,7 @@ export default function MerchantControl() {
                             <table className="db-table">
                                 <thead>
                                     <tr>
-                                        <th>Merchant &amp; ID</th>
+                                        <th>Merchant</th>
                                         <th>Account Owner</th>
                                         <th>Account Tier</th>
                                         <th>Status</th>
@@ -121,7 +121,7 @@ export default function MerchantControl() {
                                         <tr key={m.id}>
                                             <td>
                                                 <div style={{ fontWeight: 800 }}>{m.name}</div>
-                                                <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>ID: {m.id}</div>
+                                                {m.joined && <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>Joined {m.joined}</div>}
                                             </td>
                                             <td>
                                                 <div style={{ fontWeight: 700, fontSize: '0.85rem' }}>{m.owner}</div>
@@ -167,7 +167,7 @@ export default function MerchantControl() {
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
                                         <div>
                                             <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#0a0a0a' }}>{m.name}</div>
-                                            <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>ID: {m.id}</div>
+                                            {m.joined && <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>Joined {m.joined}</div>}
                                         </div>
                                         <span className={`db-badge db-badge-${m.status === 'active' ? 'approved' : 'rejected'}`}>
                                             {m.status.toUpperCase()}

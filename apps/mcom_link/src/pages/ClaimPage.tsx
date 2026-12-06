@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
-import { api } from '../api/apiClient'
+import { fetchPublicOffer } from '../api/storefront'
 import { createLead, getAttribution } from '../api/tracking'
 import type { Offer } from '../types'
 import StorefrontFooter from '../components/StorefrontFooter'
@@ -41,7 +41,7 @@ export default function ClaimPage() {
         if (!offerId) return
         const fetchOffer = async () => {
             try {
-                const data = await api.get<any>(`/r/offer/${offerId}`)
+                const data = await fetchPublicOffer(offerId)
                 if (data) {
                     setOffer({
                         ...data,
@@ -114,7 +114,7 @@ export default function ClaimPage() {
                 source: 'CLAIM',
                 sessionId: attribution?.sessionId,
                 attributionToken: attribution?.token,
-                offerId: offer.id,
+                promotionalItemId: offer.promotionalItemId || offer.id,
                 rotatorItemId,
             })
 

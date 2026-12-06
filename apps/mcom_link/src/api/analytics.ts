@@ -1,4 +1,4 @@
-import { api } from './apiClient';
+import { api, getValidAccessToken } from './apiClient';
 import { API_BASE_URL } from './constants';
 
 export interface AnalyticsFilters {
@@ -108,7 +108,7 @@ export async function downloadAnalyticsCsv(
     filters: Record<string, string | number | undefined>,
     filename: string,
 ): Promise<void> {
-    const token = localStorage.getItem('access_token');
+    const token = await getValidAccessToken();
     const base = API_BASE_URL.endsWith('/') ? API_BASE_URL.slice(0, -1) : API_BASE_URL;
     const response = await fetch(`${base}${path}${queryString(filters)}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},

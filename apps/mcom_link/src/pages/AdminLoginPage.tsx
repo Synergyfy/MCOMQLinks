@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api/apiClient'
+import { saveSession } from '../api/session'
 import '../styles/auth.css'
 
 const AdminLoginPage: React.FC = () => {
@@ -37,8 +38,11 @@ const AdminLoginPage: React.FC = () => {
         try {
             const result = await api.post<any>('/auth/login', { email, password })
 
-            localStorage.setItem('access_token', result.access_token)
-            localStorage.setItem('user', JSON.stringify(result.user))
+            saveSession({
+                access_token: result.access_token,
+                refresh_token: result.refresh_token,
+                user: result.user,
+            })
 
             navigate('/admin')
         } catch (err: any) {
@@ -114,6 +118,8 @@ const AdminLoginPage: React.FC = () => {
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
+                                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                    title={showPassword ? 'Hide password' : 'Show password'}
                                     style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', padding: '5px', cursor: 'pointer', color: '#94a3b8' }}
                                 >
                                     {showPassword ? (

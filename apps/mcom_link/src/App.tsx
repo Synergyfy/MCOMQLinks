@@ -1,9 +1,8 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { getHomeSettings } from './mock/homeStore'
+import { getHomeSettings } from './constants/homeDefaults'
 import './App.css'
 import rotatorImg from './assets/rotator.png'
-import { mockAdData } from './mock/ads' // Import centralized ad data
 import PromoBanner from './components/PromoBanner'
 
 // Refined SVG Icons
@@ -35,7 +34,6 @@ const CloseIcon = () => (
 function App() {
   const [activeTab, setActiveTab] = useState('Home')
   const [isMenuOpen, setIsMenuOpen] = useState(false)
-  const [currentAdPage, setCurrentAdPage] = useState(0)
 
   const settings = useMemo(() => getHomeSettings(), []);
 
@@ -49,24 +47,7 @@ function App() {
     ][i % 4]
   })), [settings]);
 
-  const approvedAds = mockAdData.filter(ad => ad.status === 'approved');
-  const adsPerPage = 3;
-  const totalAdPages = Math.ceil(approvedAds.length / adsPerPage);
-
-  useEffect(() => {
-    if (totalAdPages > 1) {
-      const adInterval = setInterval(() => {
-        setCurrentAdPage((prevPage) => (prevPage + 1) % totalAdPages);
-      }, 5000); // Rotate every 5 seconds
-
-      return () => clearInterval(adInterval);
-    }
-  }, [totalAdPages]);
-
-
   const partners = settings.marqueeItems;
-
-  const visibleAds = approvedAds.slice(currentAdPage * adsPerPage, (currentAdPage * adsPerPage) + adsPerPage);
 
   return (
     <div className="app-container">
@@ -166,43 +147,6 @@ function App() {
             ))}
           </div>
         </div>
-
-        {/* Ad Section */}
-        <section className="ad-section">
-          <div style={{ textAlign: 'center', marginBottom: '3rem' }}>
-            <h2 className="main-headline" style={{ fontSize: '3rem' }}>Today's <span className="gradient-text">Highlights</span></h2>
-            <p className="hero-description" style={{ margin: '0 auto', maxWidth: '620px' }}>
-              Featured promotions from businesses on your high street, approved by our admin team.
-            </p>
-          </div>
-          <div className="ad-grid">
-            {visibleAds.map((ad, i) => (
-              <div className="ad-card" key={`${currentAdPage}-${i}`}>
-                <div className="ad-image-placeholder">
-                  <span className="ad-image-emoji">{ad.imgPlaceholder}</span>
-                </div>
-                <div className="ad-content">
-                  <span className="ad-category">{ad.category}</span>
-                  <h3 className="ad-title">{ad.title}</h3>
-                  <p className="ad-business">{ad.business}</p>
-                  <button className="ad-cta">View Offer</button>
-                </div>
-              </div>
-            ))}
-          </div>
-          {totalAdPages > 1 && (
-            <div className="ad-pagination">
-              {Array.from({ length: totalAdPages }).map((_, idx) => (
-                <button
-                  key={idx}
-                  className={`ad-dot ${currentAdPage === idx ? 'active' : ''}`}
-                  onClick={() => setCurrentAdPage(idx)}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-
 
         {/* Features Section */}
         <section className="features-section" id="platform">

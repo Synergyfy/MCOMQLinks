@@ -983,7 +983,7 @@ export class QrService {
       if (!item) return missing('Offer not found');
       const path = `/offer/${item.id}`;
       const active =
-        item.status === 'approved' &&
+        ['approved', 'scheduled', 'active'].includes(item.status) &&
         item.startDate <= now &&
         (!item.endDate || item.endDate >= now);
       if (!active) {

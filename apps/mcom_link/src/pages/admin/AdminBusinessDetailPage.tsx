@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
 import StatusBadge from '../../components/StatusBadge'
+import { api } from '../../api/apiClient'
 import { adminApi } from '../../api/core'
 import type {
     BusinessProduct,
@@ -37,14 +38,26 @@ export default function AdminBusinessDetailPage() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [status, setStatus] = useState('')
+    const [syncing, setSyncing] = useState(false)
+    const [performance, setPerformance] = useState<{
+        impressions?: number
+        views?: number
+        clicks?: number
+        leads?: number
+        conversions?: number
+    } | null>(null)
 
     const load = async () => {
         if (!id) return
         try {
             setLoading(true)
-            const data = await adminApi.businesses.get(id)
+            const [data, overview] = await Promise.all([
+                adminApi.businesses.get(id),
+                api.get<any>(`/admin/analytics/overview?businessId=${encodeURIComponent(id)}`).catch(() => null),
+            ])
             setBusiness(data as unknown as BusinessDetail)
             setStatus((data as unknown as BusinessDetail).status)
+            setPerformance(overview)
             setError(null)
         } catch (e) {
             setError((e as Error).message)
@@ -68,6 +81,24 @@ export default function AdminBusinessDetailPage() {
             await load()
         } catch (e) {
             setError((e as Error).message)
+        }
+    }
+
+    const syncFromCentral = async () => {
+        if (!business) return
+        try {
+            setSyncing(true)
+            setError(null)
+            const updated = await api.post<BusinessDetail>(
+                `/admin/businesses/${business.id}/sync-central`,
+                {},
+            )
+            setBusiness(updated)
+            setStatus(updated.status)
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setSyncing(false)
         }
     }
 
@@ -116,8 +147,30 @@ export default function AdminBusinessDetailPage() {
                             <option value="pending">Pending</option>
                             <option value="archived">Archived</option>
                         </select>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#64748b', textTransform: 'uppercase', margin: '0.9rem 0 0.4rem' }}>High Street</div>
+                        <div
+                            className="db-input"
+                            style={{
+                                background: '#f8fafc',
+                                color: business.highStreet?.name ? '#0f172a' : '#64748b',
+                                fontWeight: 700,
+                            }}
+                        >
+                            {business.highStreet?.name || 'Not assigned by Central Hub yet'}
+                        </div>
+                        <p style={{ margin: '0.4rem 0 0', fontSize: '0.7rem', color: '#64748b', lineHeight: 1.5 }}>
+                            High Street is assigned by Central Hub from the business location. Refresh to pull the latest assignment.
+                        </p>
+                        <button
+                            className="db-btn db-btn-ghost"
+                            style={{ width: '100%', marginTop: '0.5rem', justifyContent: 'center' }}
+                            onClick={() => void syncFromCentral()}
+                            disabled={syncing}
+                        >
+                            {syncing ? 'Refreshing…' : 'Refresh from Central Hub'}
+                        </button>
                         <button className="db-btn db-btn-primary" style={{ width: '100%', marginTop: '0.6rem', justifyContent: 'center' }} onClick={() => void updateStatus()}>
-                            Save status
+                            Save business
                         </button>
                     </div>
                 </div>
@@ -128,6 +181,17 @@ export default function AdminBusinessDetailPage() {
                 <Stat label="Services" value={business.services?.length ?? 0} />
                 <Stat label="Promotions" value={business.promotionalItems?.length ?? 0} />
                 <Stat label="Campaign requests" value={business.campaignRequests?.length ?? 0} />
+            </div>
+
+            <div className="db-card" style={{ marginBottom: '1.5rem' }}>
+                <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.95rem', fontWeight: 800 }}>Promotional performance</h3>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.6rem' }}>
+                    <Metric label="Impressions" value={performance?.impressions ?? 0} />
+                    <Metric label="Views" value={performance?.views ?? 0} />
+                    <Metric label="Clicks" value={performance?.clicks ?? 0} />
+                    <Metric label="Leads" value={performance?.leads ?? 0} />
+                    <Metric label="Confirmed sales" value={performance?.conversions ?? 0} />
+                </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1rem' }}>
@@ -170,6 +234,15 @@ function Stat({ label, value }: { label: string; value: number }) {
         <div className="db-stat-card">
             <div className="db-stat-label">{label}</div>
             <div className="db-stat-value">{value}</div>
+        </div>
+    )
+}
+
+function Metric({ label, value }: { label: string; value: number }) {
+    return (
+        <div style={{ padding: '0.7rem', border: '1px solid #e2e8f0', borderRadius: '0.6rem', background: '#f8fafc' }}>
+            <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 800, textTransform: 'uppercase' }}>{label}</div>
+            <div style={{ fontSize: '1.3rem', fontWeight: 900 }}>{value.toLocaleString()}</div>
         </div>
     )
 }

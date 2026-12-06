@@ -65,17 +65,13 @@ import AdminBusinessDetailPage from './pages/admin/AdminBusinessDetailPage.tsx'
 import ApprovalsPage from './pages/admin/ApprovalsPage.tsx'
 import CampaignRequestsPage from './pages/admin/CampaignRequestsPage.tsx'
 import AuditLogPage from './pages/admin/AuditLogPage.tsx'
-import LocationManager from './pages/admin/LocationManager.tsx'
 import RotatorManager from './pages/admin/RotatorManager.tsx'
-import AdminOfferManager from './pages/admin/AdminOfferManager.tsx'
 import MerchantControl from './pages/admin/MerchantControl.tsx'
 import SeasonalCampaigns from './pages/admin/SeasonalCampaigns.tsx'
 import IdentityControl from './pages/admin/IdentityControl.tsx'
 import SystemHealth from './pages/admin/SystemHealth.tsx'
-import AdApprovalPage from './pages/admin/AdApproval.tsx'
 import PlanConfig from './pages/admin/PlanConfig.tsx'
 import AdminPromoControl from './pages/admin/AdminPromoControl.tsx'
-import AdminHomePageCMS from './pages/admin/AdminHomePageCMS.tsx'
 import AdminCustomersPage from './pages/admin/AdminCustomersPage.tsx'
 import AdminSupportPage from './pages/admin/AdminSupportPage.tsx'
 import AdminOperationsPage from './pages/admin/AdminOperationsPage.tsx'
@@ -101,7 +97,6 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/g/:slug" element={<StorefrontPage />} />
           <Route path="/c/:slug" element={<StorefrontPage />} />
           <Route path="/b/:slug" element={<StorefrontPage />} />
-          <Route path="/r/:locationId" element={<StorefrontPage />} />
           <Route path="/q/:publicCode" element={<QrResolverPage />} />
           <Route path="/offer/:promotionalItemId" element={<OfferDetailPage />} />
 
@@ -151,16 +146,12 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/admin/qr-codes" element={<ProtectedRoute roles={['ADMIN']}><AdminQrCodesPage /></ProtectedRoute>} />
           <Route path="/admin/analytics" element={<ProtectedRoute roles={['ADMIN']}><AdminAnalyticsPage /></ProtectedRoute>} />
           <Route path="/admin/rotators" element={<ProtectedRoute roles={['ADMIN']}><RotatorManager /></ProtectedRoute>} />
-          <Route path="/admin/locations" element={<ProtectedRoute roles={['ADMIN']}><LocationManager /></ProtectedRoute>} />
-          <Route path="/admin/offers" element={<ProtectedRoute roles={['ADMIN']}><AdminOfferManager /></ProtectedRoute>} />
           <Route path="/admin/merchants" element={<ProtectedRoute roles={['ADMIN']}><MerchantControl /></ProtectedRoute>} />
           <Route path="/admin/seasons" element={<ProtectedRoute roles={['ADMIN']}><SeasonalCampaigns /></ProtectedRoute>} />
           <Route path="/admin/identity" element={<ProtectedRoute roles={['ADMIN']}><IdentityControl /></ProtectedRoute>} />
           <Route path="/admin/health" element={<ProtectedRoute roles={['ADMIN']}><SystemHealth /></ProtectedRoute>} />
-          <Route path="/admin/ad-approval" element={<ProtectedRoute roles={['ADMIN']}><AdApprovalPage /></ProtectedRoute>} />
           <Route path="/admin/plans" element={<ProtectedRoute roles={['ADMIN']}><PlanConfig /></ProtectedRoute>} />
           <Route path="/admin/promo" element={<ProtectedRoute roles={['ADMIN']}><AdminPromoControl /></ProtectedRoute>} />
-          <Route path="/admin/home-cms" element={<ProtectedRoute roles={['ADMIN']}><AdminHomePageCMS /></ProtectedRoute>} />
           <Route path="/admin/customers" element={<ProtectedRoute roles={['ADMIN']}><AdminCustomersPage /></ProtectedRoute>} />
           <Route path="/admin/support" element={<ProtectedRoute roles={['ADMIN']}><AdminSupportPage /></ProtectedRoute>} />
           <Route path="/admin/operations" element={<ProtectedRoute roles={['ADMIN']}><AdminOperationsPage /></ProtectedRoute>} />

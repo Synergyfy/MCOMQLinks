@@ -9,7 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -30,6 +30,7 @@ import {
   CreateGroupDto,
   NominateGroupItemDto,
   PlaceCampaignItemDto,
+  ReorderGroupCampaignsDto,
   UpdateBrandDto,
   UpdateBrandItemDto,
   UpdateCampaignDto,
@@ -115,6 +116,38 @@ export class AdminGroupsController {
       businessId: undefined,
       brandId: undefined,
     });
+  }
+
+  @Patch(':id/campaigns/order')
+  @ApiOperation({ summary: 'Reorder a group campaign hierarchy' })
+  reorderCampaigns(
+    @GetUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: ReorderGroupCampaignsDto,
+  ) {
+    return this.campaigns.reorderGroupCampaigns(user, id, dto.campaignIds);
+  }
+
+  @Post(':id/campaigns/:campaignId/master')
+  @ApiOperation({ summary: 'Make a campaign the master for this group' })
+  makeMasterCampaign(
+    @GetUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('campaignId') campaignId: string,
+  ) {
+    return this.campaigns.makeGroupCampaignMaster(user, id, campaignId);
+  }
+}
+
+@ApiTags('Public Groups')
+@Controller('public/groups')
+export class PublicGroupsController {
+  constructor(private readonly groups: GroupsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'List active public groups' })
+  list() {
+    return this.groups.listPublic();
   }
 }
 

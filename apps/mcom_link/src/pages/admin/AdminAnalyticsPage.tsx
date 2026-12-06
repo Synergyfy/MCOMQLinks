@@ -19,6 +19,17 @@ function isoDate(daysAgo: number): string {
     return date.toISOString().slice(0, 10)
 }
 
+const BREAKDOWN_LABELS: Record<string, string> = {
+    item: 'Promotion',
+    rotator: 'Rotator',
+    business: 'Business',
+    highStreet: 'High Street',
+    group: 'Group',
+    campaign: 'Campaign',
+    brand: 'Brand',
+    qrCode: 'QR code',
+}
+
 const METRICS: Array<{ key: keyof AnalyticsOverview; label: string }> = [
     { key: 'scans', label: 'QR scans' },
     { key: 'impressions', label: 'Impressions' },
@@ -55,11 +66,84 @@ export default function AdminAnalyticsPage() {
         source: 'MANUAL',
         externalReference: '',
     })
+    const [scope, setScope] = useState({
+        city: '',
+        borough: '',
+        highStreetId: '',
+        businessId: '',
+        groupId: '',
+        campaignId: '',
+        brandId: '',
+        rotatorId: '',
+        qrCodeId: '',
+    })
+    const [options, setOptions] = useState<{
+        highStreets: Array<{ id: string; name: string }>
+        businesses: Array<{ id: string; name: string }>
+        groups: Array<{ id: string; name: string }>
+        campaigns: Array<{ id: string; name: string }>
+        brands: Array<{ id: string; name: string }>
+        rotators: Array<{ id: string; name: string }>
+        qrCodes: Array<{ id: string; label: string }>
+    }>({
+        highStreets: [],
+        businesses: [],
+        groups: [],
+        campaigns: [],
+        brands: [],
+        rotators: [],
+        qrCodes: [],
+    })
 
     const filters = useMemo(
-        () => ({ from, to, dimension }),
-        [from, to, dimension],
+        () => ({
+            from,
+            to,
+            dimension,
+            ...(scope.city ? { city: scope.city } : {}),
+            ...(scope.borough ? { borough: scope.borough } : {}),
+            ...(scope.highStreetId ? { highStreetId: scope.highStreetId } : {}),
+            ...(scope.businessId ? { businessId: scope.businessId } : {}),
+            ...(scope.groupId ? { groupId: scope.groupId } : {}),
+            ...(scope.campaignId ? { campaignId: scope.campaignId } : {}),
+            ...(scope.brandId ? { brandId: scope.brandId } : {}),
+            ...(scope.rotatorId ? { rotatorId: scope.rotatorId } : {}),
+            ...(scope.qrCodeId ? { qrCodeId: scope.qrCodeId } : {}),
+        }),
+        [from, to, dimension, scope],
     )
+
+    useEffect(() => {
+        Promise.all([
+            api.get<any>('/admin/high-streets'),
+            api.get<any>('/admin/businesses'),
+            api.get<any>('/admin/groups'),
+            api.get<any>('/admin/campaigns'),
+            api.get<any>('/admin/brands'),
+            api.get<any>('/admin/rotators'),
+            api.get<any>('/admin/qr-codes?limit=100'),
+        ])
+            .then(([streets, businesses, groups, campaigns, brands, rotators, qrCodes]) => {
+                const rows = (value: any) => (Array.isArray(value) ? value : value?.items ?? [])
+                const map = (value: any) =>
+                    rows(value)
+                        .filter((row: any) => row?.id)
+                        .map((row: any) => ({
+                            id: row.id,
+                            name: row.name || row.label || row.id,
+                        }))
+                setOptions({
+                    highStreets: map(streets),
+                    businesses: rows(businesses).map((row: any) => ({ id: row.id, name: row.name })),
+                    groups: map(groups),
+                    campaigns: map(campaigns),
+                    brands: map(brands),
+                    rotators: map(rotators),
+                    qrCodes: rows(qrCodes).map((row: any) => ({ id: row.id, label: row.label })),
+                })
+            })
+            .catch(() => undefined)
+    }, [])
 
     const load = async () => {
         try {
@@ -67,11 +151,22 @@ export default function AdminAnalyticsPage() {
             const [overviewData, seriesData, breakdownData, funnelData, leadData, conversionData] =
                 await Promise.all([
                     getAdminOverview(filters),
-                    getAdminTimeseries({ from, to, interval: 'day' }),
+                    getAdminTimeseries({ ...filters, interval: 'day' }),
                     getAdminBreakdown(filters),
-                    getAdminFunnel({ from, to }),
-                    getAdminLeads({ from, to, limit: 50 }),
-                    getAdminConversions({ from, to }),
+                    getAdminFunnel(filters),
+                    getAdminLeads({
+                        from,
+                        to,
+                        limit: 50,
+                        ...(scope.businessId ? { businessId: scope.businessId } : {}),
+                        ...(scope.campaignId ? { campaignId: scope.campaignId } : {}),
+                    }),
+                    getAdminConversions({
+                        from,
+                        to,
+                        ...(scope.businessId ? { businessId: scope.businessId } : {}),
+                        ...(scope.campaignId ? { campaignId: scope.campaignId } : {}),
+                    }),
                 ])
             setOverview(overviewData)
             setSeries(seriesData)
@@ -90,7 +185,7 @@ export default function AdminAnalyticsPage() {
     useEffect(() => {
         void load()
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [from, to, dimension])
+    }, [filters])
 
     const chartMax = Math.max(
         1,
@@ -184,6 +279,29 @@ export default function AdminAnalyticsPage() {
                         ))}
                     </div>
                 </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.6rem', marginTop: '0.75rem' }}>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
+                        City
+                        <input className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={scope.city} onChange={(event) => setScope({ ...scope, city: event.target.value })} placeholder="e.g. London" />
+                    </label>
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
+                        Borough
+                        <input className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={scope.borough} onChange={(event) => setScope({ ...scope, borough: event.target.value })} placeholder="e.g. Southwark" />
+                    </label>
+                    <ScopeSelect label="High Street" value={scope.highStreetId} onChange={(highStreetId) => setScope({ ...scope, highStreetId })} options={options.highStreets} />
+                    <ScopeSelect label="Business" value={scope.businessId} onChange={(businessId) => setScope({ ...scope, businessId })} options={options.businesses} />
+                    <ScopeSelect label="Group" value={scope.groupId} onChange={(groupId) => setScope({ ...scope, groupId })} options={options.groups} />
+                    <ScopeSelect label="Campaign" value={scope.campaignId} onChange={(campaignId) => setScope({ ...scope, campaignId })} options={options.campaigns} />
+                    <ScopeSelect label="Brand" value={scope.brandId} onChange={(brandId) => setScope({ ...scope, brandId })} options={options.brands} />
+                    <ScopeSelect label="Rotator" value={scope.rotatorId} onChange={(rotatorId) => setScope({ ...scope, rotatorId })} options={options.rotators} />
+                    <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
+                        QR code
+                        <select className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={scope.qrCodeId} onChange={(event) => setScope({ ...scope, qrCodeId: event.target.value })}>
+                            <option value="">All QR codes</option>
+                            {options.qrCodes.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}
+                        </select>
+                    </label>
+                </div>
             </div>
 
             {loading ? (
@@ -250,7 +368,7 @@ export default function AdminAnalyticsPage() {
                                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
                                     <thead>
                                         <tr style={{ textAlign: 'left', color: '#64748b' }}>
-                                            <th style={{ padding: '0.6rem' }}>ID</th>
+                                            <th style={{ padding: '0.6rem' }}>{BREAKDOWN_LABELS[dimension] ?? 'Item'}</th>
                                             <th style={{ padding: '0.6rem' }}>Scans</th>
                                             <th style={{ padding: '0.6rem' }}>Impressions</th>
                                             <th style={{ padding: '0.6rem' }}>Views</th>
@@ -262,7 +380,7 @@ export default function AdminAnalyticsPage() {
                                     <tbody>
                                         {breakdown.rows.map((row: any) => (
                                             <tr key={row.id} style={{ borderTop: '1px solid #e2e8f0' }}>
-                                                <td style={{ padding: '0.6rem', fontFamily: 'monospace', fontSize: '0.72rem' }}>{row.id}</td>
+                                                <td style={{ padding: '0.6rem', fontWeight: 600 }}>{row.label ?? 'Unknown item'}</td>
                                                 <td style={{ padding: '0.6rem' }}>{row.scans}</td>
                                                 <td style={{ padding: '0.6rem' }}>{row.impressions}</td>
                                                 <td style={{ padding: '0.6rem' }}>{row.views}</td>
@@ -342,10 +460,28 @@ export default function AdminAnalyticsPage() {
                     </div>
                     <div className="db-card">
                         <h2 className="db-card-title">Record conversion</h2>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                            <input className="db-input" placeholder="Business ID (optional)" value={conversionForm.businessId} onChange={(event) => setConversionForm({ ...conversionForm, businessId: event.target.value })} />
-                            <input className="db-input" placeholder="Campaign ID (optional)" value={conversionForm.campaignId} onChange={(event) => setConversionForm({ ...conversionForm, campaignId: event.target.value })} />
-                            <input className="db-input" placeholder="QR code ID (optional)" value={conversionForm.qrCodeId} onChange={(event) => setConversionForm({ ...conversionForm, qrCodeId: event.target.value })} />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                            <label className="db-form-group">
+                                <span className="db-label">Business (optional)</span>
+                                <select className="db-input" value={conversionForm.businessId} onChange={(event) => setConversionForm({ ...conversionForm, businessId: event.target.value })}>
+                                    <option value="">No business</option>
+                                    {options.businesses.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+                                </select>
+                            </label>
+                            <label className="db-form-group">
+                                <span className="db-label">Campaign (optional)</span>
+                                <select className="db-input" value={conversionForm.campaignId} onChange={(event) => setConversionForm({ ...conversionForm, campaignId: event.target.value })}>
+                                    <option value="">No campaign</option>
+                                    {options.campaigns.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+                                </select>
+                            </label>
+                            <label className="db-form-group">
+                                <span className="db-label">QR code (optional)</span>
+                                <select className="db-input" value={conversionForm.qrCodeId} onChange={(event) => setConversionForm({ ...conversionForm, qrCodeId: event.target.value })}>
+                                    <option value="">No QR code</option>
+                                    {options.qrCodes.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}
+                                </select>
+                            </label>
                             <input className="db-input" placeholder="Value in pence" value={conversionForm.valueCents} onChange={(event) => setConversionForm({ ...conversionForm, valueCents: event.target.value })} />
                             <input className="db-input" placeholder="External reference" value={conversionForm.externalReference} onChange={(event) => setConversionForm({ ...conversionForm, externalReference: event.target.value })} />
                             <button className="db-btn db-btn-primary" onClick={() => void createConversion()}>Record confirmed sale</button>
@@ -354,5 +490,27 @@ export default function AdminAnalyticsPage() {
                 </div>
             )}
         </AdminLayout>
+    )
+}
+
+function ScopeSelect({
+    label,
+    value,
+    onChange,
+    options,
+}: {
+    label: string
+    value: string
+    onChange: (value: string) => void
+    options: Array<{ id: string; name: string }>
+}) {
+    return (
+        <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
+            {label}
+            <select className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={value} onChange={(event) => onChange(event.target.value)}>
+                <option value="">All</option>
+                {options.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </select>
+        </label>
     )
 }

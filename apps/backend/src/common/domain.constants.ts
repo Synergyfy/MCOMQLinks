@@ -24,29 +24,6 @@ export function normalizeRole(role?: string | null): UserRole {
   return value as UserRole;
 }
 
-export const OFFER_STATUS = {
-  DRAFT: 'draft',
-  SUBMITTED: 'submitted',
-  APPROVED: 'approved',
-  REJECTED: 'rejected',
-  EXPIRED: 'expired',
-} as const;
-
-export type OfferStatus = (typeof OFFER_STATUS)[keyof typeof OFFER_STATUS];
-
-export const OFFER_STATUSES: readonly OfferStatus[] = Object.values(
-  OFFER_STATUS,
-);
-
-/**
- * Statuses a business owner may set directly. Approval, rejection and expiry
- * are governance actions and must go through the admin workflow.
- */
-export const BUSINESS_OFFER_STATUSES: readonly OfferStatus[] = [
-  OFFER_STATUS.DRAFT,
-  OFFER_STATUS.SUBMITTED,
-];
-
 export const ROTATION_STRATEGIES = {
   SEQUENTIAL: 'sequential',
   RANDOM: 'random',
@@ -69,10 +46,6 @@ export const SUBSCRIPTION_STATUS = {
 
 export type SubscriptionStatus =
   (typeof SUBSCRIPTION_STATUS)[keyof typeof SUBSCRIPTION_STATUS];
-
-export function isBusinessOfferStatus(status: string): boolean {
-  return BUSINESS_OFFER_STATUSES.includes(status as OfferStatus);
-}
 
 export function isRotationStrategy(value: string): boolean {
   return ROTATION_STRATEGY_LIST.includes(value as RotationStrategy);

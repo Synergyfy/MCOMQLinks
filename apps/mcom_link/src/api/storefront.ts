@@ -1,22 +1,9 @@
-import { api, apiRequest } from './apiClient'
-import { USE_MOCK } from './constants'
-import { getOfferPool as getMockOfferPool } from '../mock/rotatorEngine'
+import { apiRequest } from './apiClient'
 import type { Offer } from '../types'
-
-export interface StorefrontPool {
-    offers: Offer[]
-    location: {
-        id: string
-        name: string
-        campaignName: string
-    }
-    exposureType: string
-}
 
 export interface PublicRotatorItem {
     rotatorItemId: string
     promotionalItemId: string
-    offerId: string | null
     businessId: string | null
     businessName: string
     businessLogoUrl: string | null
@@ -133,32 +120,6 @@ function contextFromHighStreet(
 }
 
 /**
- * Customer storefront data source.
- *
- * Production always uses the backend rotator. The in-browser mock engine is
- * development-only (USE_MOCK is hard-disabled in production builds).
- */
-export async function fetchOfferPool(locationId: string): Promise<StorefrontPool> {
-    if (USE_MOCK) {
-        return (await getMockOfferPool(locationId)) as StorefrontPool
-    }
-
-    // Rollback switch: 'single' uses the legacy one-offer endpoint instead of
-    // the Phase 2 High Street endpoint.
-    const source = import.meta.env.VITE_STOREFRONT_SOURCE || 'backend'
-    if (source === 'single') {
-        const response = await apiRequest<any>(`/r/${encodeURIComponent(locationId)}`)
-        return {
-            offers: [response.offer],
-            location: response.location,
-            exposureType: 'legacy-single',
-        }
-    }
-
-    return apiRequest<StorefrontPool>(`/r/${encodeURIComponent(locationId)}/pool`)
-}
-
-/**
  * Phase 2 server-driven rotator delivery. Every call advances the configured
  * strategy and records an impression server-side, so weights and scarcity are
  * enforced consistently across devices.
@@ -218,28 +179,13 @@ export async function fetchRotatorNext(
     )
 }
 
-export async function trackStorefrontEvent(
-    locationId: string,
-    offerId: string,
-    type: string,
-    params: Record<string, string | number | undefined> = {},
-): Promise<void> {
-    const query = new URLSearchParams()
-    for (const [key, value] of Object.entries(params)) {
-        if (value !== undefined && value !== '') {
-            query.set(key, String(value))
-        }
-    }
-    const suffix = query.toString() ? `?${query.toString()}` : ''
-    await api.get(
-        `/r/${encodeURIComponent(locationId)}/track/${encodeURIComponent(offerId)}/${type}${suffix}`,
-    )
+export async function fetchPublicOffer(id: string): Promise<any> {
+    return apiRequest<any>(`/offers/${encodeURIComponent(id)}`)
 }
 
 /**
  * Maps the Phase 2 public rotator item to the existing storefront card/CTA
- * shape. `offerId` remains the legacy claim/redeem identifier while the
- * rotator context is carried alongside it.
+ * shape. The promotional item is the canonical claim/redeem identifier.
  */
 export function toStorefrontOffer(
     item: PublicRotatorItem,
@@ -249,7 +195,7 @@ export function toStorefrontOffer(
         'type' in context ? context.id : (context.highStreetId ?? context.id)
     const contextSlug = context.slug
     return {
-        id: item.offerId ?? item.promotionalItemId,
+        id: item.promotionalItemId,
         businessId: item.businessId ?? undefined,
         businessName: item.businessName,
         businessLogoUrl: item.businessLogoUrl,

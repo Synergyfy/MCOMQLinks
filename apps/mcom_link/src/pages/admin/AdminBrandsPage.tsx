@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import AdminLayout from '../../components/AdminLayout'
+import ImageSelector from '../../components/ImageSelector'
 import StatusBadge from '../../components/StatusBadge'
-import { adminApi } from '../../api/core'
+import { adminApi, coreApi } from '../../api/core'
 import type { Brand, Campaign, PromotionalItem } from '../../types'
+import { isValidHttpUrl } from '../../utils/url'
 
 interface BrandDetail extends Brand {
     promotionalItems?: PromotionalItem[]
@@ -20,7 +22,8 @@ export default function AdminBrandsPage() {
     const [itemOpen, setItemOpen] = useState(false)
     const [campaignOpen, setCampaignOpen] = useState(false)
     const [brandForm, setBrandForm] = useState({ name: '', description: '', disclosure: '' })
-    const [itemForm, setItemForm] = useState({ title: '', shortDescription: '', destinationUrl: '', ctaLabel: 'Find out more' })
+    const [itemForm, setItemForm] = useState({ title: '', shortDescription: '', imageUrl: '', itemType: 'ANNOUNCEMENT', destinationUrl: '', ctaLabel: 'Find out more' })
+    const [itemImageFile, setItemImageFile] = useState<File | null>(null)
     const [campaignForm, setCampaignForm] = useState({ name: '', objective: '', startDate: '', endDate: '' })
 
     const load = async () => {
@@ -89,19 +92,30 @@ export default function AdminBrandsPage() {
             setError('A content title is required')
             return
         }
+        if (!itemImageFile && itemForm.imageUrl && !isValidHttpUrl(itemForm.imageUrl)) {
+            setError('Image URL must be a valid http(s) URL')
+            return
+        }
         setSaving(true)
         try {
+            let imageUrl = itemForm.imageUrl || undefined
+            if (itemImageFile) {
+                const uploaded = await coreApi.uploads.image(itemImageFile)
+                imageUrl = uploaded.url
+            }
             await adminApi.brands.createItem(selectedId, {
-                itemType: 'ANNOUNCEMENT',
+                itemType: itemForm.itemType,
                 title: itemForm.title.trim(),
                 shortDescription: itemForm.shortDescription,
+                imageUrl,
                 destinationUrl: itemForm.destinationUrl,
                 ctaLabel: itemForm.ctaLabel,
                 ctaType: 'redirect',
                 status: 'approved',
             })
             setItemOpen(false)
-            setItemForm({ title: '', shortDescription: '', destinationUrl: '', ctaLabel: 'Find out more' })
+            setItemImageFile(null)
+            setItemForm({ title: '', shortDescription: '', imageUrl: '', itemType: 'ANNOUNCEMENT', destinationUrl: '', ctaLabel: 'Find out more' })
             await loadDetail(selectedId)
         } catch (e) {
             setError((e as Error).message)
@@ -186,7 +200,7 @@ export default function AdminBrandsPage() {
                                         ) : (
                                             <button className="db-btn db-btn-ghost" onClick={() => void updateBrandStatus('active')}>Activate brand</button>
                                         )}
-                                        <button className="db-btn db-btn-ghost" onClick={() => setItemOpen(true)}>+ Content</button>
+                                        <button className="db-btn db-btn-ghost" onClick={() => { setItemImageFile(null); setItemOpen(true) }}>+ Content</button>
                                         <button className="db-btn db-btn-primary" onClick={() => setCampaignOpen(true)}>+ Campaign</button>
                                     </div>
                                 </div>
@@ -245,8 +259,24 @@ export default function AdminBrandsPage() {
 
             {itemOpen && (
                 <Modal title="Add brand content" onClose={() => setItemOpen(false)}>
+                    <Field label="Type">
+                        <select className="db-input" value={itemForm.itemType} onChange={(e) => setItemForm({ ...itemForm, itemType: e.target.value })}>
+                            {['ANNOUNCEMENT', 'OFFER', 'COUPON', 'PRODUCT', 'SERVICE'].map((value) => <option key={value} value={value}>{value}</option>)}
+                        </select>
+                    </Field>
                     <Field label="Title"><input className="db-input" value={itemForm.title} onChange={(e) => setItemForm({ ...itemForm, title: e.target.value })} /></Field>
                     <Field label="Short description"><textarea className="db-input" rows={2} value={itemForm.shortDescription} onChange={(e) => setItemForm({ ...itemForm, shortDescription: e.target.value })} /></Field>
+                    <ImageSelector
+                        file={itemImageFile}
+                        imageUrl={itemForm.imageUrl}
+                        title="Crop brand content image"
+                        onChange={(file) => setItemImageFile(file)}
+                        onUrlChange={(url) => setItemForm((current) => ({ ...current, imageUrl: url }))}
+                        onRemove={() => {
+                            setItemImageFile(null)
+                            setItemForm((current) => ({ ...current, imageUrl: '' }))
+                        }}
+                    />
                     <Field label="Destination URL"><input className="db-input" value={itemForm.destinationUrl} onChange={(e) => setItemForm({ ...itemForm, destinationUrl: e.target.value })} /></Field>
                     <Field label="CTA label"><input className="db-input" value={itemForm.ctaLabel} onChange={(e) => setItemForm({ ...itemForm, ctaLabel: e.target.value })} /></Field>
                     <ModalActions saving={saving} onCancel={() => setItemOpen(false)} onSave={() => void createItem()} label="Add content" />

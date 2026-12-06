@@ -12,14 +12,7 @@ function makePrisma() {
       groupBy: jest.fn(),
       findMany: jest.fn(),
     },
-    activity: {
-      create: jest.fn().mockImplementation(async ({ data }) => ({
-        id: 'activity-1',
-        ...data,
-      })),
-    },
     rotatorItem: { findUnique: jest.fn().mockResolvedValue(null) },
-    offer: { findUnique: jest.fn().mockResolvedValue(null) },
     promotionalItem: { findUnique: jest.fn().mockResolvedValue(null) },
     lead: {
       create: jest.fn().mockImplementation(async ({ data }) => ({
@@ -44,13 +37,12 @@ describe('TrackingService', () => {
     );
   });
 
-  it('never writes PII into the tracking or Activity metadata', async () => {
+  it('never writes PII into tracking metadata', async () => {
     const prisma = makePrisma();
     const service = new TrackingService(prisma);
 
     await service.record({
       eventType: 'LEAD',
-      activityType: 'QUICK_CLAIM',
       businessId: 'biz-1',
       sessionId: 'session-1',
       consentState: 'granted',
@@ -62,11 +54,9 @@ describe('TrackingService', () => {
     });
 
     const trackingData = prisma.trackingEvent.create.mock.calls[0][0].data;
-    const activityData = prisma.activity.create.mock.calls[0][0].data;
     expect(trackingData.metadata).toBe('{"action":"claim"}');
-    expect(activityData.metadata).toBe('{"action":"claim"}');
     expect(JSON.stringify(trackingData)).not.toContain('customer@example.com');
-    expect(JSON.stringify(activityData)).not.toContain('07000000000');
+    expect(JSON.stringify(trackingData)).not.toContain('07000000000');
   });
 
   it('returns the existing event for a duplicate eventKey', async () => {
@@ -104,7 +94,7 @@ describe('TrackingService', () => {
       phone: '07000000000',
       consentState: 'granted',
       consentVersion: '2026-12-03',
-      offerId: 'offer-1',
+      promotionalItemId: 'promo-1',
     });
 
     expect(result.leadId).toBe('lead-1');

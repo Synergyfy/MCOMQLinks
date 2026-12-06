@@ -2,6 +2,14 @@ import { useEffect, useState } from 'react'
 import DashboardLayout from '../../components/DashboardLayout'
 import { businessAuditApi } from '../../api/customer'
 
+function formatEntityType(value: string) {
+    return value
+        .replace(/_/g, ' ')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .toLowerCase()
+        .replace(/^\w/, (letter) => letter.toUpperCase())
+}
+
 export default function BusinessAuditPage() {
     const [rows, setRows] = useState<any[] | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -35,7 +43,7 @@ export default function BusinessAuditPage() {
                         <div key={row.id} className="db-card" style={{ padding: '0.7rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
                             <div>
                                 <strong style={{ fontSize: '0.82rem' }}>{row.action.replaceAll('_', ' ')}</strong>
-                                <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{row.entityType}{row.entityId ? ` · ${row.entityId}` : ''}</div>
+                                <div style={{ fontSize: '0.72rem', color: '#64748b' }}>{formatEntityType(row.entityType)}</div>
                             </div>
                             <div style={{ fontSize: '0.72rem', color: '#64748b', textAlign: 'right' }}>
                                 <div>{row.actorRole || 'system'}</div>

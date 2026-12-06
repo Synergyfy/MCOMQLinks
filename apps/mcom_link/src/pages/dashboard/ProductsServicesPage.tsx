@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import DashboardLayout from '../../components/DashboardLayout'
+import ImageSelector from '../../components/ImageSelector'
 import StatusBadge from '../../components/StatusBadge'
 import { coreApi } from '../../api/core'
 import type { BusinessProduct, BusinessService } from '../../types'
@@ -14,8 +15,7 @@ interface FormState {
     price: string
     imageUrl: string
     duration: string
-    mcomRef: string
-    mcomMallUrl: string
+    linkUrl: string
 }
 
 const emptyForm: FormState = {
@@ -25,8 +25,7 @@ const emptyForm: FormState = {
     price: '',
     imageUrl: '',
     duration: '',
-    mcomRef: '',
-    mcomMallUrl: '',
+    linkUrl: '',
 }
 
 export default function ProductsServicesPage() {
@@ -38,6 +37,8 @@ export default function ProductsServicesPage() {
     const [modalOpen, setModalOpen] = useState(false)
     const [editing, setEditing] = useState<Item | null>(null)
     const [form, setForm] = useState<FormState>(emptyForm)
+    const [imageFile, setImageFile] = useState<File | null>(null)
+    const [imageRemoved, setImageRemoved] = useState(false)
     const [saving, setSaving] = useState(false)
 
     const load = async () => {
@@ -69,6 +70,8 @@ export default function ProductsServicesPage() {
     const openCreate = () => {
         setEditing(null)
         setForm(emptyForm)
+        setImageFile(null)
+        setImageRemoved(false)
         setModalOpen(true)
     }
 
@@ -81,12 +84,10 @@ export default function ProductsServicesPage() {
             price: item.price != null ? String(item.price) : '',
             imageUrl: item.imageUrl || '',
             duration: (item as BusinessService).duration || '',
-            mcomRef:
-                (item as BusinessProduct).mcomProductId ||
-                (item as BusinessService).mcomServiceId ||
-                '',
-            mcomMallUrl: item.mcomMallUrl || '',
+            linkUrl: item.linkUrl || '',
         })
+        setImageFile(null)
+        setImageRemoved(false)
         setModalOpen(true)
     }
 
@@ -96,28 +97,35 @@ export default function ProductsServicesPage() {
             return
         }
         setSaving(true)
+        setError(null)
         try {
-            const payload: Record<string, unknown> = {
+            let imageUrl: string | null | undefined = form.imageUrl || undefined
+            if (imageFile) {
+                const uploaded = await coreApi.uploads.image(imageFile)
+                imageUrl = uploaded.url
+            } else if (imageRemoved) {
+                imageUrl = null
+            }
+
+            const linkUrl = form.linkUrl.trim()
+            const payload: Partial<BusinessProduct> & Partial<BusinessService> = {
                 name: form.name.trim(),
                 description: form.description,
-                category: form.category || undefined,
+                category: form.category.trim() || undefined,
                 price: form.price ? Number(form.price) : undefined,
-                imageUrl: form.imageUrl || undefined,
-                mcomMallUrl: form.mcomMallUrl || undefined,
+                imageUrl,
+                linkUrl: linkUrl || (editing ? null : undefined),
             }
             if (tab === 'services') {
                 payload.duration = form.duration || undefined
-                payload.mcomServiceId = form.mcomRef || undefined
                 if (editing) {
                     await coreApi.services.update(editing.id, payload)
                 } else {
                     await coreApi.services.create(payload)
                 }
             } else if (editing) {
-                payload.mcomProductId = form.mcomRef || undefined
                 await coreApi.products.update(editing.id, payload)
             } else {
-                payload.mcomProductId = form.mcomRef || undefined
                 await coreApi.products.create(payload)
             }
             setModalOpen(false)
@@ -216,7 +224,6 @@ export default function ProductsServicesPage() {
                                 <span style={{ fontWeight: 800, fontSize: '0.9rem' }}>
                                     {item.price != null ? `£${item.price.toFixed(2)}` : 'No price'}
                                     {(item as BusinessService).duration ? ` · ${(item as BusinessService).duration}` : ''}
-                                    {(item as BusinessProduct).mcomProductId || (item as BusinessService).mcomServiceId ? ' · MCOM Mall linked' : ''}
                                 </span>
                                 <div style={{ display: 'flex', gap: '0.4rem' }}>
                                     <button className="db-btn db-btn-ghost" style={{ padding: '0.35rem 0.7rem', fontSize: '0.75rem' }} onClick={() => openEdit(item)}>
@@ -242,6 +249,11 @@ export default function ProductsServicesPage() {
                             <button className="db-btn db-btn-ghost" onClick={() => setModalOpen(false)}>✕</button>
                         </div>
                         <div className="db-modal-content" style={{ display: 'grid', gap: '1rem' }}>
+                            {error && (
+                                <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '0.75rem 0.9rem', borderRadius: '0.65rem', fontSize: '0.8rem', fontWeight: 600 }}>
+                                    {error}
+                                </div>
+                            )}
                             <label className="db-form-group">
                                 <span className="db-label">Name *</span>
                                 <input className="db-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Handmade leather tote" />
@@ -266,20 +278,38 @@ export default function ProductsServicesPage() {
                                     <input className="db-input" value={form.duration} onChange={(e) => setForm({ ...form, duration: e.target.value })} placeholder="45 minutes" />
                                 </label>
                             )}
+                            <ImageSelector
+                                file={imageFile}
+                                imageUrl={form.imageUrl}
+                                title={`Crop ${tab === 'products' ? 'product' : 'service'} image`}
+                                onChange={(file) => {
+                                    setImageFile(file)
+                                    setImageRemoved(false)
+                                }}
+                                onUrlChange={(url) => {
+                                    setImageFile(null)
+                                    setImageRemoved(false)
+                                    setForm((current) => ({ ...current, imageUrl: url }))
+                                }}
+                                onRemove={() => {
+                                    setImageFile(null)
+                                    setImageRemoved(true)
+                                    setForm((current) => ({ ...current, imageUrl: '' }))
+                                }}
+                            />
                             <label className="db-form-group">
-                                <span className="db-label">Image URL</span>
-                                <input className="db-input" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://…" />
+                                <span className="db-label">{tab === 'products' ? 'Product' : 'Service'} link</span>
+                                <input
+                                    className="db-input"
+                                    type="url"
+                                    value={form.linkUrl}
+                                    onChange={(e) => setForm({ ...form, linkUrl: e.target.value })}
+                                    placeholder={tab === 'products' ? 'https://your-store.com/product' : 'https://your-store.com/service'}
+                                />
+                                <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+                                    Optional link to the {tab === 'products' ? 'product' : 'service'} page on your website.
+                                </span>
                             </label>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                                <label className="db-form-group">
-                                    <span className="db-label">MCOM Mall {tab === 'products' ? 'product' : 'service'} ID</span>
-                                    <input className="db-input" value={form.mcomRef} onChange={(e) => setForm({ ...form, mcomRef: e.target.value })} placeholder="Optional external ID" />
-                                </label>
-                                <label className="db-form-group">
-                                    <span className="db-label">MCOM Mall URL</span>
-                                    <input className="db-input" value={form.mcomMallUrl} onChange={(e) => setForm({ ...form, mcomMallUrl: e.target.value })} placeholder="https://mall…" />
-                                </label>
-                            </div>
                             <p style={{ margin: 0, fontSize: '0.75rem', color: '#64748b' }}>
                                 New items start as a draft. 247GBS reviews them before they can appear in a rotator.
                             </p>

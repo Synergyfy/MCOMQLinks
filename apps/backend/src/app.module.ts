@@ -6,9 +6,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { DashboardModule } from './dashboard/dashboard.module';
-import { AnalyticsModule } from './dashboard/analytics/analytics.module';
 import { PrismaModule } from './prisma/prisma.module';
-import { OffersModule } from './dashboard/offers/offers.module';
 import { SupportModule } from './dashboard/support/support.module';
 import { SettingsModule } from './dashboard/settings/settings.module';
 import { StorefrontModule } from './storefront/storefront.module';
@@ -27,6 +25,7 @@ import { BusinessAuditModule } from './dashboard/audit/business-audit.module';
 import { AdminCustomersModule } from './admin/customers/admin-customers.module';
 import { AdminSupportModule } from './admin/support/admin-support.module';
 import { AdminOperationsModule } from './admin/operations/admin-operations.module';
+import { UploadsModule } from './uploads/uploads.module';
 
 @Module({
   imports: [
@@ -43,8 +42,6 @@ import { AdminOperationsModule } from './admin/operations/admin-operations.modul
     NotificationsModule,
     AuthModule,
     DashboardModule,
-    AnalyticsModule,
-    OffersModule,
     SupportModule,
     SettingsModule,
     StorefrontModule,
@@ -60,6 +57,7 @@ import { AdminOperationsModule } from './admin/operations/admin-operations.modul
     AdminCustomersModule,
     AdminSupportModule,
     AdminOperationsModule,
+    UploadsModule,
   ],
   controllers: [AppController],
   providers: [

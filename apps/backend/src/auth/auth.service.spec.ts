@@ -58,4 +58,62 @@ describe('AuthService (Phase 0 login policy)', () => {
       service.login({ email: user.email, password: 'wrong-password' }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
+
+  it('issues a fresh token pair for a valid refresh token', async () => {
+    const user = await buildUser('BUSINESS');
+    const refreshJwt: any = {
+      sign: jest.fn().mockReturnValue('refreshed-token'),
+      verify: jest.fn().mockReturnValue({
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        type: 'refresh',
+      }),
+    };
+    const prisma: any = {
+      user: { findUnique: jest.fn().mockResolvedValue(user) },
+    };
+    const service = new AuthService(refreshJwt, prisma);
+
+    const result = await service.refresh('valid-refresh-token');
+
+    expect(result.access_token).toBe('refreshed-token');
+    expect(result.refresh_token).toBe('refreshed-token');
+  });
+
+  it('rejects an access token presented as a refresh token', async () => {
+    const refreshJwt: any = {
+      sign: jest.fn(),
+      verify: jest.fn().mockReturnValue({
+        sub: 'user-1',
+        email: 'user@example.com',
+        role: 'BUSINESS',
+      }),
+    };
+    const prisma: any = {
+      user: { findUnique: jest.fn() },
+    };
+    const service = new AuthService(refreshJwt, prisma);
+
+    await expect(service.refresh('access-token')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
+
+  it('rejects an expired or invalid refresh token', async () => {
+    const refreshJwt: any = {
+      sign: jest.fn(),
+      verify: jest.fn().mockImplementation(() => {
+        throw new Error('jwt expired');
+      }),
+    };
+    const prisma: any = {
+      user: { findUnique: jest.fn() },
+    };
+    const service = new AuthService(refreshJwt, prisma);
+
+    await expect(service.refresh('expired-token')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
 });

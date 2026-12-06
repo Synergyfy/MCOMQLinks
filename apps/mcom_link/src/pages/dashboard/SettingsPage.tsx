@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../api/apiClient'
+import { coreApi } from '../../api/core'
 import DashboardLayout from '../../components/DashboardLayout'
+import ImageSelector from '../../components/ImageSelector'
+import { isValidHttpUrl } from '../../utils/url'
 import '../../styles/dashboard.css'
 
 export default function SettingsPage() {
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
+    const [logoFile, setLogoFile] = useState<File | null>(null)
     const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null)
 
     const [formData, setFormData] = useState({
@@ -72,11 +76,25 @@ export default function SettingsPage() {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
+        if (formData.logoUrl && !isValidHttpUrl(formData.logoUrl)) {
+            setMessage({ type: 'error', text: 'Logo URL must be a valid http(s) URL.' })
+            return
+        }
         setSaving(true)
         setMessage(null)
 
         try {
-            await api.patch('/dashboard/settings', formData)
+            const payload: Record<string, unknown> = { ...formData }
+            if (!formData.logoUrl) {
+                payload.logoUrl = null
+            }
+            if (logoFile) {
+                const uploaded = await coreApi.uploads.image(logoFile)
+                payload.logoUrl = uploaded.url
+                setFormData((current) => ({ ...current, logoUrl: uploaded.url }))
+                setLogoFile(null)
+            }
+            await api.patch('/dashboard/settings', payload)
             setMessage({ type: 'success', text: 'Settings updated successfully!' })
             
             // Clear success message after 3 seconds
@@ -148,24 +166,22 @@ export default function SettingsPage() {
                         />
                     </div>
                     
-                    <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        <label htmlFor="logoUrl" style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem' }}>Logo URL</label>
-                        <input
-                            type="url"
-                            id="logoUrl"
-                            name="logoUrl"
-                            className="db-input"
-                            value={formData.logoUrl}
-                            onChange={handleChange}
-                            placeholder="https://example.com/logo.png"
-                            style={{ padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', fontSize: '1rem' }}
-                        />
-                        {formData.logoUrl && (
-                            <div style={{ marginTop: '0.5rem' }}>
-                                <img src={formData.logoUrl} alt="Logo Preview" style={{ height: '60px', objectFit: 'contain', borderRadius: '4px', border: '1px solid #e2e8f0' }} onError={(e) => (e.currentTarget.style.display = 'none')} />
-                            </div>
-                        )}
-                    </div>
+                    <ImageSelector
+                        file={logoFile}
+                        imageUrl={formData.logoUrl}
+                        label="Logo"
+                        title="Crop business logo"
+                        defaultRatio="1:1"
+                        previewAspect="1 / 1"
+                        previewMaxWidth="220px"
+                        previewFit="contain"
+                        onChange={(file) => setLogoFile(file)}
+                        onUrlChange={(url) => setFormData((current) => ({ ...current, logoUrl: url }))}
+                        onRemove={() => {
+                            setLogoFile(null)
+                            setFormData((current) => ({ ...current, logoUrl: '' }))
+                        }}
+                    />
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
                         <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>

@@ -6,9 +6,9 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../../common/audit.service';
-import { LegacyOfferProjectionService } from '../../common/legacy-offer-projection.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { RotatorCacheService } from '../../storefront/rotator/rotator-cache.service';
+import { McomCentralService } from '../../mcom/central/central.service';
 import type { AuthenticatedUser } from '../../common/access-control';
 import {
   CAMPAIGN_REQUEST_STATUS,
@@ -26,8 +26,8 @@ export class AdminCoreService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
-    private readonly projection: LegacyOfferProjectionService,
     private readonly rotatorCache: RotatorCacheService,
+    private readonly central: McomCentralService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -73,6 +73,7 @@ export class AdminCoreService {
         products: { orderBy: { createdAt: 'desc' } },
         services: { orderBy: { createdAt: 'desc' } },
         promotionalItems: {
+          where: { archivedAt: null },
           include: { offerDetail: true, coupon: true },
           orderBy: { createdAt: 'desc' },
         },
@@ -118,6 +119,53 @@ export class AdminCoreService {
     // Suspension/reactivation must be visible immediately in every rotator.
     this.rotatorCache.invalidateAll();
     return updated;
+  }
+
+  /**
+   * Pull the business name, contact details and Central Hub location
+   * assignment (city / borough / high street / local mall) from Central.
+   * High Street assignment is never a free-text admin action.
+   */
+  async syncBusinessFromCentral(user: AuthenticatedUser, id: string) {
+    const business = await this.prisma.businessProfile.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        userId: true,
+        user: { select: { mcomUserId: true } },
+      },
+    });
+    if (!business) throw new NotFoundException('Business not found');
+    if (!business.user.mcomUserId) {
+      throw new BadRequestException(
+        'This business is not linked to a Central Hub identity yet, so there is no location assignment to refresh.',
+      );
+    }
+
+    try {
+      const accessToken = await this.central.getValidCentralToken(
+        business.userId,
+      );
+      const userInfo = await this.central.fetchUserInfo(accessToken);
+      await this.central.syncBusinessProfile(business.userId, userInfo);
+    } catch (error) {
+      throw new BadRequestException(
+        `Could not refresh this business from Central Hub: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+
+    await this.audit.record({
+      actor: user,
+      action: 'admin.business.central_synced',
+      entityType: 'BusinessProfile',
+      entityId: id,
+      businessId: id,
+    });
+
+    this.rotatorCache.invalidateAll();
+    return this.getBusiness(id);
   }
 
   // -------------------------------------------------------------------------
@@ -209,6 +257,7 @@ export class AdminCoreService {
   listPromotions(status?: string, businessId?: string) {
     return this.prisma.promotionalItem.findMany({
       where: {
+        archivedAt: null,
         ...(status ? { status } : {}),
         ...(businessId ? { businessId } : {}),
       },
@@ -238,6 +287,10 @@ export class AdminCoreService {
       );
     }
 
+    if (dto.status === 'approved' && item.revisionOfId) {
+      return this.applyRevisionApproval(user, item, dto);
+    }
+
     const approvalStatus =
       dto.status === 'approved'
         ? 'approved'
@@ -262,15 +315,6 @@ export class AdminCoreService {
           : {}),
       },
     });
-
-    // Project approved offers/coupons into the legacy Offer table so the
-    // claim/redeem flows keep serving the same content until Phase 4.
-    if (
-      dto.status === 'approved' &&
-      (item.itemType === 'OFFER' || item.itemType === 'COUPON')
-    ) {
-      await this.projection.project(item.id);
-    }
 
     const pending = await this.prisma.approval.findFirst({
       where: { entityType: 'PROMOTIONAL_ITEM', entityId: id, status: 'pending' },
@@ -327,6 +371,141 @@ export class AdminCoreService {
     return updated;
   }
 
+  /**
+   * A revision approved by 247GBS is copied onto the live parent row. Rotator
+   * items continue to point at the parent, so the live experience is replaced
+   * atomically only after approval.
+   */
+  private async applyRevisionApproval(
+    user: AuthenticatedUser,
+    revision: any,
+    dto: ReviewDecisionDto,
+  ) {
+    const parent = await this.prisma.promotionalItem.findUnique({
+      where: { id: revision.revisionOfId },
+    });
+    if (!parent) throw new NotFoundException('Live promotion not found');
+
+    const now = new Date();
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const live = await tx.promotionalItem.update({
+        where: { id: parent.id },
+        data: {
+          title: revision.title,
+          shortDescription: revision.shortDescription,
+          imageUrl: revision.imageUrl,
+          mediaType: revision.mediaType,
+          destinationType: revision.destinationType,
+          destinationUrl: revision.destinationUrl,
+          ctaLabel: revision.ctaLabel,
+          ctaType: revision.ctaType,
+          startDate: revision.startDate,
+          endDate: revision.endDate,
+          version: parent.version + 1,
+          approvedAt: now,
+          approvedById: user.id,
+          publishedAt: now,
+          rejectionReason: null,
+          changesRequested: null,
+          pausedAt: null,
+          pauseReason: null,
+          offerDetail: revision.offerDetail
+            ? {
+                upsert: {
+                  create: {
+                    offerType: revision.offerDetail.offerType,
+                    price: revision.offerDetail.price,
+                    originalPrice: revision.offerDetail.originalPrice,
+                    terms: revision.offerDetail.terms,
+                    redemptionInstructions:
+                      revision.offerDetail.redemptionInstructions,
+                    validityNotes: revision.offerDetail.validityNotes,
+                  },
+                  update: {
+                    offerType: revision.offerDetail.offerType,
+                    price: revision.offerDetail.price,
+                    originalPrice: revision.offerDetail.originalPrice,
+                    terms: revision.offerDetail.terms,
+                    redemptionInstructions:
+                      revision.offerDetail.redemptionInstructions,
+                    validityNotes: revision.offerDetail.validityNotes,
+                  },
+                },
+              }
+            : undefined,
+          coupon: revision.coupon
+            ? {
+                upsert: {
+                  create: {
+                    code: revision.coupon.code,
+                    maxRedemptions: revision.coupon.maxRedemptions,
+                    perCustomerLimit: revision.coupon.perCustomerLimit,
+                    terms: revision.coupon.terms,
+                  },
+                  update: {
+                    code: revision.coupon.code,
+                    maxRedemptions: revision.coupon.maxRedemptions,
+                    perCustomerLimit: revision.coupon.perCustomerLimit,
+                    terms: revision.coupon.terms,
+                  },
+                },
+              }
+            : undefined,
+        },
+        include: { offerDetail: true, coupon: true },
+      });
+
+      await tx.promotionalItem.update({
+        where: { id: revision.id },
+        data: {
+          status: 'completed',
+          archivedAt: now,
+        },
+      });
+
+      return live;
+    });
+
+    const pending = await this.prisma.approval.findFirst({
+      where: {
+        entityType: 'PROMOTIONAL_ITEM',
+        entityId: revision.id,
+        status: 'pending',
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (pending) {
+      await this.prisma.approval.update({
+        where: { id: pending.id },
+        data: {
+          status: 'approved',
+          reviewerId: user.id,
+          decisionNotes: dto.notes,
+          decidedAt: now,
+        },
+      });
+    }
+
+    await this.notifyBusiness(
+      parent.businessId,
+      'Promotion changes approved',
+      `The new version of "${updated.title}" is now live.`,
+      '/dashboard/offers',
+    );
+    await this.audit.record({
+      actor: user,
+      action: 'admin.promotion.revision_approved',
+      entityType: 'PromotionalItem',
+      entityId: parent.id,
+      businessId: parent.businessId,
+      before: { version: parent.version },
+      after: { version: updated.version, revisionId: revision.id },
+    });
+
+    this.rotatorCache.invalidateAll();
+    return updated;
+  }
+
   async pausePromotion(
     user: AuthenticatedUser,
     id: string,
@@ -356,13 +535,6 @@ export class AdminCoreService {
         pauseReason: reason ?? null,
       },
     });
-
-    if (item.legacyOfferId) {
-      await this.prisma.offer.update({
-        where: { id: item.legacyOfferId },
-        data: { status: 'paused' },
-      });
-    }
 
     await this.notifyBusiness(
       item.businessId,
@@ -407,13 +579,6 @@ export class AdminCoreService {
       },
     });
 
-    if (item.legacyOfferId) {
-      await this.prisma.offer.update({
-        where: { id: item.legacyOfferId },
-        data: { status: 'approved' },
-      });
-    }
-
     await this.notifyBusiness(
       item.businessId,
       'Promotion resumed',
@@ -429,6 +594,49 @@ export class AdminCoreService {
       businessId: item.businessId,
       before: { status: item.status },
       after: { status: updated.status },
+    });
+
+    this.rotatorCache.invalidateAll();
+    return updated;
+  }
+
+  async archivePromotion(
+    user: AuthenticatedUser,
+    id: string,
+    reason?: string,
+  ) {
+    const item = await this.prisma.promotionalItem.findUnique({
+      where: { id },
+      include: { business: true },
+    });
+    if (!item) throw new NotFoundException('Promotion not found');
+    if (item.archivedAt) return item;
+
+    const updated = await this.prisma.promotionalItem.update({
+      where: { id },
+      data: {
+        archivedAt: new Date(),
+        status: 'completed',
+        pauseReason: reason ?? 'Archived by admin',
+      },
+    });
+
+    await this.notifyBusiness(
+      item.businessId,
+      'Promotion archived',
+      reason
+        ? `"${item.title}": ${reason}`
+        : `"${item.title}" was archived.`,
+      '/dashboard/offers',
+    );
+    await this.audit.record({
+      actor: user,
+      action: 'admin.promotion.archived',
+      entityType: 'PromotionalItem',
+      entityId: id,
+      businessId: item.businessId,
+      before: { status: item.status },
+      after: { status: updated.status, reason },
     });
 
     this.rotatorCache.invalidateAll();
@@ -547,8 +755,8 @@ export class AdminCoreService {
   // Audit
   // -------------------------------------------------------------------------
 
-  listAuditLogs(businessId?: string, entityType?: string, limit = 200) {
-    return this.prisma.auditLog.findMany({
+  async listAuditLogs(businessId?: string, entityType?: string, limit = 200) {
+    const rows = await this.prisma.auditLog.findMany({
       where: {
         ...(businessId ? { businessId } : {}),
         ...(entityType ? { entityType } : {}),
@@ -556,6 +764,295 @@ export class AdminCoreService {
       orderBy: { createdAt: 'desc' },
       take: Math.min(limit, 500),
     });
+    if (!rows.length) return [];
+
+    const businessIds = [
+      ...new Set(
+        rows
+          .map((row) => row.businessId)
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ];
+    const actorIds = [
+      ...new Set(
+        rows
+          .map((row) => row.actorId)
+          .filter((value): value is string => Boolean(value)),
+      ),
+    ];
+
+    const [businesses, actors, entityLabels] = await Promise.all([
+      businessIds.length
+        ? this.prisma.businessProfile.findMany({
+            where: { id: { in: businessIds } },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+      actorIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: actorIds } },
+            select: { id: true, name: true, email: true },
+          })
+        : Promise.resolve([]),
+      this.auditEntityLabels(rows),
+    ]);
+
+    const businessNames = new Map(
+      businesses.map((row) => [row.id, row.name]),
+    );
+    const actorNames = new Map(
+      actors.map((row) => [row.id, row.name ?? row.email]),
+    );
+
+    return rows.map((row) => ({
+      ...row,
+      businessName: row.businessId
+        ? businessNames.get(row.businessId) ?? null
+        : null,
+      actorName: row.actorId ? actorNames.get(row.actorId) ?? null : null,
+      entityLabel: row.entityId
+        ? entityLabels.get(`${row.entityType}:${row.entityId}`) ?? null
+        : null,
+    }));
+  }
+
+  private async auditEntityLabels(
+    rows: Array<{ entityType: string; entityId: string | null }>,
+  ): Promise<Map<string, string>> {
+    const idsByType = new Map<string, Set<string>>();
+    for (const row of rows) {
+      if (!row.entityId) continue;
+      const set = idsByType.get(row.entityType) ?? new Set<string>();
+      set.add(row.entityId);
+      idsByType.set(row.entityType, set);
+    }
+
+    const labels = new Map<string, string>();
+    const add = (
+      type: string,
+      found: Array<{ id: string; label: string | null }>,
+    ) => {
+      for (const row of found) {
+        if (row.label) labels.set(`${type}:${row.id}`, row.label);
+      }
+    };
+
+    await Promise.all(
+      [...idsByType.entries()].map(async ([type, idSet]) => {
+        const ids = [...idSet];
+        switch (type) {
+          case 'PromotionalItem':
+          case 'PROMOTIONAL_ITEM': {
+            const found = await this.prisma.promotionalItem.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, title: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.title })));
+            break;
+          }
+          case 'CAMPAIGN_REQUEST':
+          case 'CampaignRequest': {
+            const found = await this.prisma.campaignRequest.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, title: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.title })));
+            break;
+          }
+          case 'BusinessProduct':
+          case 'PRODUCT': {
+            const found = await this.prisma.businessProduct.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.name })));
+            break;
+          }
+          case 'BusinessService':
+          case 'SERVICE': {
+            const found = await this.prisma.businessService.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.name })));
+            break;
+          }
+          case 'BusinessProfile': {
+            const found = await this.prisma.businessProfile.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.name })));
+            break;
+          }
+          case 'CustomerProfile': {
+            const found = await this.prisma.customerProfile.findMany({
+              where: { id: { in: ids } },
+              select: {
+                id: true,
+                displayName: true,
+                user: { select: { name: true, email: true } },
+              },
+            });
+            add(
+              type,
+              found.map((row) => ({
+                id: row.id,
+                label:
+                  row.displayName ??
+                  row.user?.name ??
+                  row.user?.email ??
+                  null,
+              })),
+            );
+            break;
+          }
+          case 'Campaign': {
+            const found = await this.prisma.campaign.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.name })));
+            break;
+          }
+          case 'Group': {
+            const found = await this.prisma.group.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.name })));
+            break;
+          }
+          case 'GroupMembership': {
+            const found = await this.prisma.groupMembership.findMany({
+              where: { id: { in: ids } },
+              select: {
+                id: true,
+                group: { select: { name: true } },
+                business: { select: { name: true } },
+              },
+            });
+            add(
+              type,
+              found.map((row) => ({
+                id: row.id,
+                label: `${row.business?.name ?? 'Business'} · ${row.group?.name ?? 'Group'}`,
+              })),
+            );
+            break;
+          }
+          case 'CampaignParticipant': {
+            const found = await this.prisma.campaignParticipant.findMany({
+              where: { id: { in: ids } },
+              select: {
+                id: true,
+                promotionalItem: { select: { title: true } },
+              },
+            });
+            add(
+              type,
+              found.map((row) => ({
+                id: row.id,
+                label: row.promotionalItem?.title ?? null,
+              })),
+            );
+            break;
+          }
+          case 'RotatorItem': {
+            const found = await this.prisma.rotatorItem.findMany({
+              where: { id: { in: ids } },
+              select: {
+                id: true,
+                promotionalItem: { select: { title: true } },
+              },
+            });
+            add(
+              type,
+              found.map((row) => ({
+                id: row.id,
+                label: row.promotionalItem?.title ?? null,
+              })),
+            );
+            break;
+          }
+          case 'CampaignTarget': {
+            const found = await this.prisma.campaignTarget.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, campaign: { select: { name: true } } },
+            });
+            add(
+              type,
+              found.map((row) => ({
+                id: row.id,
+                label: row.campaign?.name ?? null,
+              })),
+            );
+            break;
+          }
+          case 'Brand': {
+            const found = await this.prisma.brand.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.name })));
+            break;
+          }
+          case 'Rotator': {
+            const found = await this.prisma.rotator.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.name })));
+            break;
+          }
+          case 'HighStreet': {
+            const found = await this.prisma.highStreet.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.name })));
+            break;
+          }
+          case 'QRCode': {
+            const found = await this.prisma.qRCode.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, label: true },
+            });
+            add(type, found.map((row) => ({ id: row.id, label: row.label })));
+            break;
+          }
+          case 'SupportThread': {
+            const found = await this.prisma.supportThread.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, subject: true },
+            });
+            add(
+              type,
+              found.map((row) => ({ id: row.id, label: row.subject })),
+            );
+            break;
+          }
+          case 'User': {
+            const found = await this.prisma.user.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true, email: true },
+            });
+            add(
+              type,
+              found.map((row) => ({
+                id: row.id,
+                label: row.name ?? row.email,
+              })),
+            );
+            break;
+          }
+          default:
+            break;
+        }
+      }),
+    );
+
+    return labels;
   }
 
   // -------------------------------------------------------------------------

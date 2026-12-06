@@ -11,7 +11,7 @@ function envBool(name: string, fallback: boolean): boolean {
 }
 
 export const FEATURES = {
-  /** Scope offer reads/writes by businessId (legacy name fallback allowed). */
+  /** Scope promotional content reads/writes by businessId. */
   businessIdScoping: envBool('FEATURE_BUSINESS_ID_SCOPING', true),
 
   /** Include QUICK_CLAIM lead capture in the tracking contract. */

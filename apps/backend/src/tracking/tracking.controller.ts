@@ -54,7 +54,7 @@ export class PublicTrackingController {
       sessionId: dto.sessionId,
       attributionToken: dto.attributionToken,
       rotatorItemId: dto.rotatorItemId,
-      offerId: dto.offerId,
+      promotionalItemId: dto.promotionalItemId,
       destinationUrl: safeDestination(dto.destinationUrl),
       device: dto.device ?? userAgent,
       userAgentHash: this.tracking.hashValue(userAgent),
@@ -88,7 +88,7 @@ export class PublicTrackingController {
       sessionId: dto.sessionId,
       attributionToken: dto.attributionToken,
       rotatorItemId: dto.rotatorItemId,
-      offerId: dto.offerId,
+      promotionalItemId: dto.promotionalItemId,
       device: dto.device ?? userAgent,
     });
   }
@@ -106,7 +106,7 @@ export class PublicTrackingController {
       sessionId: dto.sessionId,
       attributionToken: dto.attributionToken,
       rotatorItemId: dto.rotatorItemId,
-      offerId: dto.offerId,
+      promotionalItemId: dto.promotionalItemId,
       device: dto.device ?? userAgent,
       userAgentHash: this.tracking.hashValue(userAgent),
       ipHash: this.tracking.hashValue(req?.ip),

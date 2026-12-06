@@ -24,7 +24,7 @@ export default function BillingPage() {
     const [searchParams] = useSearchParams()
     const [membership, setMembership] = useState<Membership | null>(null)
     const [plans, setPlans] = useState<Plan[]>([])
-    const [, setLoading] = useState(true)
+    const [loading, setLoading] = useState(true)
     const [selectedTier, setSelectedTier] = useState<PlanTierLevelName>('STANDARD')
     
     // Modal State
@@ -51,10 +51,19 @@ export default function BillingPage() {
 
     useEffect(() => {
         fetchBillingData()
-        if (searchParams.get('first_time') === 'true') {
+    }, [])
+
+    // Only force the plan picker for genuinely planless accounts. A stale
+    // `?first_time=true` link must not interrupt an active membership.
+    useEffect(() => {
+        if (
+            !loading &&
+            searchParams.get('first_time') === 'true' &&
+            (!membership || membership.isActive === false)
+        ) {
             setShowUpgradeModal(true)
         }
-    }, [searchParams])
+    }, [loading, membership, searchParams])
 
     const getVariantForTier = (p: Plan, tier: PlanTierLevelName): PlanVariant | undefined => {
         return (p.variants || []).find(v => (v.tierLevel?.name || v.tier) === tier)

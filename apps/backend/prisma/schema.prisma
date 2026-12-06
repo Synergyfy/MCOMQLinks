@@ -29,59 +29,16 @@ model User {
   updatedAt          DateTime            @updatedAt
 }
 
-model Activity {
-  id                String   @id @default(uuid())
-  type              String // 'SCAN', 'IMPRESSION', 'CLAIM', 'REDEMPTION', 'VIEW', 'DIRECTIONS'
-  description       String
-  visitorId         String   @default("Anonymous")
-  interestScore     String   @default("medium")
-  device            String   @default("Unknown")
-  // JSON payload for leads and event context (email/phone, duration, source).
-  metadata          String?
-  offerId           String?
-  offer             Offer?   @relation(fields: [offerId], references: [id])
-  // Phase 2/3 rotator context. These are intentionally scalar (not relations):
-  // tracking rows are append-only and must remain readable even if a rotator,
-  // campaign, group, brand or item is later removed.
-  businessId        String?
-  highStreetId      String?
-  rotatorId         String?
-  rotatorItemId     String?
-  promotionalItemId String?
-  groupId           String?
-  campaignId        String?
-  brandId           String?
-  // Phase 4 legacy projection. Canonical attribution lives on TrackingEvent.
-  qrCodeId          String?
-  dynamicLinkId     String?
-  destinationUrl    String?
-  sessionId         String?
-  createdAt         DateTime @default(now())
-
-  @@index([offerId, type, createdAt])
-  @@index([businessId, type, createdAt])
-  @@index([highStreetId, type, createdAt])
-  @@index([rotatorId, type, createdAt])
-  @@index([rotatorItemId, type, createdAt])
-  @@index([promotionalItemId, type, createdAt])
-  @@index([groupId, type, createdAt])
-  @@index([campaignId, type, createdAt])
-  @@index([brandId, type, createdAt])
-  @@index([qrCodeId, type, createdAt])
-  @@index([dynamicLinkId, createdAt])
-  @@index([sessionId, createdAt])
-}
-
 // ---------------------------------------------------------------------------
 // Phase 4: managed QR codes, dynamic destinations and attribution
 // ---------------------------------------------------------------------------
 
 model QRCode {
-  id                   String   @id @default(uuid())
-  publicCode           String   @unique
+  id                   String        @id @default(uuid())
+  publicCode           String        @unique
   // Optional deterministic key used by backfill/seed. Production QR codes use
   // a crypto-random publicCode and may leave this null.
-  sourceKey            String?  @unique
+  sourceKey            String?       @unique
   label                String
   destinationType      String // HIGH_STREET | GROUP | BUSINESS_CAMPAIGN | BRAND_CAMPAIGN | OFFER
   // Target columns are intentionally scalar: a scan must remain readable even
@@ -92,11 +49,11 @@ model QRCode {
   brandId              String?
   promotionalItemId    String?
   assignedBusinessId   String?
-  status               String   @default("draft") // draft | active | paused | retired
-  currentDynamicLinkId String?  @unique
-  currentDynamicLink   DynamicLink? @relation("QRCodeCurrentLink", fields: [currentDynamicLinkId], references: [id], onDelete: SetNull)
+  status               String        @default("draft") // draft | active | paused | retired
+  currentDynamicLinkId String?       @unique
+  currentDynamicLink   DynamicLink?  @relation("QRCodeCurrentLink", fields: [currentDynamicLinkId], references: [id], onDelete: SetNull)
   links                DynamicLink[] @relation("QRCodeLinks")
-  scanCount            Int      @default(0)
+  scanCount            Int           @default(0)
   lastScanAt           DateTime?
   createdById          String?
   activatedById        String?
@@ -105,8 +62,8 @@ model QRCode {
   pauseReason          String?
   retiredAt            DateTime?
   metadata             String?
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
 
   @@index([status])
   @@index([destinationType, status])
@@ -149,7 +106,6 @@ model TrackingEvent {
   rotatorId         String?
   rotatorItemId     String?
   promotionalItemId String?
-  offerId           String?
   campaignId        String?
   groupId           String?
   brandId           String?
@@ -162,7 +118,6 @@ model TrackingEvent {
   consentState      String   @default("unknown") // unknown | granted | denied
   consentVersion    String?
   metadata          String?
-  legacyActivityId  String?  @unique
   createdAt         DateTime @default(now())
 
   @@index([eventType, occurredAt])
@@ -186,7 +141,6 @@ model Lead {
   id                String   @id @default(uuid())
   businessId        String?
   promotionalItemId String?
-  offerId           String?
   campaignId        String?
   qrCodeId          String?
   trackingEventId   String?  @unique
@@ -214,7 +168,6 @@ model Conversion {
   businessId        String?
   campaignId        String?
   promotionalItemId String?
-  offerId           String?
   leadId            String?
   qrCodeId          String?
   trackingEventId   String?  @unique
@@ -235,44 +188,6 @@ model Conversion {
   @@index([customerId, occurredAt])
 }
 
-model Offer {
-  id                     String           @id @default(uuid())
-  // Phase 0: nullable during the backfill window. New writes must always set
-  // this. Ownership checks use this ID (never the display name).
-  businessId             String?
-  business               BusinessProfile? @relation(fields: [businessId], references: [id], onDelete: SetNull)
-  businessName           String           @default("Unknown Business")
-  headline               String
-  description            String
-  imageUrl               String
-  scans                  Int              @default(0)
-  claims                 Int              @default(0)
-  activeViewers          Int              @default(0)
-  startDate              DateTime         @default(now())
-  endDate                DateTime
-  ctaLabel               String           @default("Claim Offer") // e.g. "Save to Phone", "WhatsApp", "Getting Here"
-  ctaType                String           @default("claim") // claim, redeem, redirect
-  leadDestination        String           @default("") // e.g. URL, Phone number, Email
-  redemptionCode         String?
-  redemptionInstructions String?
-  googleMapsLocation     String?
-  mediaType              String           @default("image") // image, video
-  status                 String           @default("draft") // draft, submitted, approved, rejected, expired
-  rejectionReason        String?
-  visibility             String           @default("national") // national, hyperlocal, nearby
-  targetPostcode         String?
-  targetRadius           Int?
-  isPremium              Boolean          @default(false)
-  seasonId               String?
-  season                 SeasonalRule?    @relation(fields: [seasonId], references: [id])
-  activities             Activity[]
-  createdAt              DateTime         @default(now())
-  updatedAt              DateTime         @updatedAt
-
-  @@index([businessId])
-  @@index([status])
-}
-
 model SupportMessage {
   id         String         @id @default(uuid())
   text       String
@@ -290,31 +205,30 @@ model SupportMessage {
 }
 
 model BusinessProfile {
-  id                   String                @id @default(uuid())
+  id                   String                   @id @default(uuid())
   name                 String
   description          String
   logoUrl              String?
   contactEmail         String
   contactPhone         String?
   address              String?
-  primaryColor         String                @default("#2563eb")
-  secondaryColor       String                @default("#f8fafc")
-  ownerName            String                @default("")
-  plan                 String                @default("None") // None, Hyper-local, Nearby, National
-  subscriptionStatus   String                @default("pending") // active, suspended, pending
-  status               String                @default("active") // active, suspended, pending, archived
-  chsAccountId         String?               @unique
+  primaryColor         String                   @default("#2563eb")
+  secondaryColor       String                   @default("#f8fafc")
+  ownerName            String                   @default("")
+  plan                 String                   @default("None") // None, Hyper-local, Nearby, National
+  subscriptionStatus   String                   @default("pending") // active, suspended, pending
+  status               String                   @default("active") // active, suspended, pending, archived
+  chsAccountId         String?                  @unique
   highStreetId         String?
-  highStreet           HighStreet?           @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
+  highStreet           HighStreet?              @relation(fields: [highStreetId], references: [id], onDelete: SetNull)
   borough              String?
   city                 String?
   postcode             String?
   activePlanId         String?
-  activePlan           Plan?                 @relation(fields: [activePlanId], references: [id])
+  activePlan           Plan?                    @relation(fields: [activePlanId], references: [id])
   planExpiresAt        DateTime?
-  user                 User                  @relation(fields: [userId], references: [id])
-  userId               String                @unique
-  offers               Offer[]
+  user                 User                     @relation(fields: [userId], references: [id])
+  userId               String                   @unique
   products             BusinessProduct[]
   services             BusinessService[]
   promotionalItems     PromotionalItem[]
@@ -327,8 +241,8 @@ model BusinessProfile {
   campaignRequestItems CampaignRequestItem[]
   customerFollows      CustomerBusinessFollow[]
   supportThreads       SupportThread[]
-  createdAt            DateTime              @default(now())
-  updatedAt            DateTime              @updatedAt
+  createdAt            DateTime                 @default(now())
+  updatedAt            DateTime                 @updatedAt
 
   @@index([highStreetId])
   @@index([status])
@@ -343,6 +257,7 @@ model BusinessProduct {
   category      String?
   price         Float?
   imageUrl      String?
+  linkUrl       String?
   mcomProductId String?
   mcomMallUrl   String?
   status        String          @default("draft")
@@ -364,6 +279,7 @@ model BusinessService {
   price         Float?
   duration      String?
   imageUrl      String?
+  linkUrl       String?
   mcomServiceId String?
   mcomMallUrl   String?
   status        String          @default("draft")
@@ -373,6 +289,17 @@ model BusinessService {
 
   @@index([businessId])
   @@index([status])
+}
+
+// Locally uploaded images are stored in Postgres. Production uses Cloudinary
+// instead (see UploadsService); this table then remains unused.
+model StoredImage {
+  id         String   @id @default(uuid())
+  mimeType   String
+  data       Bytes
+  size       Int
+  filename   String?
+  createdAt  DateTime @default(now())
 }
 
 model PromotionalItem {
@@ -394,7 +321,9 @@ model PromotionalItem {
   ctaType                String                @default("redirect")
   productId              String?
   serviceId              String?
-  legacyOfferId          String?               @unique
+  // When live content is edited, a draft revision is created and the live row
+  // stays visible until 247GBS approves the revision.
+  revisionOfId           String?
   status                 String                @default("draft")
   version                Int                   @default(0)
   participationInterest  Boolean               @default(false)
@@ -423,6 +352,7 @@ model PromotionalItem {
   @@index([businessId])
   @@index([brandId])
   @@index([status])
+  @@index([revisionOfId])
   @@index([businessId, status])
   @@index([brandId, status])
   @@index([participationInterest])
@@ -432,7 +362,9 @@ model PromotionalOffer {
   id                     String          @id @default(uuid())
   promotionalItemId      String          @unique
   promotionalItem        PromotionalItem @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
+  offerType              String          @default("GENERAL") // DISCOUNT | FIXED_PRICE | BOGO | FREE_SERVICE | VOUCHER | PACKAGE | GENERAL
   price                  Float?
+  originalPrice          Float?
   terms                  String?
   redemptionInstructions String?
   validityNotes          String?
@@ -585,6 +517,9 @@ model Campaign {
   brandId        String?
   brand          Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
   status         String           @default("draft") // draft, configured, scheduled, active, paused, completed, cancelled
+  // Group campaign hierarchy. Lower values are tried first for /g/:slug;
+  // 0 is the master campaign. Only meaningful for GROUP campaigns.
+  groupPriority  Int              @default(0)
   objective      String           @default("")
   audience       String?
   desiredOutcome String?
@@ -611,6 +546,7 @@ model Campaign {
 
   @@index([campaignType, status])
   @@index([groupId, status])
+  @@index([groupId, groupPriority])
   @@index([businessId, status])
   @@index([brandId, status])
   @@index([status, startDate, endDate])
@@ -732,7 +668,6 @@ model HighStreet {
   parent           HighStreet?       @relation("HighStreetHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
   children         HighStreet[]      @relation("HighStreetHierarchy")
   archivedAt       DateTime?
-  rotatorConfig    RotatorConfig?
   rotators         Rotator[]
   businesses       BusinessProfile[]
   campaignRequests CampaignRequest[]
@@ -745,21 +680,6 @@ model HighStreet {
   @@index([city, borough])
   @@index([parentId])
   @@map("Location")
-}
-
-model RotatorConfig {
-  id               String     @id @default(uuid())
-  locationId       String     @unique
-  location         HighStreet @relation(fields: [locationId], references: [id])
-  type             String     @default("sequential") // sequential, random, scarcity, split
-  fallbackBehavior String     @default("default") // default, link, expired
-  customLink       String?
-  offerSequence    String     @default("[]") // JSON array of offer IDs
-  weights          String     @default("{}") // JSON object
-  scarcityLimits   String     @default("{}") // JSON object
-  pointer          Int        @default(0) // Current rotation pointer
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
 }
 
 // A Rotator is the delivery configuration for one promotional context. Phase 2
@@ -780,10 +700,6 @@ model Rotator {
   brand            Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
   campaignId       String?          @unique
   campaign         Campaign?        @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  // Set only for rotators produced by the Phase 2 Location/RotatorConfig
-  // migration. It makes the backfill idempotent and keeps the legacy config
-  // traceable without making it a runtime dependency.
-  legacyConfigId   String?          @unique
   status           String           @default("draft") // draft, configured, scheduled, active, paused, closed
   strategy         String           @default("sequential") // sequential, random, scarcity, split
   configuration    String           @default("{}") // JSON display rules
@@ -834,7 +750,7 @@ model RotatorItem {
   startDate         DateTime?
   endDate           DateTime?
   // Scarcity limit and delivery counters live on the item so the hot path does
-  // not need to aggregate Activity. claimCount is maintained by tracking.
+  // not need to aggregate TrackingEvent. claimCount is maintained by tracking.
   scarcityLimit     Int?
   deliveredCount    Int              @default(0)
   claimCount        Int              @default(0)
@@ -878,7 +794,6 @@ model SeasonalRule {
   startDate DateTime
   endDate   DateTime
   isActive  Boolean  @default(true)
-  offers    Offer[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -995,12 +910,6 @@ model MembershipPayment {
   createdAt     DateTime     @default(now())
 }
 
-model CmsSetting {
-  id        String   @id @default("homepage-settings")
-  content   String   @default("{}") // JSON string for hero, features, callouts
-  updatedAt DateTime @updatedAt
-}
-
 model PromoBanner {
   id              String   @id @default("promo-settings")
   bannerText      String   @default("🎉 Special Offer: Get 20% off Premium Rotator spots this month!")
@@ -1014,42 +923,24 @@ model PromoBanner {
   updatedAt       DateTime @updatedAt
 }
 
-model AdUnit {
-  id              String   @id @default(uuid())
-  businessName    String
-  headline        String
-  description     String?
-  mediaType       String   @default("image") // image, video
-  imageUrl        String
-  targetUrl       String
-  placement       String   @default("homepage") // homepage, sidebar, storefront
-  status          String   @default("pending") // pending, approved, rejected
-  rejectionReason String?
-  budget          Float    @default(0.0)
-  impressions     Int      @default(0)
-  clicks          Int      @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-}
-
 // ---------------------------------------------------------------------------
 // Phase 5: optional customer accounts, saved content, coupons and support
 // ---------------------------------------------------------------------------
 
 model CustomerProfile {
-  id              String   @id @default(uuid())
-  userId          String   @unique
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  chsCustomerId   String?  @unique
-  displayName     String?
-  avatarUrl       String?
-  status          String   @default("active") // active | suspended | deleted
-  analyticsOptIn  Boolean  @default(false)
-  marketingOptIn  Boolean  @default(false)
-  accountOptIn    Boolean  @default(true)
-  lastLoginAt     DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chsCustomerId  String?   @unique
+  displayName    String?
+  avatarUrl      String?
+  status         String    @default("active") // active | suspended | deleted
+  analyticsOptIn Boolean   @default(false)
+  marketingOptIn Boolean   @default(false)
+  accountOptIn   Boolean   @default(true)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   savedOffers     SavedOffer[]
   businessFollows CustomerBusinessFollow[]
@@ -1060,12 +951,12 @@ model CustomerProfile {
 }
 
 model SavedOffer {
-  id                String           @id @default(uuid())
+  id                String          @id @default(uuid())
   customerId        String
-  customer          CustomerProfile  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  customer          CustomerProfile @relation(fields: [customerId], references: [id], onDelete: Cascade)
   promotionalItemId String
-  promotionalItem   PromotionalItem  @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
-  createdAt         DateTime         @default(now())
+  promotionalItem   PromotionalItem @relation(fields: [promotionalItemId], references: [id], onDelete: Cascade)
+  createdAt         DateTime        @default(now())
 
   @@unique([customerId, promotionalItemId])
   @@index([customerId, createdAt])
@@ -1099,7 +990,7 @@ model CustomerGroupFollow {
 }
 
 model CouponRedemption {
-  id                String   @id @default(uuid())
+  id                String    @id @default(uuid())
   customerId        String?
   businessId        String?
   campaignId        String?
@@ -1107,15 +998,15 @@ model CouponRedemption {
   couponId          String
   promotionalItemId String
   code              String
-  status            String   @default("recorded") // recorded | voided
-  source            String   @default("CUSTOMER") // CUSTOMER | PUBLIC | ADMIN
+  status            String    @default("recorded") // recorded | voided
+  source            String    @default("CUSTOMER") // CUSTOMER | PUBLIC | ADMIN
   idempotencyKey    String?
-  trackingEventId   String?  @unique
-  redeemedAt        DateTime @default(now())
+  trackingEventId   String?   @unique
+  redeemedAt        DateTime  @default(now())
   voidedAt          DateTime?
   voidedById        String?
   metadata          String?
-  createdAt         DateTime @default(now())
+  createdAt         DateTime  @default(now())
 
   @@unique([customerId, idempotencyKey])
   @@index([customerId, redeemedAt])

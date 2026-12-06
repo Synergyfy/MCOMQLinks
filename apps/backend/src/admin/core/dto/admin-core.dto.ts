@@ -29,11 +29,6 @@ export class AdminUpdateBusinessDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  highStreetId?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
   borough?: string;
 
   @ApiPropertyOptional()

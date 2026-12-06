@@ -25,6 +25,7 @@ interface OptionSets {
     groups: Option[]
     campaigns: Option[]
     brands: Option[]
+    offers: Option[]
 }
 
 const DESTINATION_LABELS: Record<string, string> = {
@@ -58,6 +59,7 @@ export default function AdminQrCodesPage() {
         groups: [],
         campaigns: [],
         brands: [],
+        offers: [],
     })
     const [form, setForm] = useState({
         label: '',
@@ -93,17 +95,22 @@ export default function AdminQrCodesPage() {
 
     const loadOptions = async () => {
         try {
-            const [streets, groups, campaigns, brands] = await Promise.all([
+            const [streets, groups, campaigns, brands, offers] = await Promise.all([
                 api.get<any>('/admin/high-streets'),
                 api.get<any>('/admin/groups'),
                 api.get<any>('/admin/campaigns?campaignType=BUSINESS'),
                 api.get<any>('/admin/brands'),
+                api.get<any>('/admin/promotions'),
             ])
+            const offerRows = (Array.isArray(offers) ? offers : offers?.items ?? [])
+                .filter((row: any) => ['approved', 'active'].includes(row.status))
+                .map((row: any) => ({ id: row.id, name: row.title }))
             setOptions({
                 highStreets: asOptions(streets),
                 groups: asOptions(groups),
                 campaigns: asOptions(campaigns),
                 brands: asOptions(brands),
+                offers: offerRows,
             })
         } catch (e) {
             setError((e as Error).message)
@@ -150,6 +157,8 @@ export default function AdminQrCodesPage() {
                 return options.campaigns
             case 'BRAND_CAMPAIGN':
                 return options.brands
+            case 'OFFER':
+                return options.offers
             default:
                 return []
         }
@@ -165,6 +174,8 @@ export default function AdminQrCodesPage() {
                 return options.campaigns
             case 'BRAND_CAMPAIGN':
                 return options.brands
+            case 'OFFER':
+                return options.offers
             default:
                 return []
         }
@@ -404,7 +415,7 @@ export default function AdminQrCodesPage() {
                             <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>
                                 Destination type
                                 <select className="db-input" style={{ width: '100%', marginTop: '0.25rem' }} value={form.destinationType} onChange={(event) => setForm({ ...form, destinationType: event.target.value, targetId: '' })}>
-                                    {Object.entries(DESTINATION_LABELS).filter(([key]) => key !== 'OFFER').map(([key, label]) => (
+                                    {Object.entries(DESTINATION_LABELS).map(([key, label]) => (
                                         <option key={key} value={key}>{label}</option>
                                     ))}
                                 </select>
@@ -438,7 +449,7 @@ export default function AdminQrCodesPage() {
                             <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>
                                 Destination type
                                 <select className="db-input" style={{ width: '100%', marginTop: '0.25rem' }} value={changeForm.destinationType} onChange={(event) => setChangeForm({ ...changeForm, destinationType: event.target.value, targetId: '' })}>
-                                    {Object.entries(DESTINATION_LABELS).filter(([key]) => key !== 'OFFER').map(([key, label]) => (
+                                    {Object.entries(DESTINATION_LABELS).map(([key, label]) => (
                                         <option key={key} value={key}>{label}</option>
                                     ))}
                                 </select>

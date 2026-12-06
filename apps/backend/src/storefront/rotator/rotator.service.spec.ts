@@ -35,7 +35,6 @@ function makeContent(overrides: Record<string, any> = {}) {
     status: 'approved',
     startDate: ACTIVE_START,
     endDate: ACTIVE_END,
-    legacyOfferId: 'offer-1',
     coupon: null,
     ...overrides,
   };
@@ -149,12 +148,6 @@ function makeHarness(options: HarnessOptions = {}) {
       update: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
-    offer: { update: jest.fn().mockResolvedValue({}) },
-    activity: {
-      create: jest
-        .fn()
-        .mockImplementation(async ({ data }) => ({ id: 'activity-1', ...data })),
-    },
     trackingEvent: {
       findUnique: jest.fn().mockResolvedValue(null),
       create: jest
@@ -200,13 +193,6 @@ function makeHarness(options: HarnessOptions = {}) {
       update: jest.fn().mockResolvedValue({}),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
-    offer: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      update: jest.fn().mockResolvedValue({}),
-    },
-    activity: {
-      create: jest.fn(),
-    },
     $transaction: jest.fn(async (callback: any) => callback(tx)),
   };
 
@@ -227,7 +213,6 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
         promotionalItem: makeContent({
           id: 'promo-2',
           title: 'Offer Two',
-          legacyOfferId: 'offer-2',
         }),
       }),
     ];
@@ -239,15 +224,15 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
     const result = await service.getNext('hs-1', { now: NOW });
 
     expect(result.item.rotatorItemId).toBe('ri-2');
-    expect(result.item.offerId).toBe('offer-2');
+    expect(result.item.promotionalItemId).toBe('promo-2');
     expect(tx.rotator.update).toHaveBeenCalledWith({
       where: { id: 'rot-1' },
       data: { pointer: 0, lastItemId: 'ri-2' },
     });
-    expect(tx.activity.create).toHaveBeenCalledWith(
+    expect(tx.trackingEvent.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          type: 'IMPRESSION',
+          eventType: 'IMPRESSION',
           rotatorId: 'rot-1',
           rotatorItemId: 'ri-2',
           businessId: 'biz-1',
@@ -263,7 +248,7 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
         id: 'ri-2',
         promotionalItemId: 'promo-2',
         businessId: 'biz-2',
-        promotionalItem: makeContent({ id: 'promo-2', legacyOfferId: 'offer-2' }),
+        promotionalItem: makeContent({ id: 'promo-2' }),
         business: makeBusiness({
           id: 'biz-2',
           name: 'Suspended Business',
@@ -289,14 +274,13 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
         id: 'ri-2',
         promotionalItemId: 'promo-2',
         status: 'paused',
-        promotionalItem: makeContent({ id: 'promo-2', legacyOfferId: 'offer-2' }),
+        promotionalItem: makeContent({ id: 'promo-2' }),
       }),
       makeItem({
         id: 'ri-3',
         promotionalItemId: 'promo-3',
         promotionalItem: makeContent({
           id: 'promo-3',
-          legacyOfferId: 'offer-3',
           endDate: new Date('2025-01-01'),
         }),
       }),
@@ -324,7 +308,7 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
         promotionalItemId: 'promo-2',
         scarcityLimit: 5,
         deliveredCount: 1,
-        promotionalItem: makeContent({ id: 'promo-2', legacyOfferId: 'offer-2' }),
+        promotionalItem: makeContent({ id: 'promo-2' }),
       }),
     ];
     const { service } = makeHarness({
@@ -360,7 +344,7 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
         id: 'ri-2',
         promotionalItemId: 'promo-2',
         weight: 3,
-        promotionalItem: makeContent({ id: 'promo-2', legacyOfferId: 'offer-2' }),
+        promotionalItem: makeContent({ id: 'promo-2' }),
       }),
     ];
     const { service } = makeHarness({
@@ -385,7 +369,7 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
         id: 'ri-2',
         promotionalItemId: 'promo-2',
         weight: 3,
-        promotionalItem: makeContent({ id: 'promo-2', legacyOfferId: 'offer-2' }),
+        promotionalItem: makeContent({ id: 'promo-2' }),
       }),
     ];
     const { service, tx } = makeHarness({
@@ -411,7 +395,7 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
       makeItem({
         id: 'ri-2',
         promotionalItemId: 'promo-2',
-        promotionalItem: makeContent({ id: 'promo-2', legacyOfferId: 'offer-2' }),
+        promotionalItem: makeContent({ id: 'promo-2' }),
       }),
     ];
     const { service, tx } = makeHarness({
@@ -428,7 +412,7 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
       'ri-2',
     ]);
     expect(tx.rotator.updateMany).not.toHaveBeenCalled();
-    expect(tx.activity.create).not.toHaveBeenCalled();
+    expect(tx.trackingEvent.create).not.toHaveBeenCalled();
   });
 
   it('returns a fallback when the High Street is paused', async () => {
@@ -446,7 +430,7 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
   it('records rotator context when tracking an engagement', async () => {
     const { service, tx } = makeHarness({});
 
-    await service.trackAction('hs-1', 'offer-1', 'CLAIM', {
+    await service.trackAction('hs-1', 'ri-1', 'CLAIM', {
       sessionId: 'session-1',
       email: 'customer@example.com',
     });
@@ -455,20 +439,14 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
       where: { id: 'ri-1' },
       data: { claimCount: { increment: 1 } },
     });
-    expect(tx.offer.update).toHaveBeenCalledWith({
-      where: { id: 'offer-1' },
-      data: { claims: { increment: 1 } },
-    });
-    expect(tx.activity.create).toHaveBeenCalledWith(
+    expect(tx.trackingEvent.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          type: 'CLAIM',
+          eventType: 'LEAD',
           rotatorId: 'rot-1',
           rotatorItemId: 'ri-1',
           promotionalItemId: 'promo-1',
           sessionId: 'session-1',
-          // Phase 4: PII is never written into the Activity projection.
-          metadata: null,
         }),
       }),
     );
@@ -478,7 +456,7 @@ describe('RotatorService (Phase 2 delivery engine)', () => {
     const { service } = makeHarness({});
 
     await expect(
-      service.trackAction('hs-1', 'offer-1', 'NOT_A_REAL_EVENT'),
+      service.trackAction('hs-1', 'ri-1', 'NOT_A_REAL_EVENT'),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

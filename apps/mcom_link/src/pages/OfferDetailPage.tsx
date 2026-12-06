@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { api } from '../api/apiClient'
+import { fetchPublicOffer } from '../api/storefront'
 import type { Offer } from '../types'
 import StorefrontHeader from '../components/StorefrontHeader'
 import CTAButton from '../components/CTAButton'
@@ -25,9 +25,7 @@ export default function OfferDetailPage() {
         }
         const fetchOffer = async () => {
             try {
-                const data = await api.get<any>(
-                    `/r/offer/${encodeURIComponent(promotionalItemId)}`,
-                )
+                const data = await fetchPublicOffer(promotionalItemId)
                 if (data) {
                     setOffer({
                         ...data,
@@ -40,7 +38,7 @@ export default function OfferDetailPage() {
                         ctaType: data.ctaType || 'redirect',
                         ctaLabel: data.ctaLabel || 'Find out more',
                         leadDestination: data.leadDestination || data.redirectUrl,
-                        status: data.status === 'approved' ? 'approved' : 'draft',
+                        status: ['approved', 'scheduled', 'active'].includes(data.status) ? 'approved' : 'draft',
                         visibility: 'hyperlocal',
                         isPremium: Boolean(data.isPremium),
                         startDate: data.startDate || new Date().toISOString(),
@@ -49,7 +47,7 @@ export default function OfferDetailPage() {
                     const attribution = getAttribution()
                     void trackPublicEvent({
                         eventType: 'OFFER_VIEW',
-                        offerId: data.id,
+                        promotionalItemId: data.id,
                         sessionId: attribution?.sessionId,
                         attributionToken: attribution?.token,
                     }).catch(() => undefined)

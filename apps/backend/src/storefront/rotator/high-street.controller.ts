@@ -23,13 +23,13 @@ export class HighStreetController {
   next(
     @Param('slug') slug: string,
     @Query('sessionId') sessionId?: string,
-    @Query('visitorId') visitorId?: string,
+    @Query('a') attributionToken?: string,
     @Headers('user-agent') userAgent?: string,
   ) {
     return this.rotators.getNext(slug, {
       tracking: {
         sessionId,
-        visitorId,
+        attributionToken,
         device: userAgent,
       },
     });
@@ -42,13 +42,13 @@ export class HighStreetController {
   nextExplicit(
     @Param('slug') slug: string,
     @Query('sessionId') sessionId?: string,
-    @Query('visitorId') visitorId?: string,
+    @Query('a') attributionToken?: string,
     @Headers('user-agent') userAgent?: string,
   ) {
     return this.rotators.getNext(slug, {
       tracking: {
         sessionId,
-        visitorId,
+        attributionToken,
         device: userAgent,
       },
     });
@@ -76,7 +76,7 @@ export class HighStreetController {
       phone: dto.phone,
       duration: dto.duration,
       sessionId: dto.sessionId,
-      visitorId: dto.visitorId,
+      attributionToken: dto.attributionToken,
       device: dto.device ?? userAgent,
     });
   }

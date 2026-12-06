@@ -497,6 +497,14 @@ export class ConfigureCampaignRequestDto {
   adminNotes?: string;
 }
 
+export class ReorderGroupCampaignsDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsString({ each: true })
+  campaignIds: string[];
+}
+
 export class NominateGroupItemDto {
   @ApiProperty()
   @IsString()

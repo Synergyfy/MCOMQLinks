@@ -38,7 +38,7 @@ export default function CTAButton({ offer, locationId }: CTAButtonProps) {
                 sessionId: attribution?.sessionId,
                 attributionToken: attribution?.token,
                 rotatorItemId: offer.rotatorItemId,
-                offerId: offer.id,
+                promotionalItemId: offer.promotionalItemId || offer.id,
                 action:
                     offer.ctaType === 'redirect'
                         ? 'redirect'

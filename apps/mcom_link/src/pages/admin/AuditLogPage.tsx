@@ -6,19 +6,38 @@ interface AuditRow {
     id: string
     actorId?: string | null
     actorRole?: string | null
+    actorName?: string | null
     action: string
     entityType: string
     entityId?: string | null
+    entityLabel?: string | null
     businessId?: string | null
+    businessName?: string | null
     createdAt: string
+}
+
+function formatEntityType(value: string) {
+    return value
+        .replace(/_/g, ' ')
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .toLowerCase()
+        .replace(/^\w/, (letter) => letter.toUpperCase())
 }
 
 export default function AuditLogPage() {
     const [rows, setRows] = useState<AuditRow[]>([])
+    const [businesses, setBusinesses] = useState<Array<{ id: string; name: string }>>([])
     const [entityType, setEntityType] = useState('')
     const [businessId, setBusinessId] = useState('')
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+
+    useEffect(() => {
+        adminApi.businesses
+            .list()
+            .then((data) => setBusinesses(data.map((row) => ({ id: row.id, name: row.name }))))
+            .catch(() => undefined)
+    }, [])
 
     const load = async () => {
         try {
@@ -59,8 +78,13 @@ export default function AuditLogPage() {
                         </select>
                     </label>
                     <label className="db-form-group">
-                        <span className="db-label">Business ID</span>
-                        <input className="db-input" value={businessId} onChange={(e) => setBusinessId(e.target.value)} placeholder="Filter by business ID" />
+                        <span className="db-label">Business</span>
+                        <select className="db-input" value={businessId} onChange={(e) => setBusinessId(e.target.value)}>
+                            <option value="">All businesses</option>
+                            {businesses.map((business) => (
+                                <option key={business.id} value={business.id}>{business.name}</option>
+                            ))}
+                        </select>
                     </label>
                 </div>
             </div>
@@ -85,11 +109,14 @@ export default function AuditLogPage() {
                                     <td style={{ fontSize: '0.78rem', whiteSpace: 'nowrap' }}>{new Date(row.createdAt).toLocaleString()}</td>
                                     <td style={{ fontWeight: 700, fontSize: '0.82rem' }}>{row.action}</td>
                                     <td style={{ fontSize: '0.78rem' }}>
-                                        {row.entityType}
-                                        {row.entityId ? <div style={{ color: '#94a3b8', fontSize: '0.7rem' }}>{row.entityId}</div> : null}
+                                        <strong>{row.entityLabel ?? formatEntityType(row.entityType)}</strong>
+                                        {row.entityLabel && <div className="db-help" style={{ marginTop: '0.1rem' }}>{formatEntityType(row.entityType)}</div>}
                                     </td>
-                                    <td style={{ fontSize: '0.78rem' }}>{row.actorRole || 'system'}</td>
-                                    <td style={{ fontSize: '0.72rem', color: '#64748b' }}>{row.businessId || '—'}</td>
+                                    <td style={{ fontSize: '0.78rem' }}>
+                                        {row.actorName || row.actorRole || 'System'}
+                                        {row.actorName && row.actorRole && <div className="db-help" style={{ marginTop: '0.1rem' }}>{row.actorRole}</div>}
+                                    </td>
+                                    <td style={{ fontSize: '0.78rem', color: '#64748b' }}>{row.businessName ?? '—'}</td>
                                 </tr>
                             ))}
                         </tbody>

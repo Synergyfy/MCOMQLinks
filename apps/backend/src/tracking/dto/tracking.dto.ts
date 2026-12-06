@@ -40,7 +40,7 @@ export class PublicTrackEventDto {
   @IsString()
   @IsOptional()
   @MaxLength(64)
-  offerId?: string;
+  promotionalItemId?: string;
 
   @IsString()
   @IsOptional()
@@ -120,7 +120,7 @@ export class PublicLeadDto {
   @IsString()
   @IsOptional()
   @MaxLength(64)
-  offerId?: string;
+  promotionalItemId?: string;
 
   @IsString()
   @IsOptional()
@@ -137,7 +137,7 @@ export class PublicRedemptionDto {
   @IsString()
   @IsOptional()
   @MaxLength(64)
-  offerId?: string;
+  promotionalItemId?: string;
 
   @IsString()
   @IsOptional()

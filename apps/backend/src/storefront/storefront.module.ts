@@ -1,6 +1,4 @@
 import { Module } from '@nestjs/common';
-import { StorefrontController } from './storefront.controller';
-import { StorefrontService } from './storefront.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { TrackingModule } from '../tracking/tracking.module';
 import { RotatorCacheService } from './rotator/rotator-cache.service';
@@ -11,17 +9,19 @@ import {
   BusinessCampaignStorefrontController,
   GroupStorefrontController,
 } from './rotator/campaign-storefront.controller';
+import { PublicOffersController } from './public-offers.controller';
+import { PublicOffersService } from './public-offers.service';
 
 @Module({
   imports: [PrismaModule, TrackingModule],
   controllers: [
-    StorefrontController,
     HighStreetController,
     GroupStorefrontController,
     BusinessCampaignStorefrontController,
     BrandStorefrontController,
+    PublicOffersController,
   ],
-  providers: [StorefrontService, RotatorService, RotatorCacheService],
-  exports: [StorefrontService, RotatorService, RotatorCacheService],
+  providers: [RotatorService, RotatorCacheService, PublicOffersService],
+  exports: [RotatorService, RotatorCacheService, PublicOffersService],
 })
 export class StorefrontModule {}

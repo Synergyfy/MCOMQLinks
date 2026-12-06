@@ -1,6 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMembership } from '../context/MembershipContext'
+import { clearSession } from '../api/session'
 import SkipLink from './SkipLink'
 import '../styles/dashboard.css'
 
@@ -73,17 +74,14 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
     }, [isPlanless, membershipLoading, location.pathname, navigate])
 
     const handleLogout = () => {
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('user')
-        localStorage.removeItem('mock_user_plan')
-        localStorage.removeItem('mock_user_status')
+        clearSession()
         navigate('/login')
     }
 
     const navItems = [
         { label: 'Overview', path: '/dashboard', icon: 'home' },
         { label: 'Products & Services', path: '/dashboard/products', icon: 'catalog' },
-        { label: 'Offers & Coupons', path: '/dashboard/offers', icon: 'offers' },
+        { label: 'Promotions', path: '/dashboard/offers', icon: 'offers' },
         { label: 'Participations', path: '/dashboard/participation', icon: 'participation' },
         { label: 'Campaigns', path: '/dashboard/campaigns', icon: 'campaigns' },
         { label: 'QR & Links', path: '/dashboard/qr-codes', icon: 'qr' },
@@ -99,7 +97,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
     const tabLabels: Record<string, string> = {
         'Overview': 'Home',
         'Products & Services': 'Catalog',
-        'Offers & Coupons': 'Offers',
+        'Promotions': 'Promos',
         'Participations': 'Rotators',
         'Campaigns': 'Campaigns',
         'Performance': 'Stats',

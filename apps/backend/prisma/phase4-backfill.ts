@@ -1,12 +1,7 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import { randomBytes } from 'crypto';
-import {
-  DYNAMIC_LINK_STATUS,
-  QR_STATUS,
-  TRACKING_EVENT_TYPE,
-  type TrackingEventType,
-} from '../src/common/domain.constants';
+import { DYNAMIC_LINK_STATUS, QR_STATUS } from '../src/common/domain.constants';
 
 const prisma = new PrismaClient();
 
@@ -91,36 +86,6 @@ async function ensureQr(input: EnsureQrInput) {
   });
 }
 
-const EVENT_MAP: Record<string, TrackingEventType> = {
-  SCAN: TRACKING_EVENT_TYPE.IMPRESSION,
-  IMPRESSION: TRACKING_EVENT_TYPE.IMPRESSION,
-  CLAIM: TRACKING_EVENT_TYPE.LEAD,
-  QUICK_CLAIM: TRACKING_EVENT_TYPE.LEAD,
-  VIEW: TRACKING_EVENT_TYPE.OFFER_VIEW,
-  CLICK: TRACKING_EVENT_TYPE.CLICK,
-  REDIRECT: TRACKING_EVENT_TYPE.CLICK,
-  REDEMPTION: TRACKING_EVENT_TYPE.REDEMPTION,
-  CALL_CLICK: TRACKING_EVENT_TYPE.CALL_CLICK,
-  DIRECTIONS: TRACKING_EVENT_TYPE.DIRECTIONS,
-  SAVE: TRACKING_EVENT_TYPE.SAVE,
-  ENGAGEMENT: TRACKING_EVENT_TYPE.ENGAGEMENT,
-};
-
-function sanitizeMetadata(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const parsed = JSON.parse(value) as Record<string, unknown>;
-    const safe: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(parsed)) {
-      if (['email', 'phone', 'name', 'address'].includes(key)) continue;
-      safe[key] = entry;
-    }
-    return Object.keys(safe).length ? JSON.stringify(safe) : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function runPhase4Backfill(
   client: PrismaClient = prisma,
   options: { quiet?: boolean } = {},
@@ -191,71 +156,9 @@ export async function runPhase4Backfill(
     qrCreated += 1;
   }
 
-  // Import Activity into the canonical tracking table, preserving legacy rows.
-  const activities = await client.activity.findMany({
-    orderBy: { createdAt: 'asc' },
-    select: {
-      id: true,
-      type: true,
-      createdAt: true,
-      sessionId: true,
-      businessId: true,
-      highStreetId: true,
-      rotatorId: true,
-      rotatorItemId: true,
-      promotionalItemId: true,
-      offerId: true,
-      campaignId: true,
-      groupId: true,
-      brandId: true,
-      metadata: true,
-      device: true,
-      visitorId: true,
-    },
-  });
+  log(`Phase 4 backfill: ${qrCreated} QR contexts ensured.`);
 
-  let eventsCreated = 0;
-  const chunkSize = 500;
-  for (let i = 0; i < activities.length; i += chunkSize) {
-    const chunk = activities.slice(i, i + chunkSize);
-    const existing = await client.trackingEvent.findMany({
-      where: { legacyActivityId: { in: chunk.map((row) => row.id) } },
-      select: { legacyActivityId: true },
-    });
-    const existingIds = new Set(
-      existing.map((row) => row.legacyActivityId).filter(Boolean),
-    );
-    const rows = chunk
-      .filter((row) => !existingIds.has(row.id))
-      .map((row) => ({
-        eventType: EVENT_MAP[row.type] ?? TRACKING_EVENT_TYPE.ENGAGEMENT,
-        occurredAt: row.createdAt,
-        sessionId: row.sessionId,
-        businessId: row.businessId,
-        highStreetId: row.highStreetId,
-        rotatorId: row.rotatorId,
-        rotatorItemId: row.rotatorItemId,
-        promotionalItemId: row.promotionalItemId,
-        offerId: row.offerId,
-        campaignId: row.campaignId,
-        groupId: row.groupId,
-        brandId: row.brandId,
-        device: row.device,
-        consentState: 'unknown',
-        metadata: sanitizeMetadata(row.metadata),
-        legacyActivityId: row.id,
-      }));
-    if (rows.length) {
-      await client.trackingEvent.createMany({ data: rows });
-      eventsCreated += rows.length;
-    }
-  }
-
-  log(
-    `Phase 4 backfill: ${qrCreated} QR contexts ensured, ${eventsCreated} Activity rows imported.`,
-  );
-
-  return { qrCreated, eventsCreated };
+  return { qrCreated };
 }
 
 if (require.main === module) {

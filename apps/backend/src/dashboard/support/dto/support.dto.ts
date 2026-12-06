@@ -7,20 +7,6 @@ import {
 } from 'class-validator';
 import { SUPPORT_THREAD_STATUSES } from '../../../common/domain.constants';
 
-export class CreateSupportMessageDto {
-  @IsString()
-  @IsNotEmpty()
-  text: string;
-
-  @IsString()
-  @IsNotEmpty()
-  sender: 'user' | 'agent';
-
-  @IsString()
-  @IsOptional()
-  time?: string;
-}
-
 export class SupportMessageDto {
   id: string;
   text: string;

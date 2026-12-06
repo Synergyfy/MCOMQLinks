@@ -16,6 +16,39 @@ interface RotatorSummary {
     endDate?: string | null
 }
 
+interface CentralCity {
+    id: string
+    name: string
+    region?: string | null
+    country: string
+}
+
+interface CentralBorough {
+    id: string
+    cityId: string | null
+    name: string
+}
+
+interface CentralHighStreetOption {
+    id: string
+    name: string
+    cityId: string | null
+    boroughId: string | null
+    cityName: string | null
+    boroughName: string
+    country: string
+    postcodes: string[]
+    alreadyAdded: boolean
+    hasRotator: boolean
+    localMalls: Array<{
+        id: string
+        name: string
+        slug: string
+        status: string
+        postcodes: string[]
+    }>
+}
+
 interface HighStreetRow {
     id: string
     slug: string
@@ -85,6 +118,13 @@ interface HighStreetDetail {
         postcode?: string | null
     }>
     rotators: Array<RotatorSummary & { items: RotatorItem[] }>
+    activation?: {
+        canActivate: boolean
+        eligibleItemCount: number
+        includedItemCount: number
+        linkedBusinessCount: number
+        reason: string | null
+    }
 }
 
 interface EligibleItem {
@@ -195,23 +235,47 @@ export default function RotatorManager() {
     const [detailLoading, setDetailLoading] = useState(false)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [activationError, setActivationError] = useState<string | null>(null)
     const [search, setSearch] = useState('')
     const [statusFilter, setStatusFilter] = useState('')
     const [createOpen, setCreateOpen] = useState(false)
     const [preview, setPreview] = useState<PreviewResponse | null>(null)
     const [previewOpen, setPreviewOpen] = useState(false)
     const [fallbackTest, setFallbackTest] = useState<string | null>(null)
-    const [newHighStreet, setNewHighStreet] = useState({
-        name: '',
-        campaignName: '',
-        city: 'London',
-        borough: '',
-        postcode: '',
-    })
+    const [centralCities, setCentralCities] = useState<CentralCity[]>([])
+    const [centralBoroughs, setCentralBoroughs] = useState<CentralBorough[]>([])
+    const [centralHighStreets, setCentralHighStreets] = useState<
+        CentralHighStreetOption[]
+    >([])
+    const [centralLoading, setCentralLoading] = useState(false)
+    const [selectedCityId, setSelectedCityId] = useState('')
+    const [selectedBoroughId, setSelectedBoroughId] = useState('')
+    const [selectedHighStreetId, setSelectedHighStreetId] = useState('')
+    const [campaignName, setCampaignName] = useState('')
+
+    const selectedCentralHighStreet = useMemo(
+        () =>
+            centralHighStreets.find(
+                (highStreet) => highStreet.id === selectedHighStreetId,
+            ) ?? null,
+        [centralHighStreets, selectedHighStreetId],
+    )
 
     const rotator = detail?.rotators[0] ?? null
     const activeItemCount =
         rotator?.items.filter((item) => item.status === 'included').length ?? 0
+    const linkedBusinessCount =
+        eligible?.businesses.length ??
+        detail?.activation?.linkedBusinessCount ??
+        detail?.businesses.length ??
+        0
+    const availableApprovedCount =
+        eligible?.businesses
+            .flatMap((business) => business.items)
+            .filter((item) => item.eligible).length ?? 0
+    const eligibleItemCount = detail?.activation?.eligibleItemCount ?? 0
+    const canActivate =
+        detail?.activation?.canActivate ?? eligibleItemCount > 0
     const includedItemIds = useMemo(
         () =>
             new Set(
@@ -321,13 +385,24 @@ export default function RotatorManager() {
         try {
             setSaving(true)
             setError(null)
+            setActivationError(null)
             await api.post(`/admin/rotators/${rotator.id}/${action}`, {})
             await refresh()
         } catch (e) {
-            setError((e as Error).message)
+            if (action === 'activate') {
+                setActivationError((e as Error).message)
+            } else {
+                setError((e as Error).message)
+            }
         } finally {
             setSaving(false)
         }
+    }
+
+    const scrollToAddContent = () => {
+        document
+            .getElementById('add-approved-content')
+            ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
 
     const updateItem = async (
@@ -407,6 +482,97 @@ export default function RotatorManager() {
         }
     }
 
+    const openCreate = () => {
+        setCreateOpen(true)
+        setError(null)
+        setCentralBoroughs([])
+        setCentralHighStreets([])
+        setSelectedCityId('')
+        setSelectedBoroughId('')
+        setSelectedHighStreetId('')
+        setCampaignName('')
+    }
+
+    useEffect(() => {
+        if (!createOpen) return
+        let cancelled = false
+        setCentralLoading(true)
+        void api
+            .get<CentralCity[]>('/admin/central/cities')
+            .then((cities) => {
+                if (!cancelled) {
+                    setCentralCities(Array.isArray(cities) ? cities : [])
+                }
+            })
+            .catch((e: Error) => {
+                if (!cancelled) setError(e.message)
+            })
+            .finally(() => {
+                if (!cancelled) setCentralLoading(false)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [createOpen])
+
+    useEffect(() => {
+        if (!createOpen || !selectedCityId) {
+            setCentralBoroughs([])
+            return
+        }
+        let cancelled = false
+        setCentralLoading(true)
+        void api
+            .get<CentralBorough[]>(
+                `/admin/central/boroughs?cityId=${encodeURIComponent(selectedCityId)}`,
+            )
+            .then((boroughs) => {
+                if (!cancelled) {
+                    setCentralBoroughs(Array.isArray(boroughs) ? boroughs : [])
+                }
+            })
+            .catch((e: Error) => {
+                if (!cancelled) setError(e.message)
+            })
+            .finally(() => {
+                if (!cancelled) setCentralLoading(false)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [createOpen, selectedCityId])
+
+    useEffect(() => {
+        if (!createOpen || !selectedBoroughId) {
+            setCentralHighStreets([])
+            return
+        }
+        let cancelled = false
+        setCentralLoading(true)
+        void api
+            .get<CentralHighStreetOption[]>(
+                `/admin/central/high-streets?boroughId=${encodeURIComponent(
+                    selectedBoroughId,
+                )}&limit=500`,
+            )
+            .then((highStreets) => {
+                if (!cancelled) {
+                    setCentralHighStreets(
+                        Array.isArray(highStreets) ? highStreets : [],
+                    )
+                }
+            })
+            .catch((e: Error) => {
+                if (!cancelled) setError(e.message)
+            })
+            .finally(() => {
+                if (!cancelled) setCentralLoading(false)
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [createOpen, selectedBoroughId])
+
     const runPreview = async () => {
         if (!rotator) return
         try {
@@ -427,30 +593,41 @@ export default function RotatorManager() {
 
     const createHighStreet = async (event: React.FormEvent) => {
         event.preventDefault()
+        if (!selectedHighStreetId) {
+            setError('Select a High Street from Central Hub first')
+            return
+        }
         try {
             setSaving(true)
             setError(null)
             const created = await api.post<{ id: string }>(
                 '/admin/high-streets',
                 {
-                    name: newHighStreet.name,
-                    campaignName:
-                        newHighStreet.campaignName || newHighStreet.name,
-                    city: newHighStreet.city || undefined,
-                    borough: newHighStreet.borough || undefined,
-                    postcode: newHighStreet.postcode || undefined,
+                    centralHighStreetId: selectedHighStreetId,
+                    campaignName: campaignName.trim() || undefined,
                 },
             )
             setCreateOpen(false)
-            setNewHighStreet({
-                name: '',
-                campaignName: '',
-                city: 'London',
-                borough: '',
-                postcode: '',
-            })
+            setSelectedCityId('')
+            setSelectedBoroughId('')
+            setSelectedHighStreetId('')
+            setCampaignName('')
             await loadRows(false)
             if (created?.id) setSelectedId(created.id)
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setSaving(false)
+        }
+    }
+
+    const createRotatorForSelected = async () => {
+        if (!detail) return
+        try {
+            setSaving(true)
+            setError(null)
+            await api.post(`/admin/high-streets/${detail.id}/rotator`, {})
+            await Promise.all([loadRows(true), loadDetail(detail.id)])
         } catch (e) {
             setError((e as Error).message)
         } finally {
@@ -473,7 +650,7 @@ export default function RotatorManager() {
                 return
             }
         } catch {
-            // fall through to the legacy link
+            // Fall back to the canonical public High Street URL.
         }
         window.open(`${window.location.origin}/h/${slug}`, '_blank')
     }
@@ -554,9 +731,9 @@ export default function RotatorManager() {
                     </button>
                     <button
                         className="db-btn db-btn-primary"
-                        onClick={() => setCreateOpen(true)}
+                        onClick={openCreate}
                     >
-                        + New High Street
+                        + Add High Street
                     </button>
                 </div>
             </div>
@@ -590,7 +767,7 @@ export default function RotatorManager() {
                 <div className="db-card" style={{ padding: '0.75rem' }}>
                     {rows.length === 0 && (
                         <p style={{ margin: '1rem', color: '#64748b', fontSize: '0.85rem' }}>
-                            No High Streets yet. Create the first one.
+                            No High Streets yet. Add one from Central Hub.
                         </p>
                     )}
                     {rows.map((row) => (
@@ -661,6 +838,65 @@ export default function RotatorManager() {
                             Select a High Street to configure its rotator.
                         </div>
                     )}
+                    {detail && !rotator && (
+                        <div className="db-card">
+                            <div
+                                style={{
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    gap: '1rem',
+                                    flexWrap: 'wrap',
+                                    alignItems: 'flex-start',
+                                }}
+                            >
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: '1.05rem' }}>
+                                        {detail.name}
+                                    </h3>
+                                    <div
+                                        style={{
+                                            marginTop: '0.35rem',
+                                            fontSize: '0.78rem',
+                                            color: '#64748b',
+                                        }}
+                                    >
+                                        {[detail.borough, detail.city, detail.postcode]
+                                            .filter(Boolean)
+                                            .join(' · ') || 'No location set'}
+                                    </div>
+                                </div>
+                                <Badge value={detail.status} />
+                            </div>
+                            <div
+                                style={{
+                                    marginTop: '1rem',
+                                    padding: '0.9rem',
+                                    borderRadius: '0.7rem',
+                                    background: '#fffbeb',
+                                    border: '1px solid #fde68a',
+                                    color: '#854d0e',
+                                    fontSize: '0.85rem',
+                                    lineHeight: 1.6,
+                                }}
+                            >
+                                <strong>This High Street has no rotator yet.</strong>
+                                <p style={{ margin: '0.4rem 0 0' }}>
+                                    It was imported from Central Hub, but no delivery
+                                    rotator has been created. Create one to configure
+                                    the rotation, add approved promotions and activate
+                                    the customer experience.
+                                </p>
+                                <button
+                                    className="db-btn db-btn-primary"
+                                    style={{ marginTop: '0.75rem', fontSize: '0.8rem' }}
+                                    onClick={() => void createRotatorForSelected()}
+                                    disabled={saving}
+                                >
+                                    {saving ? 'Creating…' : 'Create rotator'}
+                                </button>
+                            </div>
+                        </div>
+                    )}
                     {detail && rotator && (
                         <>
                             <div className="db-card" style={{ marginBottom: '1.25rem' }}>
@@ -717,17 +953,6 @@ export default function RotatorManager() {
                                                 }
                                             >
                                                 Copy /h/{detail.slug}
-                                            </button>
-                                            <button
-                                                className="db-btn db-btn-ghost"
-                                                style={{ fontSize: '0.72rem' }}
-                                                onClick={() =>
-                                                    copy(
-                                                        `${window.location.origin}/r/${detail.id}`,
-                                                    )
-                                                }
-                                            >
-                                                Copy legacy /r/{detail.id}
                                             </button>
                                             <button
                                                 className="db-btn db-btn-ghost"
@@ -795,6 +1020,241 @@ export default function RotatorManager() {
                                         )}
                                     </div>
                                 </div>
+                            </div>
+
+                            {activationError && (
+                                <div
+                                    className="db-card"
+                                    style={{
+                                        marginBottom: '1.25rem',
+                                        border: '1px solid #fecaca',
+                                        background: '#fef2f2',
+                                    }}
+                                >
+                                    <h3
+                                        style={{
+                                            marginTop: 0,
+                                            fontSize: '0.95rem',
+                                            color: '#991b1b',
+                                        }}
+                                    >
+                                        This rotator cannot be activated yet
+                                    </h3>
+                                    <p
+                                        style={{
+                                            margin: '0 0 0.75rem',
+                                            fontSize: '0.82rem',
+                                            color: '#991b1b',
+                                            lineHeight: 1.6,
+                                        }}
+                                    >
+                                        {activationError}
+                                    </p>
+                                    <button
+                                        className="db-btn db-btn-ghost"
+                                        style={{ fontSize: '0.78rem' }}
+                                        onClick={scrollToAddContent}
+                                    >
+                                        Go to approved content
+                                    </button>
+                                </div>
+                            )}
+
+                            <div
+                                className="db-card"
+                                style={{ marginBottom: '1.25rem' }}
+                            >
+                                <h3 style={{ marginTop: 0, fontSize: '0.95rem' }}>
+                                    Before you can activate
+                                </h3>
+                                <p
+                                    style={{
+                                        margin: '0 0 0.9rem',
+                                        color: '#64748b',
+                                        fontSize: '0.82rem',
+                                        lineHeight: 1.6,
+                                    }}
+                                >
+                                    Activation is only allowed when at least one
+                                    approved, currently valid promotion is
+                                    actually in the rotator.
+                                </p>
+                                <div
+                                    style={{
+                                        display: 'grid',
+                                        gridTemplateColumns:
+                                            'repeat(auto-fit, minmax(180px, 1fr))',
+                                        gap: '0.6rem',
+                                    }}
+                                >
+                                    {[
+                                        {
+                                            ok: linkedBusinessCount > 0,
+                                            title: '1. Businesses linked',
+                                            detail:
+                                                linkedBusinessCount > 0
+                                                    ? `${linkedBusinessCount} business${linkedBusinessCount === 1 ? '' : 'es'} assigned to this High Street by Central Hub`
+                                                    : 'No businesses are assigned to this High Street yet',
+                                        },
+                                        {
+                                            ok: availableApprovedCount > 0,
+                                            title: '2. Get content approved',
+                                            detail:
+                                                availableApprovedCount > 0
+                                                    ? `${availableApprovedCount} approved promotion${availableApprovedCount === 1 ? '' : 's'} available`
+                                                    : 'No approved, currently valid promotions are available',
+                                        },
+                                        {
+                                            ok: activeItemCount > 0,
+                                            title: '3. Add it to the rotator',
+                                            detail:
+                                                activeItemCount > 0
+                                                    ? `${activeItemCount} active item${activeItemCount === 1 ? '' : 's'} in the rotator`
+                                                    : 'No promotions have been added to the rotator yet',
+                                        },
+                                        {
+                                            ok: eligibleItemCount > 0,
+                                            title: '4. Activate',
+                                            detail:
+                                                eligibleItemCount > 0
+                                                    ? `${eligibleItemCount} eligible item${eligibleItemCount === 1 ? '' : 's'} ready`
+                                                    : 'Blocked until an eligible item is in the rotator',
+                                        },
+                                    ].map((step) => (
+                                        <div
+                                            key={step.title}
+                                            style={{
+                                                border: '1px solid #e2e8f0',
+                                                borderRadius: '0.65rem',
+                                                padding: '0.65rem 0.75rem',
+                                                background: step.ok
+                                                    ? '#f0fdf4'
+                                                    : '#fff7ed',
+                                            }}
+                                        >
+                                            <div
+                                                style={{
+                                                    display: 'flex',
+                                                    gap: '0.4rem',
+                                                    alignItems: 'center',
+                                                    fontSize: '0.78rem',
+                                                    fontWeight: 800,
+                                                    color: step.ok
+                                                        ? '#166534'
+                                                        : '#9a3412',
+                                                }}
+                                            >
+                                                <span>{step.ok ? '✓' : '•'}</span>
+                                                <span>{step.title}</span>
+                                            </div>
+                                            <div
+                                                style={{
+                                                    marginTop: '0.25rem',
+                                                    fontSize: '0.72rem',
+                                                    color: '#64748b',
+                                                    lineHeight: 1.5,
+                                                }}
+                                            >
+                                                {step.detail}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                {!canActivate && (
+                                    <div
+                                        style={{
+                                            marginTop: '0.9rem',
+                                            padding: '0.75rem 0.85rem',
+                                            borderRadius: '0.6rem',
+                                            background: '#fffbeb',
+                                            border: '1px solid #fde68a',
+                                            color: '#854d0e',
+                                            fontSize: '0.8rem',
+                                            lineHeight: 1.6,
+                                        }}
+                                    >
+                                        <strong>What to do next:</strong>{' '}
+                                        {linkedBusinessCount === 0
+                                            ? 'This High Street has no businesses assigned yet. Assignments normally come from Central Hub. Open the business and use “Refresh from Central Hub”, or update its location in Central Hub.'
+                                            : detail.activation?.reason ??
+                                              'Add at least one approved promotion to the rotator.'}
+                                        <div
+                                            style={{
+                                                display: 'flex',
+                                                gap: '0.45rem',
+                                                flexWrap: 'wrap',
+                                                marginTop: '0.65rem',
+                                            }}
+                                        >
+                                            {linkedBusinessCount === 0 && (
+                                                <a
+                                                    href="/admin/businesses"
+                                                    className="db-btn db-btn-ghost"
+                                                    style={{ fontSize: '0.75rem' }}
+                                                >
+                                                    Go to Businesses
+                                                </a>
+                                            )}
+                                            {linkedBusinessCount > 0 &&
+                                                availableApprovedCount === 0 && (
+                                                    <a
+                                                        href="/admin/approvals"
+                                                        className="db-btn db-btn-ghost"
+                                                        style={{ fontSize: '0.75rem' }}
+                                                    >
+                                                        Go to Approvals
+                                                    </a>
+                                                )}
+                                            {linkedBusinessCount > 0 &&
+                                                activeItemCount === 0 && (
+                                                    <button
+                                                        className="db-btn db-btn-primary"
+                                                        style={{ fontSize: '0.75rem' }}
+                                                        onClick={scrollToAddContent}
+                                                    >
+                                                        Add approved content
+                                                    </button>
+                                                )}
+                                            {linkedBusinessCount > 0 &&
+                                                activeItemCount > 0 &&
+                                                eligibleItemCount === 0 && (
+                                                    <button
+                                                        className="db-btn db-btn-ghost"
+                                                        style={{ fontSize: '0.75rem' }}
+                                                        onClick={() =>
+                                                            document
+                                                                .getElementById(
+                                                                    'rotator-items',
+                                                                )
+                                                                ?.scrollIntoView({
+                                                                    behavior: 'smooth',
+                                                                    block: 'start',
+                                                                })
+                                                        }
+                                                    >
+                                                        Check rotator items
+                                                    </button>
+                                                )}
+                                        </div>
+                                    </div>
+                                )}
+                                {canActivate && (
+                                    <div
+                                        style={{
+                                            marginTop: '0.9rem',
+                                            padding: '0.7rem 0.85rem',
+                                            borderRadius: '0.6rem',
+                                            background: '#f0fdf4',
+                                            border: '1px solid #bbf7d0',
+                                            color: '#166534',
+                                            fontSize: '0.8rem',
+                                            fontWeight: 700,
+                                        }}
+                                    >
+                                        Ready to activate. Customers will see
+                                        this High Street’s approved promotions.
+                                    </div>
+                                )}
                             </div>
 
                             <div className="db-card" style={{ marginBottom: '1.25rem' }}>
@@ -926,7 +1386,11 @@ export default function RotatorManager() {
                                 </p>
                             </div>
 
-                            <div className="db-card" style={{ marginBottom: '1.25rem' }}>
+                            <div
+                                className="db-card"
+                                id="rotator-items"
+                                style={{ marginBottom: '1.25rem' }}
+                            >
                                 <div
                                     style={{
                                         display: 'flex',
@@ -946,10 +1410,31 @@ export default function RotatorManager() {
                                     </span>
                                 </div>
                                 {rotator.items.length === 0 ? (
-                                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>
-                                        No items yet. Add approved content below, then preview and
-                                        activate.
-                                    </p>
+                                    <div
+                                        style={{
+                                            padding: '0.85rem',
+                                            borderRadius: '0.6rem',
+                                            background: '#f8fafc',
+                                            border: '1px solid #e2e8f0',
+                                            color: '#475569',
+                                            fontSize: '0.82rem',
+                                            lineHeight: 1.6,
+                                        }}
+                                    >
+                                        <strong>This rotator is empty.</strong>
+                                        <ol style={{ margin: '0.5rem 0 0.75rem', paddingLeft: '1.2rem' }}>
+                                            <li>Businesses must be assigned to this High Street by Central Hub.</li>
+                                            <li>Make sure each promotion is approved and inside its dates.</li>
+                                            <li>Add the approved promotions below.</li>
+                                        </ol>
+                                        <button
+                                            className="db-btn db-btn-primary"
+                                            style={{ fontSize: '0.78rem' }}
+                                            onClick={scrollToAddContent}
+                                        >
+                                            Add approved content
+                                        </button>
+                                    </div>
                                 ) : (
                                     <div className="db-table-wrapper">
                                         <table className="db-table">
@@ -1146,19 +1631,53 @@ export default function RotatorManager() {
                                 )}
                             </div>
 
-                            <div className="db-card">
+                            <div className="db-card" id="add-approved-content">
                                 <h3 style={{ marginTop: 0, fontSize: '0.95rem' }}>
-                                    Add approved content
+                                    Add approved promotions to this rotator
                                 </h3>
+                                <p style={{ margin: '0 0 0.6rem', color: '#64748b', fontSize: '0.8rem' }}>
+                                    A promotion can be added only when its status is{' '}
+                                    <strong>Approved</strong>, <strong>Scheduled</strong> or{' '}
+                                    <strong>Active</strong>, and it is inside its start and end
+                                    dates. Draft, Submitted, Changes requested and Rejected
+                                    promotions cannot be added yet.
+                                </p>
+                                <p style={{ margin: '0 0 0.6rem', color: '#475569', fontSize: '0.8rem', fontWeight: 600 }}>
+                                    Click <strong>Add</strong> next to a promotion to put it into
+                                    the rotator.
+                                </p>
                                 <p style={{ margin: '0 0 1rem', color: '#64748b', fontSize: '0.8rem' }}>
-                                    Only approved or live content can be added. Businesses are
-                                    identified from the High Street records. Nominated items are
-                                    marked.
+                                    Businesses listed here are assigned to this High Street.
+                                    “Nominated” means the business asked for the promotion to be
+                                    considered.
                                 </p>
                                 {eligible?.businesses.length === 0 && (
-                                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>
-                                        No businesses are linked to this High Street yet.
-                                    </p>
+                                    <div
+                                        style={{
+                                            padding: '0.85rem',
+                                            borderRadius: '0.6rem',
+                                            background: '#fffbeb',
+                                            border: '1px solid #fde68a',
+                                            color: '#854d0e',
+                                            fontSize: '0.82rem',
+                                            lineHeight: 1.6,
+                                        }}
+                                    >
+                                        No businesses are assigned to this High Street
+                                        yet. Assignments normally come from Central Hub.
+                                        Open a business and use “Refresh from Central Hub”,
+                                        or update its location in Central Hub. Its approved
+                                        promotions will then appear here.
+                                        <div style={{ marginTop: '0.6rem' }}>
+                                            <a
+                                                href="/admin/businesses"
+                                                className="db-btn db-btn-ghost"
+                                                style={{ fontSize: '0.75rem' }}
+                                            >
+                                                Go to Businesses
+                                            </a>
+                                        </div>
+                                    </div>
                                 )}
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                                     {eligible?.businesses.map((business) => (
@@ -1203,7 +1722,10 @@ export default function RotatorManager() {
                                                         color: '#94a3b8',
                                                     }}
                                                 >
-                                                    No content submitted yet.
+                                                    No promotions from this business yet. Once
+                                                    they create and submit a promotion and it is
+                                                    approved, it will appear here with an Add
+                                                    button.
                                                 </p>
                                             )}
                                             <div
@@ -1307,7 +1829,9 @@ export default function RotatorManager() {
                 <div className="db-modal-overlay">
                     <div className="db-modal" style={{ maxWidth: '560px' }}>
                         <div className="db-modal-header">
-                            <h3 className="db-card-title">New High Street</h3>
+                            <h3 className="db-card-title">
+                                Add High Street from Central Hub
+                            </h3>
                             <button
                                 className="db-btn-close"
                                 onClick={() => setCreateOpen(false)}
@@ -1318,82 +1842,196 @@ export default function RotatorManager() {
                         <form onSubmit={createHighStreet}>
                             <div className="db-modal-content">
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-                                    <label className="db-form-group">
-                                        <span className="db-label">High Street name *</span>
-                                        <input
-                                            className="db-input"
-                                            required
-                                            value={newHighStreet.name}
-                                            onChange={(event) =>
-                                                setNewHighStreet((previous) => ({
-                                                    ...previous,
-                                                    name: event.target.value,
-                                                }))
-                                            }
-                                            placeholder="e.g. Peckham High Street"
-                                        />
-                                    </label>
-                                    <label className="db-form-group">
-                                        <span className="db-label">Campaign name</span>
-                                        <input
-                                            className="db-input"
-                                            value={newHighStreet.campaignName}
-                                            onChange={(event) =>
-                                                setNewHighStreet((previous) => ({
-                                                    ...previous,
-                                                    campaignName: event.target.value,
-                                                }))
-                                            }
-                                            placeholder="e.g. Discover Peckham"
-                                        />
-                                    </label>
-                                    <div
+                                    <p
                                         style={{
-                                            display: 'grid',
-                                            gridTemplateColumns: '1fr 1fr',
-                                            gap: '0.75rem',
+                                            margin: 0,
+                                            fontSize: '0.8rem',
+                                            color: '#64748b',
+                                            lineHeight: 1.55,
                                         }}
                                     >
-                                        <label className="db-form-group">
-                                            <span className="db-label">Borough</span>
-                                            <input
-                                                className="db-input"
-                                                value={newHighStreet.borough}
-                                                onChange={(event) =>
-                                                    setNewHighStreet((previous) => ({
-                                                        ...previous,
-                                                        borough: event.target.value,
-                                                    }))
-                                                }
-                                                placeholder="Southwark"
-                                            />
-                                        </label>
-                                        <label className="db-form-group">
-                                            <span className="db-label">City</span>
-                                            <input
-                                                className="db-input"
-                                                value={newHighStreet.city}
-                                                onChange={(event) =>
-                                                    setNewHighStreet((previous) => ({
-                                                        ...previous,
-                                                        city: event.target.value,
-                                                    }))
-                                                }
-                                            />
-                                        </label>
-                                    </div>
+                                        High Streets are managed in Central Hub.
+                                        Select the city, borough and High Street
+                                        to import it and create its rotator.
+                                    </p>
                                     <label className="db-form-group">
-                                        <span className="db-label">Postcode</span>
+                                        <span className="db-label">City *</span>
+                                        <select
+                                            className="db-input"
+                                            required
+                                            value={selectedCityId}
+                                            onChange={(event) => {
+                                                setSelectedCityId(
+                                                    event.target.value,
+                                                )
+                                                setSelectedBoroughId('')
+                                                setSelectedHighStreetId('')
+                                                setCampaignName('')
+                                                setCentralHighStreets([])
+                                            }}
+                                        >
+                                            <option value="">
+                                                Select a city
+                                            </option>
+                                            {centralCities.map((city) => (
+                                                <option
+                                                    key={city.id}
+                                                    value={city.id}
+                                                >
+                                                    {city.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    <label className="db-form-group">
+                                        <span className="db-label">
+                                            Borough *
+                                        </span>
+                                        <select
+                                            className="db-input"
+                                            required
+                                            disabled={
+                                                !selectedCityId ||
+                                                centralLoading
+                                            }
+                                            value={selectedBoroughId}
+                                            onChange={(event) => {
+                                                setSelectedBoroughId(
+                                                    event.target.value,
+                                                )
+                                                setSelectedHighStreetId('')
+                                                setCampaignName('')
+                                            }}
+                                        >
+                                            <option value="">
+                                                {selectedCityId
+                                                    ? 'Select a borough'
+                                                    : 'Select a city first'}
+                                            </option>
+                                            {centralBoroughs.map((borough) => (
+                                                <option
+                                                    key={borough.id}
+                                                    value={borough.id}
+                                                >
+                                                    {borough.name}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                    <label className="db-form-group">
+                                        <span className="db-label">
+                                            High Street *
+                                        </span>
+                                        <select
+                                            className="db-input"
+                                            required
+                                            disabled={
+                                                !selectedBoroughId ||
+                                                centralLoading
+                                            }
+                                            value={selectedHighStreetId}
+                                            onChange={(event) => {
+                                                const id =
+                                                    event.target.value
+                                                setSelectedHighStreetId(id)
+                                                const selected =
+                                                    centralHighStreets.find(
+                                                        (highStreet) =>
+                                                            highStreet.id ===
+                                                            id,
+                                                    )
+                                                setCampaignName(
+                                                    selected
+                                                        ? `Discover ${selected.name}`
+                                                        : '',
+                                                )
+                                            }}
+                                        >
+                                            <option value="">
+                                                {selectedBoroughId
+                                                    ? centralLoading
+                                                        ? 'Loading High Streets…'
+                                                        : 'Select a High Street'
+                                                    : 'Select a borough first'}
+                                            </option>
+                                            {centralHighStreets.map(
+                                                (highStreet) => (
+                                                    <option
+                                                        key={highStreet.id}
+                                                        value={highStreet.id}
+                                                        disabled={
+                                                            highStreet.hasRotator
+                                                        }
+                                                    >
+                                                        {highStreet.name}
+                                                        {highStreet.hasRotator
+                                                            ? ' (already has a rotator)'
+                                                            : highStreet.alreadyAdded
+                                                              ? ' (ready to create rotator)'
+                                                              : ''}
+                                                    </option>
+                                                ),
+                                            )}
+                                        </select>
+                                    </label>
+                                    {selectedCentralHighStreet && (
+                                        <div
+                                            style={{
+                                                padding: '0.75rem 0.85rem',
+                                                borderRadius: '0.6rem',
+                                                background: '#f8fafc',
+                                                border: '1px solid #e2e8f0',
+                                                fontSize: '0.78rem',
+                                                color: '#475569',
+                                                lineHeight: 1.7,
+                                            }}
+                                        >
+                                            <strong>
+                                                {
+                                                    selectedCentralHighStreet.name
+                                                }
+                                            </strong>
+                                            <div>
+                                                {[
+                                                    selectedCentralHighStreet.cityName,
+                                                    selectedCentralHighStreet.boroughName,
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </div>
+                                            {selectedCentralHighStreet
+                                                .localMalls.length > 0 && (
+                                                <div>
+                                                    Local mall:{' '}
+                                                    {selectedCentralHighStreet.localMalls
+                                                        .map((mall) => mall.name)
+                                                        .join(', ')}
+                                                </div>
+                                            )}
+                                            {selectedCentralHighStreet
+                                                .postcodes.length > 0 && (
+                                                <div>
+                                                    Postcodes:{' '}
+                                                    {selectedCentralHighStreet.postcodes
+                                                        .slice(0, 4)
+                                                        .join(', ')}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                    <label className="db-form-group">
+                                        <span className="db-label">
+                                            Campaign name
+                                        </span>
                                         <input
                                             className="db-input"
-                                            value={newHighStreet.postcode}
+                                            value={campaignName}
                                             onChange={(event) =>
-                                                setNewHighStreet((previous) => ({
-                                                    ...previous,
-                                                    postcode: event.target.value.toUpperCase(),
-                                                }))
+                                                setCampaignName(
+                                                    event.target.value,
+                                                )
                                             }
-                                            placeholder="SE15"
+                                            placeholder="e.g. Discover Peckham"
                                         />
                                     </label>
                                 </div>
@@ -1409,9 +2047,13 @@ export default function RotatorManager() {
                                 <button
                                     type="submit"
                                     className="db-btn db-btn-primary"
-                                    disabled={saving}
+                                    disabled={
+                                        saving ||
+                                        !selectedHighStreetId ||
+                                        selectedCentralHighStreet?.hasRotator
+                                    }
                                 >
-                                    Create High Street
+                                    {saving ? 'Adding…' : 'Add High Street'}
                                 </button>
                             </div>
                         </form>

@@ -8,6 +8,14 @@ import {
     type QrCodeRecord,
 } from '../../api/qr'
 
+const DESTINATION_LABELS: Record<string, string> = {
+    HIGH_STREET: 'High Street rotator',
+    GROUP: 'Group campaign',
+    BUSINESS_CAMPAIGN: 'Business campaign',
+    BRAND_CAMPAIGN: 'Brand campaign',
+    OFFER: 'Individual offer',
+}
+
 export default function QrCodesPage() {
     const [codes, setCodes] = useState<QrCodeRecord[]>([])
     const [stats, setStats] = useState<Record<string, any>>({})
@@ -71,6 +79,9 @@ export default function QrCodesPage() {
                                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'start', marginBottom: '0.75rem' }}>
                                     <div>
                                         <h2 className="db-card-title" style={{ marginBottom: '0.2rem' }}>{code.label}</h2>
+                                        <div style={{ color: '#2563eb', fontSize: '0.72rem', fontWeight: 800 }}>
+                                            {DESTINATION_LABELS[code.destinationType] || code.destinationType}
+                                        </div>
                                         <div style={{ color: '#64748b', fontSize: '0.72rem', fontFamily: 'monospace' }}>{code.publicCode}</div>
                                     </div>
                                     <StatusBadge status={code.status} />

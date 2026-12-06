@@ -13,7 +13,6 @@ import {
   SUPPORT_THREAD_STATUS,
 } from '../../common/domain.constants';
 import {
-  CreateSupportMessageDto,
   CreateSupportReplyDto,
   CreateSupportThreadDto,
   SupportMessageDto,
@@ -28,34 +27,6 @@ export class SupportService {
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
   ) {}
-
-  // ─── Legacy stream (kept for compatibility) ──────────────────────────────
-
-  async getMessages(userId?: string): Promise<SupportMessageDto[]> {
-    const messages = await this.prisma.supportMessage.findMany({
-      where: userId ? { userId } : {},
-      orderBy: { createdAt: 'asc' },
-    });
-
-    return messages.map((msg) => this.mapMessage(msg));
-  }
-
-  async createMessage(
-    data: CreateSupportMessageDto,
-    userId?: string,
-  ): Promise<SupportMessageDto> {
-    const msg = await this.prisma.supportMessage.create({
-      data: {
-        text: data.text,
-        sender: 'user',
-        time: data.time || new Date().toLocaleString(),
-        userId: userId,
-        authorRole: SUPPORT_AUTHOR_ROLE.BUSINESS,
-      },
-    });
-
-    return this.mapMessage(msg);
-  }
 
   // ─── Business threads ────────────────────────────────────────────────────
 

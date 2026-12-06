@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import DashboardLayout from '../../components/DashboardLayout'
 import StatusBadge from '../../components/StatusBadge'
 import { coreApi } from '../../api/core'
@@ -16,6 +16,19 @@ interface FormState {
     promotionalItemIds: string[]
 }
 
+interface CampaignWithPerformance extends Campaign {
+    performance?: {
+        impressions: number
+        views: number
+        clicks: number
+        leads: number
+    }
+}
+
+type CampaignTableRow =
+    | { kind: 'campaign'; campaign: CampaignWithPerformance; request?: CampaignRequest }
+    | { kind: 'request'; request: CampaignRequest }
+
 const emptyForm: FormState = {
     title: '',
     objective: '',
@@ -30,12 +43,11 @@ const emptyForm: FormState = {
 
 export default function CampaignsPage() {
     const [requests, setRequests] = useState<CampaignRequest[]>([])
-    const [liveCampaigns, setLiveCampaigns] = useState<Campaign[]>([])
-    const [groups, setGroups] = useState<Array<Record<string, unknown>>>([])
+    const [liveCampaigns, setLiveCampaigns] = useState<CampaignWithPerformance[]>([])
     const [promotions, setPromotions] = useState<PromotionalItem[]>([])
-    const [nominationSelection, setNominationSelection] = useState<Record<string, string>>({})
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+    const [notice, setNotice] = useState<string | null>(null)
     const [modalOpen, setModalOpen] = useState(false)
     const [form, setForm] = useState<FormState>(emptyForm)
     const [saving, setSaving] = useState(false)
@@ -44,16 +56,14 @@ export default function CampaignsPage() {
     const load = async () => {
         try {
             setLoading(true)
-            const [requestRows, campaignRows, groupRows, promotionRows] =
+            const [requestRows, campaignRows, promotionRows] =
                 await Promise.all([
                     coreApi.campaignRequests.list(),
                     coreApi.campaigns.list(),
-                    coreApi.groups.list(),
                     coreApi.promotions.list(),
                 ])
             setRequests(requestRows)
-            setLiveCampaigns(campaignRows.businessCampaigns)
-            setGroups(groupRows)
+            setLiveCampaigns(campaignRows.businessCampaigns as CampaignWithPerformance[])
             setPromotions(promotionRows)
             setError(null)
         } catch (e) {
@@ -66,6 +76,35 @@ export default function CampaignsPage() {
     useEffect(() => {
         void load()
     }, [])
+
+    const eligiblePromotions = useMemo(
+        () => promotions.filter((item) => ['approved', 'active'].includes(item.status)),
+        [promotions],
+    )
+
+    const rows = useMemo<CampaignTableRow[]>(() => {
+        const requestByCampaign = new Map(
+            requests
+                .filter((request) => request.campaignId)
+                .map((request) => [request.campaignId as string, request]),
+        )
+        const liveIds = new Set(liveCampaigns.map((campaign) => campaign.id))
+        const result: CampaignTableRow[] = [
+            ...liveCampaigns.map((campaign) => ({
+                kind: 'campaign' as const,
+                campaign,
+                request: requestByCampaign.get(campaign.id),
+            })),
+            ...requests
+                .filter((request) => !request.campaignId || !liveIds.has(request.campaignId))
+                .map((request) => ({ kind: 'request' as const, request })),
+        ]
+        return result.sort((a, b) => {
+            const aDate = a.kind === 'campaign' ? a.campaign.createdAt : a.request.createdAt
+            const bDate = b.kind === 'campaign' ? b.campaign.createdAt : b.request.createdAt
+            return new Date(bDate).getTime() - new Date(aDate).getTime()
+        })
+    }, [requests, liveCampaigns])
 
     const create = async () => {
         if (!form.title.trim()) {
@@ -90,6 +129,7 @@ export default function CampaignsPage() {
             })
             setModalOpen(false)
             setForm(emptyForm)
+            setNotice('Campaign request saved as a draft.')
             await load()
         } catch (e) {
             setError((e as Error).message)
@@ -101,6 +141,7 @@ export default function CampaignsPage() {
     const submit = async (request: CampaignRequest) => {
         try {
             await coreApi.campaignRequests.submit(request.id)
+            setNotice(`"${request.title}" submitted for review.`)
             await load()
         } catch (e) {
             setError((e as Error).message)
@@ -111,18 +152,7 @@ export default function CampaignsPage() {
         if (!window.confirm(`Cancel "${request.title}"?`)) return
         try {
             await coreApi.campaignRequests.cancel(request.id)
-            await load()
-        } catch (e) {
-            setError((e as Error).message)
-        }
-    }
-
-    const nominate = async (groupId: string) => {
-        const itemId = nominationSelection[groupId]
-        if (!itemId) return
-        try {
-            await coreApi.groups.nominate(groupId, itemId)
-            setNominationSelection({ ...nominationSelection, [groupId]: '' })
+            setNotice(`"${request.title}" cancelled.`)
             await load()
         } catch (e) {
             setError((e as Error).message)
@@ -131,16 +161,18 @@ export default function CampaignsPage() {
 
     return (
         <DashboardLayout title="Campaigns">
-            <div className="db-card" style={{ marginBottom: '1.5rem' }}>
+            <div className="db-card" style={{ marginBottom: '1.25rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap' }}>
-                    <div>
-                        <h2 className="db-card-title">Campaign requests</h2>
-                        <p style={{ margin: '0.4rem 0 0', color: '#64748b', fontSize: '0.9rem', lineHeight: 1.5, maxWidth: '680px' }}>
-                            Request a dedicated business campaign. 247GBS reviews the objective, audience, dates and budget
-                            before configuring and activating anything.
+                    <div style={{ maxWidth: 760 }}>
+                        <h2 className="db-card-title" style={{ margin: 0 }}>Campaigns</h2>
+                        <p style={{ margin: '0.4rem 0 0', color: '#64748b', fontSize: '0.85rem', lineHeight: 1.6 }}>
+                            Track campaign requests and live business campaigns in one place. Once a request is
+                            approved, 247GBS configures and activates it.
                         </p>
                     </div>
-                    <button className="db-btn db-btn-primary" onClick={() => setModalOpen(true)}>+ Request a campaign</button>
+                    <button className="db-btn db-btn-primary db-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setModalOpen(true)}>
+                        + Request a campaign
+                    </button>
                 </div>
             </div>
 
@@ -149,113 +181,113 @@ export default function CampaignsPage() {
                     {error}
                 </div>
             )}
-
-            {loading ? (
-                <div className="db-card" style={{ textAlign: 'center', color: '#64748b' }}>Loading campaign requests…</div>
-            ) : requests.length === 0 ? (
-                <div className="db-card" style={{ textAlign: 'center', padding: '3rem 2rem' }}>
-                    <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>📣</div>
-                    <h3 style={{ margin: '0 0 0.5rem' }}>No campaign requests yet</h3>
-                    <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>
-                        Tell us what you want to achieve and we will review the best way to run it.
-                    </p>
-                    <button className="db-btn db-btn-primary" onClick={() => setModalOpen(true)}>Request a campaign</button>
-                </div>
-            ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                    {requests.map((request) => (
-                        <div key={request.id} className="db-card">
-                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
-                                <div style={{ flex: '1 1 320px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                                        <StatusBadge status={request.status} />
-                                        {request.budget != null && <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#64748b' }}>£{request.budget.toFixed(2)} budget</span>}
-                                    </div>
-                                    <h3 style={{ margin: '0.6rem 0 0.35rem', fontSize: '1.05rem', fontWeight: 800 }}>{request.title}</h3>
-                                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.88rem', lineHeight: 1.55 }}>{request.objective || 'No objective recorded.'}</p>
-                                    <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '0.75rem', fontSize: '0.75rem', color: '#94a3b8', fontWeight: 700 }}>
-                                        {request.requestedStartDate && <span>From {new Date(request.requestedStartDate).toLocaleDateString()}</span>}
-                                        {request.requestedEndDate && <span>To {new Date(request.requestedEndDate).toLocaleDateString()}</span>}
-                                        {request.audience && <span>Audience: {request.audience}</span>}
-                                    </div>
-                                    {request.adminNotes && (
-                                        <p style={{ margin: '0.75rem 0 0', padding: '0.6rem 0.8rem', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '0.5rem', color: '#334155', fontSize: '0.8rem' }}>
-                                            <strong>247GBS note:</strong> {request.adminNotes}
-                                        </p>
-                                    )}
-                                </div>
-                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                                    <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem' }} onClick={() => setSelected(request)}>View details</button>
-                                    {['draft', 'changes_required'].includes(request.status) && (
-                                        <button className="db-btn db-btn-primary" style={{ fontSize: '0.8rem' }} onClick={() => void submit(request)}>Submit for review</button>
-                                    )}
-                                    {['draft', 'submitted', 'under_review', 'changes_required', 'approved'].includes(request.status) && (
-                                        <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem', color: '#b91c1c' }} onClick={() => void cancel(request)}>Cancel</button>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    ))}
+            {notice && (
+                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', padding: '0.75rem 1rem', borderRadius: '0.75rem', marginBottom: '1rem', fontSize: '0.85rem', fontWeight: 600 }}>
+                    {notice}
                 </div>
             )}
 
-            {liveCampaigns.length > 0 && (
-                <div className="db-card" style={{ marginTop: '1.5rem' }}>
-                    <h2 className="db-card-title">Live business campaigns</h2>
-                    <div style={{ display: 'grid', gap: '0.75rem', marginTop: '0.75rem' }}>
-                        {liveCampaigns.map((campaign) => (
-                            <div key={campaign.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', border: '1px solid #e2e8f0', borderRadius: '0.75rem', padding: '0.85rem 1rem', flexWrap: 'wrap' }}>
-                                <div>
-                                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                                        <strong>{campaign.name}</strong>
-                                        <StatusBadge status={campaign.status} />
-                                    </div>
-                                    <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.25rem' }}>{campaign.objective || 'No objective recorded.'}</div>
-                                </div>
-                                <a className="db-btn db-btn-ghost" style={{ fontSize: '0.75rem', textDecoration: 'none' }} href={`/c/${campaign.slug}`} target="_blank" rel="noreferrer">View campaign</a>
-                            </div>
-                        ))}
+            <div className="db-card">
+                <h2 className="db-card-title">Your campaigns</h2>
+                <p className="db-help" style={{ margin: '0.3rem 0 0', lineHeight: 1.55 }}>
+                    Requests appear here until 247GBS converts them into a campaign. Converted requests and
+                    campaigns are shown as a single row with their live status.
+                </p>
+                {loading ? (
+                    <p style={{ marginTop: '1rem', color: '#64748b' }}>Loading campaigns…</p>
+                ) : rows.length === 0 ? (
+                    <div style={{ textAlign: 'center', padding: '2.5rem 1rem' }}>
+                        <div style={{ fontSize: '2rem', marginBottom: '0.4rem' }}>📣</div>
+                        <h3 style={{ margin: '0 0 0.35rem' }}>No campaigns yet</h3>
+                        <p style={{ color: '#64748b', fontSize: '0.85rem', marginBottom: '1rem' }}>
+                            Tell us what you want to achieve and we will review the best way to run it.
+                        </p>
+                        <button className="db-btn db-btn-primary db-btn-sm" onClick={() => setModalOpen(true)}>Request a campaign</button>
                     </div>
-                </div>
-            )}
-
-            {groups.length > 0 && (
-                <div className="db-card" style={{ marginTop: '1.5rem' }}>
-                    <h2 className="db-card-title">My groups</h2>
-                    <div style={{ display: 'grid', gap: '0.75rem', marginTop: '0.75rem' }}>
-                        {groups.map((group) => {
-                            const groupCampaigns = (group.campaigns as Array<Record<string, unknown>> | undefined) ?? []
-                            return (
-                                <div key={String(group.id)} style={{ border: '1px solid #e2e8f0', borderRadius: '0.75rem', padding: '0.85rem 1rem' }}>
-                                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                                        <strong>{String(group.name ?? 'Group')}</strong>
-                                        <StatusBadge status={String((group.membership as Record<string, unknown> | undefined)?.status ?? 'active')} />
-                                    </div>
-                                    {groupCampaigns.length > 0 ? groupCampaigns.map((campaign) => (
-                                        <div key={String(campaign.id)} style={{ marginTop: '0.45rem', fontSize: '0.8rem', color: '#475569' }}>
-                                            <div>{String(campaign.name ?? 'Group campaign')} · {String(campaign.status ?? '')}</div>
-                                            <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.4rem', flexWrap: 'wrap' }}>
-                                                <select
-                                                    className="db-input"
-                                                    style={{ maxWidth: 260, fontSize: '0.78rem' }}
-                                                    value={nominationSelection[String(group.id)] ?? ''}
-                                                    onChange={(e) => setNominationSelection({ ...nominationSelection, [String(group.id)]: e.target.value })}
-                                                >
-                                                    <option value="">Select approved content…</option>
-                                                    {promotions.filter((item) => ['approved', 'active'].includes(item.status)).map((item) => (
-                                                        <option key={item.id} value={item.id}>{item.title}</option>
-                                                    ))}
-                                                </select>
-                                                <button className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem' }} onClick={() => void nominate(String(group.id))}>Nominate</button>
-                                            </div>
-                                        </div>
-                                    )) : <div style={{ marginTop: '0.35rem', fontSize: '0.8rem', color: '#94a3b8' }}>No group campaign is open right now.</div>}
-                                </div>
-                            )
-                        })}
+                ) : (
+                    <div className="db-table-wrapper" style={{ marginTop: '1rem' }}>
+                        <table className="db-table">
+                            <thead>
+                                <tr>
+                                    <th>Campaign</th>
+                                    <th>Status</th>
+                                    <th>Dates</th>
+                                    <th>Budget / performance</th>
+                                    <th style={{ textAlign: 'right' }}>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {rows.map((row) => {
+                                    const isCampaign = row.kind === 'campaign'
+                                    const status = isCampaign ? row.campaign.status : row.request.status
+                                    const name = isCampaign ? row.campaign.name : row.request.title
+                                    const objective = isCampaign ? row.campaign.objective : row.request.objective
+                                    const startDate = isCampaign ? row.campaign.startDate : row.request.requestedStartDate
+                                    const endDate = isCampaign ? row.campaign.endDate : row.request.requestedEndDate
+                                    const request = row.request
+                                    const canSubmit = !isCampaign && ['draft', 'changes_required'].includes(row.request.status)
+                                    const canCancel = !isCampaign && ['draft', 'submitted', 'under_review', 'changes_required', 'approved'].includes(row.request.status)
+                                    return (
+                                        <tr key={isCampaign ? row.campaign.id : row.request.id}>
+                                            <td>
+                                                <div style={{ fontWeight: 700 }}>{name}</div>
+                                                <div className="db-help" style={{ marginTop: '0.15rem', maxWidth: 360, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                                    {isCampaign ? 'Business campaign' : 'Campaign request'}
+                                                    {objective ? ` · ${objective}` : ''}
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <StatusBadge status={status} />
+                                                {isCampaign && request && (
+                                                    <div className="db-help" style={{ marginTop: '0.2rem' }}>Request: {request.status}</div>
+                                                )}
+                                            </td>
+                                            <td style={{ color: '#64748b', fontSize: '0.8rem', whiteSpace: 'nowrap' }}>
+                                                {formatDateRange(startDate, endDate)}
+                                            </td>
+                                            <td style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                                                {isCampaign ? (
+                                                    row.campaign.performance ? (
+                                                        `${row.campaign.performance.impressions} impressions · ${row.campaign.performance.views} views · ${row.campaign.performance.clicks} clicks · ${row.campaign.performance.leads} leads`
+                                                    ) : 'No delivery yet'
+                                                ) : row.request.status === 'approved' ? (
+                                                    'Approved — awaiting setup'
+                                                ) : (
+                                                    formatMoney(row.request.budget)
+                                                )}
+                                            </td>
+                                            <td>
+                                                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                                                    {request && (
+                                                        <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => setSelected(request)}>
+                                                            Details
+                                                        </button>
+                                                    )}
+                                                    {canSubmit && (
+                                                        <button className="db-btn db-btn-primary db-btn-sm" onClick={() => void submit(row.request)}>
+                                                            Submit
+                                                        </button>
+                                                    )}
+                                                    {canCancel && (
+                                                        <button className="db-btn db-btn-ghost db-btn-sm" style={{ color: '#b91c1c' }} onClick={() => void cancel(row.request)}>
+                                                            Cancel
+                                                        </button>
+                                                    )}
+                                                    {isCampaign && (
+                                                        <a className="db-btn db-btn-ghost db-btn-sm" style={{ textDecoration: 'none' }} href={`/c/${row.campaign.slug}`} target="_blank" rel="noreferrer">
+                                                            View campaign
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    )
+                                })}
+                            </tbody>
+                        </table>
                     </div>
-                </div>
-            )}
+                )}
+            </div>
 
             {modalOpen && (
                 <div className="db-modal-overlay" onClick={() => setModalOpen(false)}>
@@ -300,7 +332,7 @@ export default function CampaignsPage() {
                             <div className="db-form-group">
                                 <span className="db-label">Promotional content</span>
                                 <div style={{ display: 'grid', gap: '0.4rem', maxHeight: 180, overflowY: 'auto' }}>
-                                    {promotions.filter((item) => ['approved', 'active'].includes(item.status)).map((item) => {
+                                    {eligiblePromotions.map((item) => {
                                         const checked = form.promotionalItemIds.includes(item.id)
                                         return (
                                             <label key={item.id} style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', fontSize: '0.82rem' }}>
@@ -320,7 +352,7 @@ export default function CampaignsPage() {
                                             </label>
                                         )
                                     })}
-                                    {promotions.length === 0 && <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>No approved content available yet.</span>}
+                                    {eligiblePromotions.length === 0 && <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>No approved content available yet.</span>}
                                 </div>
                             </div>
                             <label className="db-form-group">
@@ -352,7 +384,7 @@ export default function CampaignsPage() {
                             </div>
                             <Detail label="Objective" value={selected.objective || '—'} />
                             <Detail label="Audience" value={selected.audience || '—'} />
-                            <Detail label="Requested dates" value={`${selected.requestedStartDate ? new Date(selected.requestedStartDate).toLocaleDateString() : '—'} → ${selected.requestedEndDate ? new Date(selected.requestedEndDate).toLocaleDateString() : '—'}`} />
+                            <Detail label="Requested dates" value={formatDateRange(selected.requestedStartDate, selected.requestedEndDate)} />
                             <Detail label="Notes" value={selected.notes || '—'} />
                             <Detail label="247GBS notes" value={selected.adminNotes || 'No decision yet.'} />
                             <Detail label="Submitted" value={selected.submittedAt ? new Date(selected.submittedAt).toLocaleString() : 'Draft'} />
@@ -362,6 +394,22 @@ export default function CampaignsPage() {
             )}
         </DashboardLayout>
     )
+}
+
+function formatDateRange(start?: string | null, end?: string | null) {
+    if (!start && !end) return '—'
+    const format = (value: string) => new Date(value).toLocaleDateString(undefined, {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    })
+    if (start && end) return `${format(start)} → ${format(end)}`
+    if (start) return `From ${format(start)}`
+    return `Until ${format(end as string)}`
+}
+
+function formatMoney(value?: number | null) {
+    return value != null ? `£${value.toFixed(2)}` : '—'
 }
 
 function Detail({ label, value }: { label: string; value: string }) {

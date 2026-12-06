@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import DashboardLayout from '../../components/DashboardLayout'
+import ImageSelector from '../../components/ImageSelector'
 import StatusBadge from '../../components/StatusBadge'
 import { coreApi } from '../../api/core'
 import type { ContentStatus, ItemType, PromotionalItem } from '../../types'
+import { isValidHttpUrl } from '../../utils/url'
 
 interface FormState {
     itemType: ItemType
@@ -15,12 +17,52 @@ interface FormState {
     ctaType: string
     startDate: string
     endDate: string
+    offerType: string
     price: string
+    originalPrice: string
     terms: string
     redemptionInstructions: string
     couponCode: string
     maxRedemptions: string
 }
+
+interface GroupCampaign {
+    id: string
+    name: string
+    status: string
+    startDate?: string | null
+    endDate?: string | null
+}
+
+interface BusinessGroup {
+    id: string
+    name: string
+    slug?: string
+    membership?: { role?: string; status?: string }
+    campaigns?: GroupCampaign[]
+}
+
+interface GroupParticipation {
+    participantId: string
+    status: string
+    item: { id: string; title: string; status: string }
+    campaign: {
+        id: string
+        name: string
+        status: string
+        group?: { id: string; name: string; slug: string } | null
+    }
+}
+
+interface GroupOption {
+    id: string
+    name: string
+    campaign: GroupCampaign
+}
+
+const OPEN_GROUP_CAMPAIGN_STATUSES = ['active', 'scheduled', 'paused']
+const BLOCKING_NOMINATION_STATUSES = ['nominated', 'approved', 'included', 'paused']
+const GROUP_ELIGIBLE_CONTENT_STATUSES = ['approved', 'scheduled', 'active']
 
 const today = new Date().toISOString().slice(0, 10)
 
@@ -35,7 +77,9 @@ const emptyForm: FormState = {
     ctaType: 'claim',
     startDate: today,
     endDate: '',
+    offerType: 'GENERAL',
     price: '',
+    originalPrice: '',
     terms: '',
     redemptionInstructions: '',
     couponCode: '',
@@ -48,7 +92,12 @@ const FILTERS: Array<{ label: string; value: string }> = [
     { label: 'Submitted', value: 'submitted' },
     { label: 'Changes', value: 'changes_required' },
     { label: 'Approved', value: 'approved' },
+    { label: 'Scheduled', value: 'scheduled' },
+    { label: 'Active', value: 'active' },
+    { label: 'Paused', value: 'paused' },
+    { label: 'Expired', value: 'expired' },
     { label: 'Rejected', value: 'rejected' },
+    { label: 'Completed', value: 'completed' },
 ]
 
 export default function PromotionsPage() {
@@ -59,6 +108,7 @@ export default function PromotionsPage() {
     const [modalOpen, setModalOpen] = useState(false)
     const [editing, setEditing] = useState<PromotionalItem | null>(null)
     const [form, setForm] = useState<FormState>(emptyForm)
+    const [imageFile, setImageFile] = useState<File | null>(null)
     const [saving, setSaving] = useState(false)
     const [previewItem, setPreviewItem] = useState<PromotionalItem | null>(null)
     const [historyItem, setHistoryItem] = useState<PromotionalItem | null>(null)
@@ -67,11 +117,26 @@ export default function PromotionsPage() {
         versions: import('../../types').PromotionVersion[]
     } | null>(null)
     const [historyLoading, setHistoryLoading] = useState(false)
+    const [groups, setGroups] = useState<BusinessGroup[]>([])
+    const [groupParticipations, setGroupParticipations] = useState<GroupParticipation[]>([])
+    const [nominateItem, setNominateItem] = useState<PromotionalItem | null>(null)
+    const [nominationGroupId, setNominationGroupId] = useState('')
+    const [nominating, setNominating] = useState(false)
+    const [notice, setNotice] = useState<string | null>(null)
 
     const load = async () => {
         try {
             setLoading(true)
-            setItems(await coreApi.promotions.list())
+            const [promotionRows, groupRows, campaignRows] = await Promise.all([
+                coreApi.promotions.list(),
+                coreApi.groups.list(),
+                coreApi.campaigns.list(),
+            ])
+            setItems(promotionRows)
+            setGroups(groupRows as unknown as BusinessGroup[])
+            setGroupParticipations(
+                (campaignRows.groupParticipations ?? []) as unknown as GroupParticipation[],
+            )
             setError(null)
         } catch (e) {
             setError((e as Error).message)
@@ -96,14 +161,81 @@ export default function PromotionsPage() {
         }, {})
     }, [items])
 
+    const groupOptions = useMemo<GroupOption[]>(() => {
+        return groups.flatMap((group) => {
+            if (group.membership?.status && group.membership.status !== 'active') return []
+            const campaign = (group.campaigns ?? []).find((row) =>
+                OPEN_GROUP_CAMPAIGN_STATUSES.includes(row.status),
+            )
+            return campaign ? [{ id: group.id, name: group.name, campaign }] : []
+        })
+    }, [groups])
+
+    const nominationKeys = useMemo(() => {
+        const keys = new Set<string>()
+        for (const row of groupParticipations) {
+            const groupId = row.campaign.group?.id
+            if (!groupId || !BLOCKING_NOMINATION_STATUSES.includes(row.status)) continue
+            if (!OPEN_GROUP_CAMPAIGN_STATUSES.includes(row.campaign.status)) continue
+            keys.add(`${groupId}:${row.item.id}`)
+        }
+        return keys
+    }, [groupParticipations])
+
+    const availableGroupsForItem = useMemo(
+        () => nominateItem
+            ? groupOptions.filter((group) => !nominationKeys.has(`${group.id}:${nominateItem.id}`))
+            : [],
+        [groupOptions, nominationKeys, nominateItem],
+    )
+
+    const selectedGroup = groupOptions.find((group) => group.id === nominationGroupId)
+
+    const openGroupNomination = (item: PromotionalItem) => {
+        setNominateItem(item)
+        setNominationGroupId('')
+        setNotice(null)
+    }
+
+    const nominateToGroup = async () => {
+        if (!nominateItem || !nominationGroupId) return
+        const groupName = groupOptions.find((group) => group.id === nominationGroupId)?.name ?? 'the group'
+        setNominating(true)
+        try {
+            await coreApi.groups.nominate(nominationGroupId, nominateItem.id)
+            setNotice(`"${nominateItem.title}" nominated to ${groupName}.`)
+            setNominateItem(null)
+            setNominationGroupId('')
+            await load()
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setNominating(false)
+        }
+    }
+
+    const withdrawGroupNomination = async (participation: GroupParticipation) => {
+        const groupId = participation.campaign.group?.id
+        if (!groupId) return
+        try {
+            await coreApi.groups.withdraw(groupId, participation.participantId)
+            setNotice('Group nomination withdrawn.')
+            await load()
+        } catch (e) {
+            setError((e as Error).message)
+        }
+    }
+
     const openCreate = () => {
         setEditing(null)
         setForm(emptyForm)
+        setImageFile(null)
         setModalOpen(true)
     }
 
     const openEdit = (item: PromotionalItem) => {
         setEditing(item)
+        setImageFile(null)
         setForm({
             itemType: item.itemType,
             title: item.title,
@@ -115,9 +247,14 @@ export default function PromotionsPage() {
             ctaType: item.ctaType || 'claim',
             startDate: item.startDate?.slice(0, 10) || today,
             endDate: item.endDate?.slice(0, 10) || '',
+            offerType: item.offerDetail?.offerType || 'GENERAL',
             price:
                 item.offerDetail?.price != null
                     ? String(item.offerDetail.price)
+                    : '',
+            originalPrice:
+                item.offerDetail?.originalPrice != null
+                    ? String(item.offerDetail.originalPrice)
                     : '',
             terms: item.offerDetail?.terms || item.coupon?.terms || '',
             redemptionInstructions:
@@ -136,7 +273,7 @@ export default function PromotionsPage() {
             itemType: form.itemType,
             title: form.title.trim(),
             shortDescription: form.shortDescription,
-            imageUrl: form.imageUrl || undefined,
+            imageUrl: form.imageUrl || (editing ? null : undefined),
             destinationType: form.destinationType,
             destinationUrl: form.destinationUrl || undefined,
             ctaLabel: form.ctaLabel,
@@ -146,7 +283,11 @@ export default function PromotionsPage() {
         }
         if (form.itemType === 'OFFER' || form.itemType === 'COUPON') {
             payload.offer = {
+                offerType: form.offerType,
                 price: form.price ? Number(form.price) : undefined,
+                originalPrice: form.originalPrice
+                    ? Number(form.originalPrice)
+                    : undefined,
                 terms: form.terms || undefined,
                 redemptionInstructions:
                     form.redemptionInstructions || undefined,
@@ -173,9 +314,17 @@ export default function PromotionsPage() {
             setError('A coupon code is required')
             return
         }
+        if (!imageFile && form.imageUrl && !isValidHttpUrl(form.imageUrl)) {
+            setError('Image URL must be a valid http(s) URL')
+            return
+        }
         setSaving(true)
         try {
             const payload = buildPayload()
+            if (imageFile) {
+                const uploaded = await coreApi.uploads.image(imageFile)
+                payload.imageUrl = uploaded.url
+            }
             if (editing) {
                 await coreApi.promotions.update(editing.id, payload)
             } else {
@@ -237,7 +386,7 @@ export default function PromotionsPage() {
     }
 
     return (
-        <DashboardLayout title="Offers & Coupons">
+        <DashboardLayout title="Promotions">
             <div className="db-card" style={{ marginBottom: '1.5rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', flexWrap: 'wrap' }}>
                     <div>
@@ -270,6 +419,11 @@ export default function PromotionsPage() {
                     {error}
                 </div>
             )}
+            {notice && (
+                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', padding: '0.75rem 1rem', borderRadius: '0.75rem', marginBottom: '1rem', fontSize: '0.85rem', fontWeight: 600 }}>
+                    {notice}
+                </div>
+            )}
 
             {loading ? (
                 <div className="db-card" style={{ textAlign: 'center', color: '#64748b' }}>Loading promotions…</div>
@@ -284,7 +438,11 @@ export default function PromotionsPage() {
                 </div>
             ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                    {visible.map((item) => (
+                    {visible.map((item) => {
+                        const itemGroupParticipations = groupParticipations.filter(
+                            (row) => row.item.id === item.id && BLOCKING_NOMINATION_STATUSES.includes(row.status),
+                        )
+                        return (
                         <div key={item.id} className="db-card">
                             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
                                 <div style={{ flex: '1 1 320px', minWidth: 0 }}>
@@ -292,6 +450,7 @@ export default function PromotionsPage() {
                                         <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#2563eb', background: '#eff6ff', padding: '0.2rem 0.5rem', borderRadius: '0.35rem' }}>{item.itemType}</span>
                                         <StatusBadge status={item.status} />
                                         {item.version > 0 && <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>v{item.version}</span>}
+                                        {item.revisionOfId && <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#9a3412' }}>Pending change to a live promotion</span>}
                                         {item.participationInterest && <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#166534' }}>Nominated for rotation</span>}
                                     </div>
                                     <h3 style={{ margin: '0.6rem 0 0.35rem', fontSize: '1.05rem', fontWeight: 800 }}>{item.title}</h3>
@@ -304,6 +463,30 @@ export default function PromotionsPage() {
                                         {item.coupon?.code && <span>Code: {item.coupon.code}</span>}
                                         {item.offerDetail?.price != null && <span>£{item.offerDetail.price.toFixed(2)}</span>}
                                     </div>
+                                    {itemGroupParticipations.length > 0 && (
+                                        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center', marginTop: '0.6rem' }}>
+                                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>Groups</span>
+                                            {itemGroupParticipations.map((row) => (
+                                                <span
+                                                    key={row.participantId}
+                                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', padding: '0.2rem 0.5rem', borderRadius: '999px', background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.7rem', color: '#475569' }}
+                                                >
+                                                    {row.campaign.group?.name ?? row.campaign.name}
+                                                    <span style={{ color: '#94a3b8' }}>· {row.status}</span>
+                                                    {row.status === 'nominated' && row.campaign.group?.id && (
+                                                        <button
+                                                            className="db-btn db-btn-ghost db-btn-sm"
+                                                            style={{ padding: '0 0.25rem', fontSize: '0.65rem' }}
+                                                            title="Withdraw group nomination"
+                                                            onClick={() => void withdrawGroupNomination(row)}
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    )}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
                                     {item.status === 'rejected' && item.rejectionReason && (
                                         <p style={{ margin: '0.75rem 0 0', padding: '0.6rem 0.8rem', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '0.5rem', color: '#991b1b', fontSize: '0.8rem' }}>
                                             <strong>Rejected:</strong> {item.rejectionReason}
@@ -323,6 +506,17 @@ export default function PromotionsPage() {
                                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
                                     <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem' }} onClick={() => setPreviewItem(item)}>Preview</button>
                                     <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem' }} onClick={() => void openHistory(item)}>History</button>
+                                    {GROUP_ELIGIBLE_CONTENT_STATUSES.includes(item.status) && (
+                                        <button
+                                            className="db-btn db-btn-ghost"
+                                            style={{ fontSize: '0.8rem' }}
+                                            disabled={groupOptions.length === 0}
+                                            title={groupOptions.length === 0 ? 'No group campaign is open right now' : undefined}
+                                            onClick={() => openGroupNomination(item)}
+                                        >
+                                            Nominate to group
+                                        </button>
+                                    )}
                                     {editable(item.status) && (
                                         <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem' }} onClick={() => openEdit(item)}>Edit</button>
                                     )}
@@ -335,7 +529,56 @@ export default function PromotionsPage() {
                                 </div>
                             </div>
                         </div>
-                    ))}
+                        )
+                    })}
+                </div>
+            )}
+
+            {nominateItem && (
+                <div className="db-modal-overlay" onClick={() => setNominateItem(null)}>
+                    <div className="db-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '540px' }}>
+                        <div className="db-modal-header">
+                            <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900 }}>Nominate content to a group</h2>
+                            <button className="db-btn db-btn-ghost" onClick={() => setNominateItem(null)}>✕</button>
+                        </div>
+                        <div className="db-modal-content" style={{ display: 'grid', gap: '1rem' }}>
+                            <div className="db-form-group">
+                                <span className="db-label">Content</span>
+                                <div style={{ padding: '0.65rem 0.8rem', borderRadius: '0.6rem', border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: '0.85rem', fontWeight: 700 }}>
+                                    {nominateItem.title}
+                                </div>
+                            </div>
+                            <label className="db-form-group">
+                                <span className="db-label">Group</span>
+                                <select className="db-input" value={nominationGroupId} onChange={(e) => setNominationGroupId(e.target.value)}>
+                                    <option value="">Select a group…</option>
+                                    {availableGroupsForItem.map((group) => (
+                                        <option key={group.id} value={group.id}>{group.name}</option>
+                                    ))}
+                                </select>
+                                {groupOptions.length === 0 && (
+                                    <span className="db-help">No group campaign is open right now.</span>
+                                )}
+                                {groupOptions.length > 0 && availableGroupsForItem.length === 0 && (
+                                    <span className="db-help">This content has already been nominated to every open group campaign.</span>
+                                )}
+                            </label>
+                            {selectedGroup && (
+                                <div className="db-help">
+                                    Open campaign: <strong>{selectedGroup.campaign.name}</strong> · {selectedGroup.campaign.status}
+                                </div>
+                            )}
+                            <p className="db-help" style={{ margin: 0 }}>
+                                247GBS reviews every nomination before it is included in the group rotation.
+                            </p>
+                        </div>
+                        <div className="db-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+                            <button className="db-btn db-btn-ghost" onClick={() => setNominateItem(null)}>Cancel</button>
+                            <button className="db-btn db-btn-primary" disabled={nominating || !nominationGroupId} onClick={() => void nominateToGroup()}>
+                                {nominating ? 'Nominating…' : 'Nominate'}
+                            </button>
+                        </div>
+                    </div>
                 </div>
             )}
 
@@ -377,10 +620,17 @@ export default function PromotionsPage() {
                                 <span className="db-label">Short description</span>
                                 <textarea className="db-input" rows={3} value={form.shortDescription} onChange={(e) => setForm({ ...form, shortDescription: e.target.value })} placeholder="What the customer gets and any key conditions." />
                             </label>
-                            <label className="db-form-group">
-                                <span className="db-label">Image URL</span>
-                                <input className="db-input" value={form.imageUrl} onChange={(e) => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://…" />
-                            </label>
+                            <ImageSelector
+                                file={imageFile}
+                                imageUrl={form.imageUrl}
+                                title="Crop promotion image"
+                                onChange={(file) => setImageFile(file)}
+                                onUrlChange={(url) => setForm((current) => ({ ...current, imageUrl: url }))}
+                                onRemove={() => {
+                                    setImageFile(null)
+                                    setForm((current) => ({ ...current, imageUrl: '' }))
+                                }}
+                            />
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                                 <label className="db-form-group">
                                     <span className="db-label">Start date</span>
@@ -414,10 +664,26 @@ export default function PromotionsPage() {
 
                             {(form.itemType === 'OFFER' || form.itemType === 'COUPON') && (
                                 <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '1rem', display: 'grid', gap: '1rem' }}>
+                                    <label className="db-form-group">
+                                        <span className="db-label">Offer type</span>
+                                        <select className="db-input" value={form.offerType} onChange={(e) => setForm({ ...form, offerType: e.target.value })}>
+                                            <option value="GENERAL">General promotion</option>
+                                            <option value="DISCOUNT">Discount</option>
+                                            <option value="FIXED_PRICE">Fixed price</option>
+                                            <option value="BOGO">Buy one get one</option>
+                                            <option value="FREE_SERVICE">Free service</option>
+                                            <option value="VOUCHER">Voucher</option>
+                                            <option value="PACKAGE">Package</option>
+                                        </select>
+                                    </label>
                                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
                                         <label className="db-form-group">
-                                            <span className="db-label">Offer price (£)</span>
+                                            <span className="db-label">Promotional price (£)</span>
                                             <input className="db-input" type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
+                                        </label>
+                                        <label className="db-form-group">
+                                            <span className="db-label">Original price (£)</span>
+                                            <input className="db-input" type="number" min="0" step="0.01" value={form.originalPrice} onChange={(e) => setForm({ ...form, originalPrice: e.target.value })} />
                                         </label>
                                         {form.itemType === 'COUPON' ? (
                                             <label className="db-form-group">

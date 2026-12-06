@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { getSessionUser } from '../api/customer'
+import { clearSession } from '../api/session'
 import SkipLink from './SkipLink'
 
 const navItems = [
@@ -30,8 +31,7 @@ export default function CustomerLayout({
     const user = getSessionUser()
 
     const logout = () => {
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('user')
+        clearSession()
         navigate('/')
     }
 

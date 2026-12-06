@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/apiClient'
+import { saveSession } from '../api/session'
 
 const McomCallbackPage: React.FC = () => {
     const navigate = useNavigate()
@@ -22,8 +23,15 @@ const McomCallbackPage: React.FC = () => {
             try {
                 const result = await api.post<any>('/auth/mcom/callback', { code, state })
 
-                localStorage.setItem('access_token', result.access_token)
-                localStorage.setItem('user', JSON.stringify(result.user))
+                saveSession({
+                    access_token: result.access_token,
+                    refresh_token: result.refresh_token,
+                    user: result.user,
+                })
+
+                // Load the new session's membership before the dashboard route
+                // guards run, otherwise they briefly see the "no plan" default.
+                window.dispatchEvent(new CustomEvent('profile-updated'))
 
                 const role = result.user?.role
                 const next = localStorage.getItem('mcom_login_next')

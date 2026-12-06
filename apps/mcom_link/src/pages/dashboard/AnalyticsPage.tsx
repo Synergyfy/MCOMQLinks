@@ -18,6 +18,13 @@ function isoDate(daysAgo: number): string {
     return date.toISOString().slice(0, 10)
 }
 
+const BREAKDOWN_LABELS: Record<string, string> = {
+    item: 'Promotion',
+    rotator: 'Rotator',
+    campaign: 'Campaign',
+    qrCode: 'QR code',
+}
+
 const METRICS: Array<{ key: keyof AnalyticsOverview; label: string }> = [
     { key: 'scans', label: 'QR scans' },
     { key: 'impressions', label: 'Impressions' },
@@ -214,7 +221,7 @@ export default function AnalyticsPage() {
                                         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
                                             <thead>
                                                 <tr style={{ textAlign: 'left', color: '#64748b' }}>
-                                                    <th style={{ padding: '0.6rem' }}>ID</th>
+                                                    <th style={{ padding: '0.6rem' }}>{BREAKDOWN_LABELS[dimension] ?? 'Item'}</th>
                                                     <th style={{ padding: '0.6rem' }}>Scans</th>
                                                     <th style={{ padding: '0.6rem' }}>Impressions</th>
                                                     <th style={{ padding: '0.6rem' }}>Views</th>
@@ -226,7 +233,7 @@ export default function AnalyticsPage() {
                                             <tbody>
                                                 {breakdown.rows.map((row: any) => (
                                                     <tr key={row.id} style={{ borderTop: '1px solid #e2e8f0' }}>
-                                                        <td style={{ padding: '0.6rem', fontFamily: 'monospace', fontSize: '0.72rem' }}>{row.id}</td>
+                                                        <td style={{ padding: '0.6rem', fontWeight: 600 }}>{row.label ?? 'Unknown item'}</td>
                                                         <td style={{ padding: '0.6rem' }}>{row.scans}</td>
                                                         <td style={{ padding: '0.6rem' }}>{row.impressions}</td>
                                                         <td style={{ padding: '0.6rem' }}>{row.views}</td>

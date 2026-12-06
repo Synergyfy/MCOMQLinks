@@ -268,11 +268,8 @@ async function main() {
     await prisma.groupMembership.deleteMany();
     await prisma.group.deleteMany();
     await prisma.brand.deleteMany();
-    await prisma.rotatorConfig.deleteMany();
     await prisma.highStreet.deleteMany();
     await prisma.businessProfile.deleteMany();
-    await prisma.activity.deleteMany();
-    await prisma.offer.deleteMany();
 
     // 2. Business fixtures and a real High Street. Agents and Account
     // Managers live in the 247GBS Affiliates platform, not here.
@@ -337,58 +334,6 @@ async function main() {
 
     console.log(`Created ${businessFixtures.length} business profiles and demo agent/customer fixtures.`);
 
-    // 3. Create multiple offers for rotation
-    const offer1 = await prisma.offer.create({
-        data: {
-            businessId: businesses.bella.profileId,
-            businessName: "Bella's Boutique",
-            headline: '☕ Buy 1 Get 1 Free on Any Latte',
-            description: 'Start your morning right with our premium handcrafted lattes.',
-            imageUrl: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?w=600&h=400&fit=crop',
-            startDate: new Date(),
-            endDate: new Date('2030-12-31T23:59:59Z'),
-            ctaLabel: 'Save to Phone',
-            ctaType: 'claim',
-            leadDestination: 'https://example.com/claim',
-            status: 'approved',
-        },
-    });
-
-    const offer2 = await prisma.offer.create({
-        data: {
-            businessId: businesses.fashion.profileId,
-            businessName: "Fashion Hub",
-            headline: '👗 20% OFF Spring Collection',
-            description: 'Exclusive discount for mall visitors. Valid this weekend only!',
-            imageUrl: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600&h=400&fit=crop',
-            startDate: new Date(),
-            endDate: new Date('2030-12-31T23:59:59Z'),
-            ctaLabel: 'Get Discount',
-            ctaType: 'redeem',
-            redemptionCode: 'MALL20',
-            status: 'approved',
-        },
-    });
-
-    const offer3 = await prisma.offer.create({
-        data: {
-            businessId: businesses.tech.profileId,
-            businessName: "Tech World",
-            headline: '📱 Free Screen Protector with Repairs',
-            description: 'Visit us on the 2nd floor for expert gadget repairs while you wait.',
-            imageUrl: 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=600&h=400&fit=crop',
-            startDate: new Date(),
-            endDate: new Date('2030-12-31T23:59:59Z'),
-            ctaLabel: 'Visit Store',
-            ctaType: 'redirect',
-            leadDestination: 'https://techworld.com',
-            status: 'approved',
-        },
-    });
-
-    console.log(`Created 3 offers for rotation.`);
-
-    // 4. Create a demo location and its rotator config
     const location = await prisma.highStreet.create({
         data: {
             id: 'demo-mall',
@@ -397,16 +342,8 @@ async function main() {
             campaignName: 'Full Rotation Campaign',
             address: 'Central Plaza, Shopping District',
             isActive: true,
-            rotatorConfig: {
-                create: {
-                    type: 'sequential',
-                    offerSequence: JSON.stringify([offer1.id, offer2.id, offer3.id]),
-                }
-            }
         }
     });
-    // Phase 0 fixture: Peckham High Street reuses the existing Location model
-    // until the HighStreet model is introduced in Phase 2.
     const peckham = await prisma.highStreet.create({
         data: {
             id: 'loc-peckham-01',
@@ -418,12 +355,6 @@ async function main() {
             postcode: 'SE15',
             scope: 'hyperlocal',
             isActive: true,
-            rotatorConfig: {
-                create: {
-                    type: 'sequential',
-                    offerSequence: JSON.stringify([offer1.id, offer2.id]),
-                }
-            }
         }
     });
     console.log(`Created location: ${peckham.name} (id: ${peckham.id})`);
@@ -895,35 +826,7 @@ async function main() {
 
     console.log('Created Phase 3 fixtures: group, business and brand campaigns.');
 
-    // 5. Create some initial activities
-    await prisma.activity.createMany({
-        data: [
-            {
-                type: 'SCAN',
-                description: 'Scan at Demo Mall',
-                visitorId: 'User1',
-                offerId: offer1.id,
-                createdAt: new Date()
-            }
-        ]
-    });
-
-    // Bulk fake stats
-    await prisma.activity.createMany({
-        data: Array.from({ length: 1541 }).map(() => ({ type: 'SCAN', description: 'Anonymous Scan' })),
-    });
-    await prisma.activity.createMany({
-        data: Array.from({ length: 522 }).map(() => ({ type: 'CLAIM', description: 'Anonymous Claim' })),
-    });
-    await prisma.activity.createMany({
-        data: Array.from({ length: 311 }).map(() => ({ type: 'REDEMPTION', description: 'Anonymous Redemption' })),
-    });
-
-    console.log(`Created initial activity records for the dashboard.`);
-
-    // Phase 2: build HighStreet rotators and items from the legacy Location
-    // fixtures, then project approved promotions into the legacy Offer table
-    // used by claim/redeem.
+    // Phase 2: ensure HighStreet rotators and rotator items exist.
     await runPhase2Backfill(prisma, { quiet: true });
 
     // Phase 4: create managed QR fixtures and import the legacy Activity rows.
@@ -963,11 +866,6 @@ async function main() {
         include: {
             items: {
                 where: { status: 'included' },
-                include: {
-                    promotionalItem: {
-                        select: { legacyOfferId: true },
-                    },
-                },
             },
         },
     });
@@ -981,7 +879,6 @@ async function main() {
                 rotatorId: rotator.id,
                 rotatorItemId: item.id,
                 promotionalItemId: item.promotionalItemId,
-                offerId: item.promotionalItem?.legacyOfferId ?? null,
                 campaignId: item.campaignId ?? rotator.campaignId,
                 groupId: rotator.groupId,
                 brandId: item.brandId ?? rotator.brandId,
@@ -1035,7 +932,6 @@ async function main() {
                 rotatorId: peckhamRotator.id,
                 rotatorItemId: leadItem.id,
                 promotionalItemId: leadItem.promotionalItemId,
-                offerId: leadItem.promotionalItem?.legacyOfferId ?? null,
                 qrCodeId: peckhamQr?.id ?? null,
                 dynamicLinkId: peckhamQr?.currentDynamicLinkId ?? null,
                 consentState: 'granted',
@@ -1045,7 +941,6 @@ async function main() {
             data: {
                 businessId: leadItem.businessId,
                 promotionalItemId: leadItem.promotionalItemId,
-                offerId: leadItem.promotionalItem?.legacyOfferId ?? null,
                 qrCodeId: peckhamQr?.id ?? null,
                 trackingEventId: leadEvent.id,
                 name: 'Demo Customer',
@@ -1066,7 +961,6 @@ async function main() {
                 rotatorId: peckhamRotator.id,
                 rotatorItemId: leadItem.id,
                 promotionalItemId: leadItem.promotionalItemId,
-                offerId: leadItem.promotionalItem?.legacyOfferId ?? null,
                 qrCodeId: peckhamQr?.id ?? null,
                 dynamicLinkId: peckhamQr?.currentDynamicLinkId ?? null,
                 consentState: 'granted',
@@ -1076,7 +970,6 @@ async function main() {
             data: {
                 businessId: leadItem.businessId,
                 promotionalItemId: leadItem.promotionalItemId,
-                offerId: leadItem.promotionalItem?.legacyOfferId ?? null,
                 qrCodeId: peckhamQr?.id ?? null,
                 trackingEventId: conversionEvent.id,
                 status: 'confirmed',

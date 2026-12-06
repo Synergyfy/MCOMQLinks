@@ -28,7 +28,7 @@ export class UpdateBusinessProfileDto {
   description?: string;
 
   @ApiPropertyOptional()
-  @IsUrl()
+  @IsUrl({ require_tld: false })
   @IsOptional()
   logoUrl?: string;
 
@@ -70,11 +70,6 @@ export class UpdateBusinessProfileDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  highStreetId?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
   primaryColor?: string;
 
   @ApiPropertyOptional()
@@ -107,6 +102,11 @@ export class CreateProductDto {
   @IsString()
   @IsOptional()
   imageUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Public link to the product page' })
+  @IsString()
+  @IsOptional()
+  linkUrl?: string;
 
   @ApiPropertyOptional({ description: 'Optional MCOM Mall product reference' })
   @IsString()
@@ -151,6 +151,11 @@ export class UpdateProductDto {
   @IsOptional()
   imageUrl?: string;
 
+  @ApiPropertyOptional({ description: 'Public link to the product page' })
+  @IsString()
+  @IsOptional()
+  linkUrl?: string;
+
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
@@ -186,6 +191,11 @@ export class CreateServiceDto {
   @IsString()
   @IsOptional()
   imageUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Public link to the service page' })
+  @IsString()
+  @IsOptional()
+  linkUrl?: string;
 
   @ApiPropertyOptional({ description: 'Optional MCOM Mall service reference' })
   @IsString()
@@ -240,6 +250,11 @@ export class UpdateServiceDto {
   @IsOptional()
   duration?: string;
 
+  @ApiPropertyOptional({ description: 'Public link to the service page' })
+  @IsString()
+  @IsOptional()
+  linkUrl?: string;
+
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
@@ -252,9 +267,20 @@ export class UpdateServiceDto {
 }
 
 export class PromotionalOfferInput {
+  @ApiPropertyOptional({
+    enum: ['DISCOUNT', 'FIXED_PRICE', 'BOGO', 'FREE_SERVICE', 'VOUCHER', 'PACKAGE', 'GENERAL'],
+  })
+  @IsIn(['DISCOUNT', 'FIXED_PRICE', 'BOGO', 'FREE_SERVICE', 'VOUCHER', 'PACKAGE', 'GENERAL'])
+  @IsOptional()
+  offerType?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   price?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  originalPrice?: number;
 
   @ApiPropertyOptional()
   @IsString()

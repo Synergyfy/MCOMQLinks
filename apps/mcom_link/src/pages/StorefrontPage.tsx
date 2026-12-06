@@ -1,7 +1,5 @@
-// StorefrontPage — Phase 2 server-driven High Street rotator.
-// Routes:
-//   /h/:slug           canonical High Street experience
-//   /r/:locationId     legacy compatibility alias (same engine)
+// StorefrontPage — server-driven High Street, group, business and brand
+// rotator experiences.
 //
 // Every "next" call advances the configured strategy and records an impression
 // server-side. Previous navigation walks the local history so a customer does
@@ -14,6 +12,7 @@ import { fallbackOffer } from '../constants/fallbackOffer'
 import StorefrontHeader from '../components/StorefrontHeader'
 import OfferCard from '../components/OfferCard'
 import CTAButton from '../components/CTAButton'
+import FollowGroupButton from '../components/FollowGroupButton'
 import TrustBadge from '../components/TrustBadge'
 import ConsentBanner from '../components/ConsentBanner'
 import SkipLink from '../components/SkipLink'
@@ -220,7 +219,7 @@ export default function StorefrontPage() {
             sessionId,
             attributionToken,
             rotatorItemId: offer.rotatorItemId,
-            offerId: offer.id,
+            promotionalItemId: offer.promotionalItemId || offer.id,
         }).catch(() => undefined)
     }, [history, currentIndex, sessionId, attributionToken])
 
@@ -311,6 +310,11 @@ export default function StorefrontPage() {
                             offer={currentOffer}
                             locationId={location?.id ?? identifier ?? ''}
                         />
+                        {contextType === 'group' && location?.id && (
+                            <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.75rem' }}>
+                                <FollowGroupButton groupId={location.id} />
+                            </div>
+                        )}
                     </div>
 
                     {(rotator || totalEligible > 0) && (

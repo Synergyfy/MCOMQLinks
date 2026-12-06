@@ -160,10 +160,6 @@ export class CreateConversionDto {
 
   @IsString()
   @IsOptional()
-  offerId?: string;
-
-  @IsString()
-  @IsOptional()
   leadId?: string;
 
   @IsString()

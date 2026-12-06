@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import AdminLayout from '../../components/AdminLayout';
 import { api } from '../../api/apiClient';
-import { getPromoSettings, savePromoSettings } from '../../mock/promoStore';
+import { defaultPromoSettings } from '../../constants/promoDefaults';
 
 export default function AdminPromoControl() {
     const [settings, setSettings] = useState<any>(null);
@@ -28,7 +28,7 @@ export default function AdminPromoControl() {
                     textColor: data.textColor || '#ffffff',
                 });
             })
-            .catch(() => setSettings(getPromoSettings()));
+            .catch(() => setSettings(defaultPromoSettings));
     }, []);
 
     const handleChange = (field: string, value: any) => {
@@ -49,7 +49,6 @@ export default function AdminPromoControl() {
                 startDate: settings.promoStartDate,
                 endDate: settings.promoEndDate,
             });
-            savePromoSettings(settings);
             setSaveStatus('Settings saved successfully live to database!');
             setTimeout(() => setSaveStatus(''), 3000);
         } catch (err: any) {

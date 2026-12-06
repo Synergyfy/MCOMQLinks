@@ -29,8 +29,8 @@ export class TrackEventDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  @MaxLength(64)
-  visitorId?: string;
+  @MaxLength(2048)
+  attributionToken?: string;
 
   @ApiPropertyOptional()
   @IsString()

@@ -20,10 +20,6 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
       businessProfile: {
         findUnique: jest.fn().mockResolvedValue({ userId: 'biz-user' }),
       },
-      offer: {
-        create: jest.fn().mockResolvedValue({ id: 'offer-1' }),
-        update: jest.fn().mockResolvedValue({}),
-      },
       user: {
         findUnique: jest.fn(),
       },
@@ -48,9 +44,6 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
       create: jest.fn().mockResolvedValue(undefined),
       createMany: jest.fn().mockResolvedValue(undefined),
     };
-    const projection: any = {
-      project: jest.fn().mockResolvedValue('offer-1'),
-    };
     const rotatorCache: any = {
       invalidateAll: jest.fn(),
       invalidate: jest.fn(),
@@ -60,19 +53,17 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
         prisma,
         audit,
         notifications,
-        projection,
         rotatorCache,
       ),
       prisma,
       audit,
       notifications,
-      projection,
       rotatorCache,
     };
   }
 
-  it('approves a submitted promotion, records the decision and projects it to Offer', async () => {
-    const { service, prisma, notifications, projection } = createService();
+  it('approves a submitted promotion and records the decision', async () => {
+    const { service, prisma, notifications } = createService();
     prisma.promotionalItem.findUnique.mockResolvedValue({
       id: 'promo-1',
       businessId: 'biz-1',
@@ -85,7 +76,6 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
       ctaType: 'claim',
       startDate: new Date(),
       endDate: null,
-      legacyOfferId: null,
       coupon: null,
       offerDetail: null,
       status: 'submitted',
@@ -103,7 +93,6 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
       }),
     );
     expect(prisma.approval.update).toHaveBeenCalled();
-    expect(projection.project).toHaveBeenCalledWith('promo-1');
     expect(notifications.create).toHaveBeenCalled();
   });
 
@@ -127,7 +116,7 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
   });
 
 
-  it('pauses an approved promotion and withdraws the live offer', async () => {
+  it('pauses an approved promotion', async () => {
     const { service, prisma } = createService();
     prisma.promotionalItem.findUnique.mockResolvedValue({
       id: 'promo-1',
@@ -135,7 +124,6 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
       business: { name: 'Bella' },
       title: 'Spring offer',
       status: 'approved',
-      legacyOfferId: 'offer-1',
     });
     prisma.promotionalItem.update.mockResolvedValue({
       id: 'promo-1',
@@ -152,13 +140,9 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
         }),
       }),
     );
-    expect(prisma.offer.update).toHaveBeenCalledWith({
-      where: { id: 'offer-1' },
-      data: { status: 'paused' },
-    });
   });
 
-  it('resumes a paused promotion and restores the live offer', async () => {
+  it('resumes a paused promotion', async () => {
     const { service, prisma } = createService();
     prisma.promotionalItem.findUnique.mockResolvedValue({
       id: 'promo-1',
@@ -166,7 +150,6 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
       business: { name: 'Bella' },
       title: 'Spring offer',
       status: 'paused',
-      legacyOfferId: 'offer-1',
     });
     prisma.promotionalItem.update.mockResolvedValue({
       id: 'promo-1',
@@ -180,10 +163,6 @@ describe('AdminCoreService (Phase 1 review and assignment rules)', () => {
         data: expect.objectContaining({ status: 'active' }),
       }),
     );
-    expect(prisma.offer.update).toHaveBeenCalledWith({
-      where: { id: 'offer-1' },
-      data: { status: 'approved' },
-    });
   });
 
 });

@@ -4,6 +4,7 @@ import {
   IsDateString,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
@@ -27,67 +28,19 @@ const HIGH_STREET_STATUSES = [
 ] as const;
 
 export class CreateHighStreetDto {
-  @ApiProperty()
+  @ApiProperty({
+    description:
+      'Central Hub high street ID. MCOM Links imports the selected High Street instead of creating a free-text record.',
+  })
   @IsString()
-  @MaxLength(160)
-  name: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(160)
-  slug?: string;
+  @IsNotEmpty()
+  centralHighStreetId: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   @MaxLength(160)
   campaignName?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(320)
-  address?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  city?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  borough?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(32)
-  postcode?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  country?: string;
-
-  @ApiPropertyOptional({ enum: ['hyperlocal', 'national'] })
-  @IsIn(['hyperlocal', 'national'])
-  @IsOptional()
-  scope?: string;
-
-  @ApiPropertyOptional({ enum: HIGH_STREET_STATUSES })
-  @IsIn(HIGH_STREET_STATUSES)
-  @IsOptional()
-  status?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  parentId?: string;
 }
 
 export class UpdateHighStreetDto {

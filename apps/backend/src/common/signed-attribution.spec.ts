@@ -29,7 +29,9 @@ describe('signed attribution tokens', () => {
   it('rejects a tampered token', () => {
     const token = signAttribution(payload)!;
     const [body, signature] = token.split('.');
-    expect(verifyAttribution(`${body}.${signature.slice(0, -1)}x`)).toBeNull();
+    expect(
+      verifyAttribution(`${body.slice(0, -1)}x.${signature}`),
+    ).toBeNull();
   });
 
   it('rejects an expired token', () => {

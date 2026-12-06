@@ -41,6 +41,7 @@ export const customerApi = {
     unsaveOffer: (id: string) => api.delete<any>(`/customer/saved-offers/${id}`),
     offerState: (id: string) => api.get<any>(`/customer/offers/${id}/state`),
     follows: () => api.get<any>('/customer/follows'),
+    discoverGroups: () => api.get<any[]>('/public/groups'),
     followBusiness: (id: string) =>
         api.post<any>(`/customer/follows/businesses/${id}`, {}),
     unfollowBusiness: (id: string) =>

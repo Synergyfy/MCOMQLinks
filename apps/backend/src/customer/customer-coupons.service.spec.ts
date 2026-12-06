@@ -18,7 +18,6 @@ function makeService(overrides: Record<string, any> = {}) {
       startDate: new Date(now.getTime() - 1000),
       endDate: new Date(now.getTime() + 100000),
       businessId: 'business-1',
-      legacyOfferId: null,
       coupon: { id: 'coupon-1', code: 'STYLE10', maxRedemptions: 2, perCustomerLimit: 1 },
       business: { id: 'business-1', status: 'active', subscriptionStatus: 'active' },
       brand: null,

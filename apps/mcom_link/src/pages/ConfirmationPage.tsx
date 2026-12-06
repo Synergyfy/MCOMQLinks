@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { api } from '../api/apiClient'
+import { fetchPublicOffer } from '../api/storefront'
 import type { Offer } from '../types'
 import StorefrontFooter from '../components/StorefrontFooter'
 import LoadingScreen from './LoadingScreen'
@@ -21,7 +21,7 @@ export default function ConfirmationPage() {
         if (!offerId) return
         const fetchOffer = async () => {
             try {
-                const data = await api.get<any>(`/r/offer/${offerId}`)
+                const data = await fetchPublicOffer(offerId)
                 if (data) {
                     setOffer({
                         ...data,
@@ -98,7 +98,7 @@ export default function ConfirmationPage() {
                     <div className="sf-secondary-suggestion">
                         <p>Want more deals?</p>
                         {locationId && (
-                            <a href={`/r/${locationId}`} className="sf-cta-button sf-secondary-cta" id="scan-again-btn">
+                            <a href="/" className="sf-cta-button sf-secondary-cta" id="scan-again-btn">
                                 <span className="sf-cta-label">Scan Again for More Offers</span>
                                 <span className="sf-cta-arrow">→</span>
                             </a>

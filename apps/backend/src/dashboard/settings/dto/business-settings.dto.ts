@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsOptional, IsEmail, IsHexColor } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsEmail,
+  IsHexColor,
+  IsUrl,
+} from 'class-validator';
 
 export class UpdateBusinessSettingsDto {
   @ApiProperty({
@@ -22,7 +28,7 @@ export class UpdateBusinessSettingsDto {
     example: 'https://example.com/logo.png',
     description: 'URL to business logo',
   })
-  @IsString()
+  @IsUrl({ require_tld: false })
   @IsOptional()
   logoUrl?: string;
 

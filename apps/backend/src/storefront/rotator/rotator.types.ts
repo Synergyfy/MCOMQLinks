@@ -89,7 +89,6 @@ export interface RotatorContentSummary {
   status: string;
   startDate: Date;
   endDate: Date | null;
-  legacyOfferId: string | null;
   couponCode: string | null;
 }
 
@@ -196,7 +195,6 @@ export interface RotatorSelection {
 export interface PublicRotatorItem {
   rotatorItemId: string;
   promotionalItemId: string;
-  offerId: string | null;
   businessId: string | null;
   businessName: string;
   businessLogoUrl: string | null;
@@ -275,7 +273,7 @@ export interface RotatorTrackingContext {
   email?: string;
   phone?: string;
   duration?: number;
-  visitorId?: string;
   device?: string;
   sessionId?: string;
+  attributionToken?: string;
 }

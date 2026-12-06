@@ -24,12 +24,12 @@ export class GroupStorefrontController {
   next(
     @Param('slug') slug: string,
     @Query('sessionId') sessionId?: string,
-    @Query('visitorId') visitorId?: string,
+    @Query('a') attributionToken?: string,
     @Headers('user-agent') userAgent?: string,
   ) {
     this.assertEnabled();
     return this.rotators.getGroupNext(slug, {
-      tracking: { sessionId, visitorId, device: userAgent },
+      tracking: { sessionId, attributionToken, device: userAgent },
     });
   }
 
@@ -38,12 +38,12 @@ export class GroupStorefrontController {
   nextExplicit(
     @Param('slug') slug: string,
     @Query('sessionId') sessionId?: string,
-    @Query('visitorId') visitorId?: string,
+    @Query('a') attributionToken?: string,
     @Headers('user-agent') userAgent?: string,
   ) {
     this.assertEnabled();
     return this.rotators.getGroupNext(slug, {
-      tracking: { sessionId, visitorId, device: userAgent },
+      tracking: { sessionId, attributionToken, device: userAgent },
     });
   }
 
@@ -69,7 +69,7 @@ export class GroupStorefrontController {
       phone: dto.phone,
       duration: dto.duration,
       sessionId: dto.sessionId,
-      visitorId: dto.visitorId,
+      attributionToken: dto.attributionToken,
       device: dto.device ?? userAgent,
     });
   }
@@ -91,12 +91,12 @@ export class BusinessCampaignStorefrontController {
   next(
     @Param('slug') slug: string,
     @Query('sessionId') sessionId?: string,
-    @Query('visitorId') visitorId?: string,
+    @Query('a') attributionToken?: string,
     @Headers('user-agent') userAgent?: string,
   ) {
     this.assertEnabled();
     return this.rotators.getCampaignNext(slug, CAMPAIGN_TYPE.BUSINESS, {
-      tracking: { sessionId, visitorId, device: userAgent },
+      tracking: { sessionId, attributionToken, device: userAgent },
     });
   }
 
@@ -105,12 +105,12 @@ export class BusinessCampaignStorefrontController {
   nextExplicit(
     @Param('slug') slug: string,
     @Query('sessionId') sessionId?: string,
-    @Query('visitorId') visitorId?: string,
+    @Query('a') attributionToken?: string,
     @Headers('user-agent') userAgent?: string,
   ) {
     this.assertEnabled();
     return this.rotators.getCampaignNext(slug, CAMPAIGN_TYPE.BUSINESS, {
-      tracking: { sessionId, visitorId, device: userAgent },
+      tracking: { sessionId, attributionToken, device: userAgent },
     });
   }
 
@@ -144,7 +144,7 @@ export class BusinessCampaignStorefrontController {
         phone: dto.phone,
         duration: dto.duration,
         sessionId: dto.sessionId,
-        visitorId: dto.visitorId,
+        attributionToken: dto.attributionToken,
         device: dto.device ?? userAgent,
       },
     );
@@ -167,12 +167,12 @@ export class BrandStorefrontController {
   next(
     @Param('slug') slug: string,
     @Query('sessionId') sessionId?: string,
-    @Query('visitorId') visitorId?: string,
+    @Query('a') attributionToken?: string,
     @Headers('user-agent') userAgent?: string,
   ) {
     this.assertEnabled();
     return this.rotators.getBrandNext(slug, {
-      tracking: { sessionId, visitorId, device: userAgent },
+      tracking: { sessionId, attributionToken, device: userAgent },
     });
   }
 
@@ -181,12 +181,12 @@ export class BrandStorefrontController {
   nextExplicit(
     @Param('slug') slug: string,
     @Query('sessionId') sessionId?: string,
-    @Query('visitorId') visitorId?: string,
+    @Query('a') attributionToken?: string,
     @Headers('user-agent') userAgent?: string,
   ) {
     this.assertEnabled();
     return this.rotators.getBrandNext(slug, {
-      tracking: { sessionId, visitorId, device: userAgent },
+      tracking: { sessionId, attributionToken, device: userAgent },
     });
   }
 
@@ -212,7 +212,7 @@ export class BrandStorefrontController {
       phone: dto.phone,
       duration: dto.duration,
       sessionId: dto.sessionId,
-      visitorId: dto.visitorId,
+      attributionToken: dto.attributionToken,
       device: dto.device ?? userAgent,
     });
   }

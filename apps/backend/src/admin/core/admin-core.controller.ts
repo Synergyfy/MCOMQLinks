@@ -53,6 +53,14 @@ export class AdminCoreController {
     return this.admin.updateBusiness(user, id, dto);
   }
 
+  @Post('businesses/:id/sync-central')
+  syncBusinessFromCentral(
+    @GetUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.admin.syncBusinessFromCentral(user, id);
+  }
+
   // Catalog -----------------------------------------------------------------
 
   @Get('products')
@@ -117,6 +125,15 @@ export class AdminCoreController {
     @Param('id') id: string,
   ) {
     return this.admin.resumePromotion(user, id);
+  }
+
+  @Post('promotions/:id/archive')
+  archivePromotion(
+    @GetUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: PausePromotionDto,
+  ) {
+    return this.admin.archivePromotion(user, id, dto.reason);
   }
 
   @Get('approvals')

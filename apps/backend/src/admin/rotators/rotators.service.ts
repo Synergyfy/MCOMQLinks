@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CentralGeographyService } from '../../mcom/geography/central-geography.service';
 import { AuditService } from '../../common/audit.service';
 import type { AuthenticatedUser } from '../../common/access-control';
 import {
@@ -44,6 +46,7 @@ export class RotatorsService {
     private readonly audit: AuditService,
     private readonly rotators: RotatorService,
     private readonly cache: RotatorCacheService,
+    private readonly geography: CentralGeographyService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -147,57 +150,166 @@ export class RotatorsService {
       },
     });
     if (!highStreet) throw new NotFoundException('High Street not found');
-    return highStreet;
+
+    const rotator = highStreet.rotators[0] ?? null;
+    const eligibleItemCount = rotator
+      ? await this.countEligibleItems(rotator.id)
+      : 0;
+    const includedItemCount =
+      rotator?.items.filter(
+        (item) => item.status === ROTATOR_ITEM_STATUS.INCLUDED,
+      ).length ?? 0;
+    const linkedBusinessCount = highStreet.businesses.length;
+
+    const activationReason =
+      highStreet.status === 'archived'
+        ? 'This High Street is archived.'
+        : eligibleItemCount > 0
+          ? null
+          : linkedBusinessCount === 0
+            ? 'No businesses are linked to this High Street yet.'
+            : includedItemCount === 0
+              ? 'No promotions have been added to this rotator yet.'
+              : 'The promotions currently in this rotator are not eligible. Check their approval status, dates and business subscription.';
+
+    return {
+      ...highStreet,
+      activation: {
+        canActivate: highStreet.status !== 'archived' && eligibleItemCount > 0,
+        eligibleItemCount,
+        includedItemCount,
+        linkedBusinessCount,
+        reason: activationReason,
+      },
+    };
   }
 
   async createHighStreet(user: AuthenticatedUser, dto: CreateHighStreetDto) {
-    const name = dto.name.trim();
-    if (!name) throw new BadRequestException('High Street name is required');
+    // High Streets are owned by Central Hub. Admin selects an existing one;
+    // MCOM Links never invents a new high street name here.
+    const centralHighStreet = await this.geography.getHighStreet(
+      dto.centralHighStreetId,
+    );
 
-    const slug = await this.uniqueHighStreetSlug(dto.slug || name);
-    const rotatorSlug = await this.uniqueRotatorSlug(`${slug}-rotator`);
-    const status = dto.status ?? 'draft';
+    const highStreet = await this.geography.ensureLocalHighStreet(
+      centralHighStreet.id,
+    );
 
-    const highStreet = await this.prisma.highStreet.create({
-      data: {
-        slug,
-        name,
-        campaignName: dto.campaignName?.trim() || name,
-        address: dto.address ?? '',
-        city: dto.city,
-        borough: dto.borough,
-        postcode: dto.postcode,
-        country: dto.country ?? 'United Kingdom',
-        scope: dto.scope ?? 'hyperlocal',
-        status,
-        isActive: status === 'active',
-        parentId: dto.parentId,
-        rotators: {
-          create: {
-            slug: rotatorSlug,
-            name: `${name} Rotator`,
-            rotatorType: ROTATOR_TYPE.HIGH_STREET,
-            status: ROTATOR_STATUS.DRAFT,
-            strategy: ROTATION_STRATEGIES.SEQUENTIAL,
-            createdById: user.id,
-          },
-        },
+    const existingRotator = await this.prisma.rotator.findFirst({
+      where: {
+        highStreetId: highStreet.id,
+        rotatorType: ROTATOR_TYPE.HIGH_STREET,
       },
-      include: {
-        rotators: { where: { rotatorType: ROTATOR_TYPE.HIGH_STREET } },
+      select: { id: true },
+    });
+    if (existingRotator) {
+      throw new ConflictException(
+        'This High Street has already been added and already has a rotator',
+      );
+    }
+
+    const campaignName =
+      dto.campaignName?.trim() ||
+      highStreet.campaignName ||
+      `Discover ${highStreet.name}`;
+
+    if (dto.campaignName?.trim()) {
+      await this.prisma.highStreet.update({
+        where: { id: highStreet.id },
+        data: { campaignName },
+      });
+    }
+
+    const rotatorSlug = await this.uniqueRotatorSlug(
+      `${highStreet.slug}-rotator`,
+    );
+
+    const rotator = await this.prisma.rotator.create({
+      data: {
+        slug: rotatorSlug,
+        name: `${highStreet.name} Rotator`,
+        rotatorType: ROTATOR_TYPE.HIGH_STREET,
+        highStreetId: highStreet.id,
+        status: ROTATOR_STATUS.DRAFT,
+        strategy: ROTATION_STRATEGIES.SEQUENTIAL,
+        createdById: user.id,
       },
     });
 
     await this.audit.record({
       actor: user,
-      action: 'admin.high_street.created',
+      action: 'admin.high_street.imported',
       entityType: 'HighStreet',
       entityId: highStreet.id,
-      after: { name, slug, status, rotatorSlug },
+      after: {
+        centralHighStreetId: centralHighStreet.id,
+        name: centralHighStreet.name,
+        city: centralHighStreet.cityName,
+        borough: centralHighStreet.boroughName,
+        rotatorId: rotator.id,
+        rotatorSlug,
+      },
     });
 
     this.cache.invalidateAll();
-    return highStreet;
+
+    return this.prisma.highStreet.findUnique({
+      where: { id: highStreet.id },
+      include: {
+        rotators: { where: { rotatorType: ROTATOR_TYPE.HIGH_STREET } },
+      },
+    });
+  }
+
+  /**
+   * Creates the delivery rotator for a High Street that already exists locally
+   * (for example, one auto-imported from a Central Hub business assignment).
+   * Idempotent: returns the existing High Street if it already has a rotator.
+   */
+  async ensureHighStreetRotator(
+    user: AuthenticatedUser,
+    highStreetId: string,
+  ) {
+    const highStreet = await this.prisma.highStreet.findUnique({
+      where: { id: highStreetId },
+    });
+    if (!highStreet) throw new NotFoundException('High Street not found');
+
+    const existingRotator = await this.prisma.rotator.findFirst({
+      where: {
+        highStreetId,
+        rotatorType: ROTATOR_TYPE.HIGH_STREET,
+      },
+      select: { id: true },
+    });
+    if (existingRotator) return this.getHighStreet(highStreetId);
+
+    const rotatorSlug = await this.uniqueRotatorSlug(
+      `${highStreet.slug}-rotator`,
+    );
+
+    const rotator = await this.prisma.rotator.create({
+      data: {
+        slug: rotatorSlug,
+        name: `${highStreet.name} Rotator`,
+        rotatorType: ROTATOR_TYPE.HIGH_STREET,
+        highStreetId,
+        status: ROTATOR_STATUS.DRAFT,
+        strategy: ROTATION_STRATEGIES.SEQUENTIAL,
+        createdById: user.id,
+      },
+    });
+
+    await this.audit.record({
+      actor: user,
+      action: 'admin.high_street.rotator_created',
+      entityType: 'HighStreet',
+      entityId: highStreetId,
+      after: { rotatorId: rotator.id, rotatorSlug },
+    });
+
+    this.cache.invalidateAll();
+    return this.getHighStreet(highStreetId);
   }
 
   async updateHighStreet(
@@ -849,7 +961,7 @@ export class RotatorsService {
     const eligibleCount = await this.countEligibleItems(rotatorId);
     if (eligibleCount === 0) {
       throw new BadRequestException(
-        'This rotator has no eligible items and cannot be activated',
+        'This rotator has no eligible items. Add at least one approved promotion from an active business linked to this High Street. Promotions must be Approved, Scheduled or Active, inside their start/end dates, and added to the rotator.',
       );
     }
 
@@ -1047,22 +1159,6 @@ export class RotatorsService {
       .replace(/(^-|-$)/g, '')
       .slice(0, 80);
     return slug || 'high-street';
-  }
-
-  private async uniqueHighStreetSlug(value: string): Promise<string> {
-    const base = this.slugify(value);
-    let candidate = base;
-    let suffix = 2;
-    while (
-      await this.prisma.highStreet.findUnique({
-        where: { slug: candidate },
-        select: { id: true },
-      })
-    ) {
-      candidate = `${base}-${suffix}`;
-      suffix += 1;
-    }
-    return candidate;
   }
 
   private async uniqueRotatorSlug(value: string): Promise<string> {

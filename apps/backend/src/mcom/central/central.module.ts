@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PrismaModule } from '../../prisma/prisma.module';
+import { CentralGeographyModule } from '../geography/central-geography.module';
 import { McomCentralService } from './central.service';
 import { McomSsoController } from './central.controller';
 
 @Module({
   imports: [
     PrismaModule,
+    CentralGeographyModule,
     JwtModule.register({
       secret: process.env.JWT_SECRET || 'dev-only-insecure-secret-change-me',
       signOptions: { expiresIn: '1h' },

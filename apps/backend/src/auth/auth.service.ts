@@ -13,6 +13,7 @@ import { DevCustomerLoginDto } from './dto/dev-customer-login.dto';
 import { FEATURES } from '../config/feature-flags';
 import { PrismaService } from '../prisma/prisma.service';
 import { hashPassword, verifyPassword } from './password.util';
+import { issueSessionTokens } from './token.util';
 
 @Injectable()
 export class AuthService {
@@ -77,10 +78,14 @@ export class AuthService {
       );
     }
 
-    const payload = { email: user.email, sub: user.id, role: user.role };
+    const tokens = issueSessionTokens(this.jwtService, {
+      email: user.email,
+      sub: user.id,
+      role: user.role,
+    });
 
     return {
-      access_token: this.jwtService.sign(payload),
+      ...tokens,
       user: {
         id: user.id,
         email: user.email,
@@ -89,6 +94,36 @@ export class AuthService {
         postalCode: user.postalCode,
       },
     };
+  }
+
+  /**
+   * Exchanges a valid refresh token for a fresh access/refresh pair. Rotation
+   * keeps the sliding session alive without forcing the user to sign in again.
+   */
+  async refresh(refreshToken: string) {
+    let payload: any;
+    try {
+      payload = this.jwtService.verify(refreshToken);
+    } catch {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
+
+    if (!payload?.sub || payload.type !== 'refresh') {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+    });
+    if (!user) {
+      throw new UnauthorizedException('Session is no longer valid');
+    }
+
+    return issueSessionTokens(this.jwtService, {
+      email: user.email,
+      sub: user.id,
+      role: user.role,
+    });
   }
 
   /**
@@ -123,7 +158,7 @@ export class AuthService {
     }
 
     return {
-      access_token: this.jwtService.sign({
+      ...issueSessionTokens(this.jwtService, {
         email: user.email,
         sub: user.id,
         role: user.role,

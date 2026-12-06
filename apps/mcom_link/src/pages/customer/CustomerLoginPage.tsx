@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/apiClient'
+import { saveSession } from '../../api/session'
 import '../../styles/auth.css'
 
 export default function CustomerLoginPage() {
@@ -36,8 +37,11 @@ export default function CustomerLoginPage() {
                 email,
                 password,
             })
-            localStorage.setItem('access_token', result.access_token)
-            localStorage.setItem('user', JSON.stringify(result.user))
+            saveSession({
+                access_token: result.access_token,
+                refresh_token: result.refresh_token,
+                user: result.user,
+            })
             navigate(next, { replace: true })
         } catch (err: any) {
             setError(err?.message || 'Customer sign-in failed')

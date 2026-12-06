@@ -4,7 +4,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
-import { api } from '../api/apiClient'
+import { fetchPublicOffer } from '../api/storefront'
 import { getAttribution, recordRedemption } from '../api/tracking'
 import { customerApi, isCustomer, newIdempotencyKey } from '../api/customer'
 import ConsentBanner from '../components/ConsentBanner'
@@ -34,7 +34,7 @@ export default function RedeemPage() {
         if (!offerId) return
         const fetchOffer = async () => {
             try {
-                const data = await api.get<any>(`/r/offer/${offerId}`)
+                const data = await fetchPublicOffer(offerId)
                 if (data) {
                     setOffer({
                         ...data,
@@ -71,7 +71,7 @@ export default function RedeemPage() {
                         recordRedemption({
                             sessionId: attribution?.sessionId,
                             attributionToken: attribution?.token,
-                            offerId,
+                            promotionalItemId: data.promotionalItemId || data.id,
                             rotatorItemId: navigationState.rotatorItemId,
                         }).catch(() => undefined)
                     }

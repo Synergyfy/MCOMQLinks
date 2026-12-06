@@ -18,6 +18,8 @@ describe('BusinessService (Phase 1 ownership and workflow)', () => {
           .fn()
           .mockImplementation(async ({ data }) => ({ id: 'promo-1', ...data })),
         findUnique: jest.fn(),
+        findFirst: jest.fn().mockResolvedValue(null),
+        count: jest.fn().mockResolvedValue(0),
         update: jest
           .fn()
           .mockImplementation(async ({ data }) => ({ id: 'promo-1', ...data })),
@@ -184,35 +186,43 @@ describe('BusinessService (Phase 1 ownership and workflow)', () => {
     );
     expect(notifications.createMany).toHaveBeenCalled();
   });
-  it('starts a new approval version when editing live content', async () => {
+  it('creates a draft revision when editing live content and leaves the live row untouched', async () => {
     const { service, prisma } = createService();
     prisma.promotionalItem.findUnique.mockResolvedValue({
       id: 'promo-1',
       status: 'approved',
       businessId: 'biz-1',
       version: 2,
-      legacyOfferId: 'offer-1',
+      title: 'Live title',
+      shortDescription: 'Live description',
+      imageUrl: null,
+      mediaType: 'image',
+      destinationType: 'EXTERNAL',
+      destinationUrl: null,
+      ctaLabel: 'Find out more',
+      ctaType: 'redirect',
+      itemType: 'OFFER',
+      startDate: new Date(),
+      endDate: null,
+      participationInterest: false,
       offerDetail: null,
       coupon: null,
-    });
-    prisma.promotionalItem.update.mockResolvedValue({
-      id: 'promo-1',
-      status: 'draft',
-      version: 2,
     });
 
     await service.updatePromotion(businessUser as any, 'promo-1', {
       title: 'Updated live offer',
     });
 
-    expect(prisma.promotionalItem.update).toHaveBeenCalledWith(
+    expect(prisma.promotionalItem.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
+          revisionOfId: 'promo-1',
           status: 'draft',
           title: 'Updated live offer',
         }),
       }),
     );
+    expect(prisma.promotionalItem.update).not.toHaveBeenCalled();
   });
 
   it('nominates an approved promotion for rotation', async () => {

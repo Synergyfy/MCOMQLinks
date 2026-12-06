@@ -38,6 +38,8 @@ interface CampaignDetail extends Campaign {
         status: string
         businessId?: string | null
         brandId?: string | null
+        business?: { id: string; name: string; ownerName?: string | null; contactEmail?: string | null } | null
+        brand?: { id: string; name: string } | null
         promotionalItem?: { id: string; title: string; status: string }
     }>
 }
@@ -64,6 +66,13 @@ export default function AdminCampaignsPage() {
     const [error, setError] = useState<string | null>(null)
     const [createOpen, setCreateOpen] = useState(false)
     const [preview, setPreview] = useState<Array<{ title: string; businessName: string }>>([])
+    const [editForm, setEditForm] = useState({
+        objective: '',
+        disclosure: '',
+        startDate: '',
+        endDate: '',
+        strategy: 'sequential',
+    })
     const [form, setForm] = useState({
         name: '',
         campaignType: 'GROUP',
@@ -104,7 +113,15 @@ export default function AdminCampaignsPage() {
                 adminApi.campaigns.get(id),
                 adminApi.campaigns.eligibleContent(id),
             ])
-            setDetail(campaign as CampaignDetail)
+            const row = campaign as CampaignDetail
+            setDetail(row)
+            setEditForm({
+                objective: row.objective ?? '',
+                disclosure: row.disclosure ?? '',
+                startDate: row.startDate ? row.startDate.slice(0, 10) : '',
+                endDate: row.endDate ? row.endDate.slice(0, 10) : '',
+                strategy: row.rotators?.[0]?.strategy ?? 'sequential',
+            })
             setEligible(content as { businesses: EligibleBusiness[] })
         } catch (e) {
             setError((e as Error).message)
@@ -166,6 +183,31 @@ export default function AdminCampaignsPage() {
             await loadDetail(selectedId)
         } catch (e) {
             setError((e as Error).message)
+        }
+    }
+
+    const saveSettings = async () => {
+        if (!selectedId) return
+        setSaving(true)
+        try {
+            await adminApi.campaigns.update(selectedId, {
+                objective: editForm.objective,
+                disclosure: editForm.disclosure || undefined,
+                startDate: editForm.startDate || undefined,
+                endDate: editForm.endDate || undefined,
+            })
+            const rotatorId = detail?.rotators?.[0]?.id
+            if (rotatorId) {
+                await api.patch(`/admin/rotators/${rotatorId}`, {
+                    strategy: editForm.strategy,
+                })
+            }
+            await loadDetail(selectedId)
+            setError(null)
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setSaving(false)
         }
     }
 
@@ -234,14 +276,14 @@ export default function AdminCampaignsPage() {
     return (
         <AdminLayout title="Campaigns">
             {error && <Banner message={error} />}
-            <div className="db-card" style={{ marginBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+            <div className="db-card" style={{ marginBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
                 <div>
                     <h2 className="db-card-title">Campaigns</h2>
                     <p style={{ margin: '0.35rem 0 0', color: '#64748b', fontSize: '0.85rem', maxWidth: 760 }}>
                         Group, business and brand campaigns share the Phase 2 rotator engine but keep separate content, destinations and tracking.
                     </p>
                 </div>
-                <button className="db-btn db-btn-primary" onClick={() => setCreateOpen(true)}>+ Create campaign</button>
+                <button className="db-btn db-btn-primary db-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setCreateOpen(true)}>+ Create campaign</button>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 0.8fr) minmax(0, 2fr)', gap: '1.25rem' }}>
@@ -250,7 +292,7 @@ export default function AdminCampaignsPage() {
                     {loading ? <p>Loading…</p> : campaigns.length === 0 ? <p style={{ color: '#64748b', fontSize: '0.85rem' }}>No campaigns yet.</p> : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.75rem' }}>
                             {campaigns.map((campaign) => (
-                                <button key={campaign.id} className={`db-btn ${selectedId === campaign.id ? 'db-btn-primary' : 'db-btn-ghost'}`} style={{ justifyContent: 'space-between', textAlign: 'left' }} onClick={() => setSelectedId(campaign.id)}>
+                                <button key={campaign.id} className={`db-btn db-btn-sm ${selectedId === campaign.id ? 'db-btn-primary' : 'db-btn-ghost'}`} style={{ justifyContent: 'space-between', textAlign: 'left', width: '100%' }} onClick={() => setSelectedId(campaign.id)}>
                                     <span>
                                         <strong style={{ display: 'block' }}>{campaign.name}</strong>
                                         <span style={{ fontSize: '0.68rem', opacity: 0.8 }}>{campaign.campaignType}</span>
@@ -266,7 +308,7 @@ export default function AdminCampaignsPage() {
                     {!detail ? <div className="db-card" style={{ color: '#64748b' }}>Select a campaign to configure it.</div> : (
                         <>
                             <div className="db-card">
-                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
                                     <div>
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                                             <h2 className="db-card-title" style={{ margin: 0 }}>{detail.name}</h2>
@@ -278,15 +320,49 @@ export default function AdminCampaignsPage() {
                                             {detail.group?.name ?? detail.business?.name ?? detail.brand?.name} · {detail.rotators?.[0]?.name ?? 'No rotator'}
                                         </div>
                                     </div>
-                                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                        {publicPath && <a className="db-btn db-btn-ghost" href={publicPath} target="_blank" rel="noreferrer">View public</a>}
-                                        <button className="db-btn db-btn-ghost" onClick={() => void runPreview()}>Preview</button>
-                                        {['draft', 'configured', 'paused'].includes(detail.status) && <button className="db-btn db-btn-primary" onClick={() => void lifecycle('activate')}>Activate</button>}
-                                        {['active', 'scheduled'].includes(detail.status) && <button className="db-btn db-btn-ghost" onClick={() => void lifecycle('pause')}>Pause</button>}
-                                        {detail.status === 'paused' && <button className="db-btn db-btn-primary" onClick={() => void lifecycle('resume')}>Resume</button>}
-                                        {!['completed', 'cancelled'].includes(detail.status) && <button className="db-btn db-btn-ghost" style={{ color: '#b91c1c' }} onClick={() => void lifecycle('complete')}>Complete</button>}
+                                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', alignSelf: 'flex-start' }}>
+                                        {publicPath && <a className="db-btn db-btn-ghost db-btn-sm" href={publicPath} target="_blank" rel="noreferrer">View public</a>}
+                                        <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void runPreview()}>Preview</button>
+                                        {['draft', 'configured', 'paused'].includes(detail.status) && <button className="db-btn db-btn-primary db-btn-sm" onClick={() => void lifecycle('activate')}>Activate</button>}
+                                        {['active', 'scheduled'].includes(detail.status) && <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void lifecycle('pause')}>Pause</button>}
+                                        {detail.status === 'paused' && <button className="db-btn db-btn-primary db-btn-sm" onClick={() => void lifecycle('resume')}>Resume</button>}
+                                        {!['completed', 'cancelled'].includes(detail.status) && <button className="db-btn db-btn-ghost db-btn-sm" style={{ color: '#b91c1c' }} onClick={() => void lifecycle('complete')}>Complete</button>}
                                     </div>
                                 </div>
+                            </div>
+
+                            <div className="db-card">
+                                <h3 className="db-card-title">Campaign settings</h3>
+                                <p className="db-help" style={{ margin: '0.3rem 0 0', lineHeight: 1.55 }}>
+                                    These settings control the campaign window and how its rotator serves content. Save the settings before activating the campaign.
+                                </p>
+                                <div className="db-form-grid">
+                                    <label className="db-form-span-2">
+                                        Objective
+                                        <textarea className="db-input" rows={2} value={editForm.objective} onChange={(event) => setEditForm({ ...editForm, objective: event.target.value })} />
+                                    </label>
+                                    <label className="db-form-span-2">
+                                        Disclosure
+                                        <input className="db-input" value={editForm.disclosure} onChange={(event) => setEditForm({ ...editForm, disclosure: event.target.value })} placeholder="e.g. Paid partnership with…" />
+                                    </label>
+                                    <label>
+                                        Start date
+                                        <input type="date" className="db-input" value={editForm.startDate} onChange={(event) => setEditForm({ ...editForm, startDate: event.target.value })} />
+                                    </label>
+                                    <label>
+                                        End date
+                                        <input type="date" className="db-input" value={editForm.endDate} onChange={(event) => setEditForm({ ...editForm, endDate: event.target.value })} />
+                                    </label>
+                                    <label className="db-form-span-2">
+                                        Rotation strategy
+                                        <select className="db-input" value={editForm.strategy} onChange={(event) => setEditForm({ ...editForm, strategy: event.target.value })}>
+                                            {['sequential', 'random', 'scarcity', 'split'].map((value) => <option key={value} value={value}>{value}</option>)}
+                                        </select>
+                                    </label>
+                                </div>
+                                <button className="db-btn db-btn-primary db-btn-sm" style={{ marginTop: '0.9rem' }} disabled={saving} onClick={() => void saveSettings()}>
+                                    {saving ? 'Saving…' : 'Save campaign settings'}
+                                </button>
                             </div>
 
                             {preview.length > 0 && (
@@ -363,13 +439,61 @@ export default function AdminCampaignsPage() {
                                 {(detail.participants ?? []).length === 0 ? <p style={{ color: '#64748b', fontSize: '0.85rem' }}>No participants yet.</p> : (
                                     <div className="db-table-wrapper" style={{ marginTop: '0.75rem' }}>
                                         <table className="db-table">
-                                            <thead><tr><th>Content</th><th>Status</th><th>Owner</th></tr></thead>
+                                            <thead><tr><th>Content</th><th>Status</th><th>Owner</th><th /></tr></thead>
                                             <tbody>
                                                 {(detail.participants ?? []).map((participant) => (
                                                     <tr key={participant.id}>
                                                         <td style={{ fontWeight: 700 }}>{participant.promotionalItem?.title ?? 'Content'}</td>
                                                         <td><StatusBadge status={participant.status} /></td>
-                                                        <td>{participant.businessId ?? participant.brandId ?? '—'}</td>
+                                                        <td style={{ fontSize: '0.8rem' }}>
+                                                            {participant.business?.name ?? participant.brand?.name ?? '—'}
+                                                            <div className="db-help" style={{ marginTop: '0.1rem' }}>
+                                                                {participant.business
+                                                                    ? [participant.business.ownerName, participant.business.contactEmail].filter(Boolean).join(' · ') || 'Business'
+                                                                    : participant.brand
+                                                                        ? 'Brand'
+                                                                        : 'Unassigned'}
+                                                            </div>
+                                                        </td>
+                                                        <td style={{ whiteSpace: 'nowrap' }}>
+                                                            {participant.status !== 'paused' && participant.status !== 'removed' && (
+                                                                <button
+                                                                    className="db-btn db-btn-ghost"
+                                                                    style={{ fontSize: '0.7rem' }}
+                                                                    onClick={async () => {
+                                                                        if (!selectedId) return
+                                                                        await adminApi.campaigns.updateParticipant(selectedId, participant.id, { status: 'paused', notes: 'Paused by admin' })
+                                                                        await loadDetail(selectedId)
+                                                                    }}
+                                                                >
+                                                                    Pause
+                                                                </button>
+                                                            )}
+                                                            {participant.status === 'paused' && (
+                                                                <button
+                                                                    className="db-btn db-btn-ghost"
+                                                                    style={{ fontSize: '0.7rem' }}
+                                                                    onClick={async () => {
+                                                                        if (!selectedId) return
+                                                                        await adminApi.campaigns.updateParticipant(selectedId, participant.id, { status: 'included' })
+                                                                        await loadDetail(selectedId)
+                                                                    }}
+                                                                >
+                                                                    Resume
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                className="db-btn db-btn-ghost"
+                                                                style={{ fontSize: '0.7rem', color: '#b91c1c' }}
+                                                                onClick={async () => {
+                                                                    if (!selectedId || !window.confirm('Remove this content from the campaign?')) return
+                                                                    await adminApi.campaigns.removeParticipant(selectedId, participant.id)
+                                                                    await loadDetail(selectedId)
+                                                                }}
+                                                            >
+                                                                Remove
+                                                            </button>
+                                                        </td>
                                                     </tr>
                                                 ))}
                                             </tbody>

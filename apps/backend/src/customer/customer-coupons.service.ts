@@ -275,7 +275,6 @@ export class CustomerCouponsService {
               : undefined,
             customerId: profile.analyticsOptIn ? profile.id : null,
             promotionalItemId: item.id,
-            offerId: item.legacyOfferId ?? null,
             businessId: item.businessId ?? null,
             sessionId: dto.sessionId ?? null,
             consentState: profile.analyticsOptIn

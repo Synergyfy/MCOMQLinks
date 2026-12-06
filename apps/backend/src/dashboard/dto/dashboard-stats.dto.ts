@@ -1,113 +1,117 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-export class LiveOfferDto {
-  @ApiProperty({ example: 'offer-123' })
+export class LivePromotionDto {
+  @ApiProperty()
   id: string;
 
-  @ApiProperty({ example: "Bella's Boutique" })
-  businessName: string;
+  @ApiProperty()
+  title: string;
 
-  @ApiProperty({ example: '20% Off Coffee' })
-  headline: string;
-
-  @ApiProperty({ example: 'Get 20% off your next coffee scan' })
+  @ApiProperty()
   description: string;
 
-  @ApiProperty({
-    example: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93',
-  })
-  imageUrl: string;
+  @ApiProperty({ nullable: true })
+  imageUrl: string | null;
 
-  @ApiProperty({ example: { scans: 120, claims: 45 } })
-  performance: {
-    scans: number;
-    claims: number;
-  };
+  @ApiProperty()
+  itemType: string;
 
-  @ApiProperty({ example: 5 })
-  activeViewers: number;
+  @ApiProperty()
+  status: string;
 
-  @ApiProperty({ example: '2026-03-09T00:00:00Z' })
+  @ApiProperty()
   startDate: string;
 
-  @ApiProperty({ example: '2026-12-31T23:59:59Z' })
-  endDate: string;
+  @ApiProperty({ nullable: true })
+  endDate: string | null;
 
-  @ApiProperty({ example: 'Save to Phone' })
-  ctaLabel: string;
+  @ApiProperty({ nullable: true })
+  price: number | null;
 
-  @ApiProperty({ example: 'claim' })
-  ctaType: string;
+  @ApiProperty({ nullable: true })
+  originalPrice: number | null;
 
-  @ApiProperty({ example: 'https://example.com/click' })
-  leadDestination: string;
-
-  @ApiProperty({ example: 'SAVE10', nullable: true })
-  redemptionCode?: string | null;
-
-  @ApiProperty({ example: 'image' })
-  mediaType: string;
-
-  @ApiProperty({ example: 'approved' })
-  status: string;
+  @ApiProperty({ nullable: true })
+  couponCode: string | null;
 }
 
 export class QuickActionDto {
-  @ApiProperty({ example: 'Create Offer' })
+  @ApiProperty()
   label: string;
 
-  @ApiProperty({ example: '/dashboard/offers' })
+  @ApiProperty()
   link: string;
 
   @ApiProperty({ example: 'primary' })
   type: 'primary' | 'ghost';
 
-  @ApiProperty({ example: 'plus' })
+  @ApiProperty({ required: false })
   icon?: string;
 }
 
 export class DashboardStatsDto {
-  @ApiProperty({ example: 1250, description: 'Total number of scans' })
-  totalScans: number;
+  @ApiProperty()
+  impressions: number;
 
-  @ApiProperty({ example: 450, description: 'Total number of claims' })
-  totalClaims: number;
+  @ApiProperty()
+  views: number;
 
-  @ApiProperty({ example: 320, description: 'Total number of redemptions' })
-  totalRedemptions: number;
+  @ApiProperty()
+  clicks: number;
 
-  @ApiProperty({
-    example: 36,
-    description: 'Percentage increase in engagement',
-  })
-  engagementGrowth: number;
+  @ApiProperty()
+  leads: number;
 
-  @ApiProperty({
-    example: 12.5,
-    description: 'Conversion rate from scans to claims',
-  })
-  conversionRate: number;
+  @ApiProperty()
+  redemptions: number;
 
-  @ApiProperty({ example: 3, description: 'Number of currently active offers' })
-  activeOffers: number;
+  @ApiProperty()
+  conversions: number;
 
-  @ApiProperty({ type: LiveOfferDto, nullable: true })
-  liveOffer?: LiveOfferDto;
+  @ApiProperty()
+  conversionValueCents: number;
+
+  @ApiProperty()
+  activePromotions: number;
+
+  @ApiProperty()
+  pendingPromotions: number;
+
+  @ApiProperty()
+  groupCount: number;
+
+  @ApiProperty()
+  campaignCount: number;
+
+  @ApiProperty()
+  qrCodeCount: number;
+
+  @ApiProperty({ nullable: true })
+  highStreet: { id: string; name: string; slug: string } | null;
+
+  @ApiProperty({ nullable: true })
+  rotator: {
+    id: string;
+    slug: string;
+    name: string;
+    status: string;
+    strategy: string;
+  } | null;
+
+  @ApiProperty({ type: LivePromotionDto, nullable: true })
+  livePromotion: LivePromotionDto | null;
 
   @ApiProperty({ type: [QuickActionDto] })
   quickActions: QuickActionDto[];
 }
 
 export class RecentActivityDto {
-  @ApiProperty({ example: '2026-03-09T10:00:00Z' })
+  @ApiProperty()
   timestamp: string;
 
-  @ApiProperty({
-    example: 'New Scan',
-    enum: ['New Scan', 'Offer Claimed', 'Voucher Redeemed'],
-  })
+  @ApiProperty()
   type: string;
 
-  @ApiProperty({ example: 'User scanned "Summer Sale" at Main Street Shop' })
+  @ApiProperty()
   description: string;
 }

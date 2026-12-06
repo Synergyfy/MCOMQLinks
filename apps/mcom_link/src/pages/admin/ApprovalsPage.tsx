@@ -130,6 +130,16 @@ export default function ApprovalsPage() {
         }
     }
 
+    const archive = async (item: PromotionalItem) => {
+        if (!window.confirm(`Archive "${item.title}"? It will stop appearing in rotators.`)) return
+        try {
+            await adminApi.promotions.archive(item.id, 'Archived by admin')
+            await load()
+        } catch (e) {
+            setError((e as Error).message)
+        }
+    }
+
     return (
         <AdminLayout title="Approvals">
             <div className="db-card" style={{ marginBottom: '1.5rem' }}>
@@ -218,6 +228,7 @@ export default function ApprovalsPage() {
                                     ) : (
                                         <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem' }} onClick={() => void pause(item)}>Pause</button>
                                     )}
+                                    <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem', color: '#b91c1c' }} onClick={() => void archive(item)}>Archive</button>
                                 </div>
                             </div>
                         </div>

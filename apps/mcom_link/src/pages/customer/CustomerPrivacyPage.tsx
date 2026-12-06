@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import CustomerLayout from '../../components/CustomerLayout'
 import { customerApi } from '../../api/customer'
 import { getConsentChoice, setConsentChoice } from '../../api/tracking'
+import { clearSession } from '../../api/session'
 
 export default function CustomerPrivacyPage() {
     const [consent, setConsent] = useState<any>(null)
@@ -38,8 +39,7 @@ export default function CustomerPrivacyPage() {
         setError(null)
         try {
             await customerApi.deleteAccount(confirm)
-            localStorage.removeItem('access_token')
-            localStorage.removeItem('user')
+            clearSession()
             setMessage('Your account has been deleted. Aggregate reporting remains anonymous.')
             window.location.href = '/'
         } catch (err: any) {

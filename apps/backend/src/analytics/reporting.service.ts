@@ -385,16 +385,25 @@ export class ReportingService {
       }
     }
 
+    const breakdownRows = Array.from(map.values()).sort(
+      (a, b) =>
+        b.impressions +
+        b.clicks +
+        b.leads +
+        b.conversions -
+        (a.impressions + a.clicks + a.leads + a.conversions),
+    );
+    const labels = await this.dimensionLabels(
+      dimension,
+      breakdownRows.map((row) => row.id),
+    );
+
     return {
       dimension,
-      rows: Array.from(map.values()).sort(
-        (a, b) =>
-          b.impressions +
-          b.clicks +
-          b.leads +
-          b.conversions -
-          (a.impressions + a.clicks + a.leads + a.conversions),
-      ),
+      rows: breakdownRows.map((row) => ({
+        ...row,
+        label: labels.get(row.id) ?? null,
+      })),
     };
   }
 
@@ -532,12 +541,6 @@ export class ReportingService {
       : null;
     if (dto.leadId && !lead) throw new NotFoundException('Lead not found');
 
-    const offer = dto.offerId
-      ? await this.prisma.offer.findUnique({
-          where: { id: dto.offerId },
-          select: { id: true, businessId: true },
-        })
-      : null;
     const item = dto.promotionalItemId
       ? await this.prisma.promotionalItem.findUnique({
           where: { id: dto.promotionalItemId },
@@ -554,7 +557,6 @@ export class ReportingService {
     const businessId =
       dto.businessId ??
       lead?.businessId ??
-      offer?.businessId ??
       item?.businessId ??
       campaign?.businessId ??
       null;
@@ -567,14 +569,12 @@ export class ReportingService {
           campaignId: dto.campaignId ?? lead?.campaignId ?? null,
           promotionalItemId:
             dto.promotionalItemId ?? lead?.promotionalItemId ?? null,
-          offerId: dto.offerId ?? lead?.offerId ?? null,
           qrCodeId: dto.qrCodeId ?? lead?.qrCodeId ?? null,
           sessionId: null,
           metadata: {
             source: dto.source ?? 'MANUAL',
             valueCents: dto.valueCents ?? null,
           },
-          activityType: null,
         },
         tx,
       );
@@ -585,7 +585,6 @@ export class ReportingService {
           campaignId: dto.campaignId ?? lead?.campaignId ?? null,
           promotionalItemId:
             dto.promotionalItemId ?? lead?.promotionalItemId ?? null,
-          offerId: dto.offerId ?? lead?.offerId ?? null,
           leadId: dto.leadId ?? null,
           qrCodeId: dto.qrCodeId ?? lead?.qrCodeId ?? null,
           trackingEventId: event.trackingEventId,
@@ -638,6 +637,92 @@ export class ReportingService {
   // -------------------------------------------------------------------------
   // Query helpers
   // -------------------------------------------------------------------------
+
+  private async dimensionLabels(
+    dimension: string,
+    ids: string[],
+  ): Promise<Map<string, string>> {
+    const unique = [...new Set(ids)];
+    const labels = new Map<string, string>();
+    if (!unique.length) return labels;
+
+    const add = (rows: Array<{ id: string; label: string | null }>) => {
+      for (const row of rows) {
+        if (row.label) labels.set(row.id, row.label);
+      }
+    };
+
+    switch (dimension) {
+      case 'item': {
+        const rows = await this.prisma.promotionalItem.findMany({
+          where: { id: { in: unique } },
+          select: { id: true, title: true },
+        });
+        add(rows.map((row) => ({ id: row.id, label: row.title })));
+        break;
+      }
+      case 'rotator': {
+        const rows = await this.prisma.rotator.findMany({
+          where: { id: { in: unique } },
+          select: { id: true, name: true },
+        });
+        add(rows.map((row) => ({ id: row.id, label: row.name })));
+        break;
+      }
+      case 'business': {
+        const rows = await this.prisma.businessProfile.findMany({
+          where: { id: { in: unique } },
+          select: { id: true, name: true },
+        });
+        add(rows.map((row) => ({ id: row.id, label: row.name })));
+        break;
+      }
+      case 'highStreet': {
+        const rows = await this.prisma.highStreet.findMany({
+          where: { id: { in: unique } },
+          select: { id: true, name: true },
+        });
+        add(rows.map((row) => ({ id: row.id, label: row.name })));
+        break;
+      }
+      case 'group': {
+        const rows = await this.prisma.group.findMany({
+          where: { id: { in: unique } },
+          select: { id: true, name: true },
+        });
+        add(rows.map((row) => ({ id: row.id, label: row.name })));
+        break;
+      }
+      case 'campaign': {
+        const rows = await this.prisma.campaign.findMany({
+          where: { id: { in: unique } },
+          select: { id: true, name: true },
+        });
+        add(rows.map((row) => ({ id: row.id, label: row.name })));
+        break;
+      }
+      case 'brand': {
+        const rows = await this.prisma.brand.findMany({
+          where: { id: { in: unique } },
+          select: { id: true, name: true },
+        });
+        add(rows.map((row) => ({ id: row.id, label: row.name })));
+        break;
+      }
+      case 'qrCode': {
+        const rows = await this.prisma.qRCode.findMany({
+          where: { id: { in: unique } },
+          select: { id: true, label: true },
+        });
+        add(rows.map((row) => ({ id: row.id, label: row.label })));
+        break;
+      }
+      default:
+        break;
+    }
+
+    return labels;
+  }
 
   private async eventWhere(
     filters: AnalyticsFiltersDto,

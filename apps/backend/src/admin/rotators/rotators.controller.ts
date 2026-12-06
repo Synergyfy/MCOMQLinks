@@ -68,6 +68,14 @@ export class RotatorsController {
     return this.rotators.updateHighStreet(user, id, dto);
   }
 
+  @Post('high-streets/:id/rotator')
+  ensureHighStreetRotator(
+    @GetUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.rotators.ensureHighStreetRotator(user, id);
+  }
+
   @Get('high-streets/:id/eligible-content')
   getEligibleContent(@Param('id') id: string) {
     return this.rotators.getEligibleContent(id);

@@ -36,12 +36,10 @@ import {
 
 const TRACK_TYPES = [
   'IMPRESSION',
-  'SCAN',
-  'VIEW',
+  'QR_SCAN',
+  'OFFER_VIEW',
   'CLICK',
-  'REDIRECT',
-  'CLAIM',
-  'QUICK_CLAIM',
+  'LEAD',
   'REDEMPTION',
 ] as const;
 
@@ -116,7 +114,14 @@ export class CampaignsService {
             promotionalItem: {
               include: { coupon: true, offerDetail: true },
             },
-            business: { select: { id: true, name: true } },
+            business: {
+              select: {
+                id: true,
+                name: true,
+                ownerName: true,
+                contactEmail: true,
+              },
+            },
             brand: { select: { id: true, name: true } },
           },
           orderBy: { createdAt: 'asc' },
@@ -158,6 +163,19 @@ export class CampaignsService {
     const rotatorType = this.rotatorTypeFor(dto.campaignType);
 
     const campaign = await this.prisma.$transaction(async (tx) => {
+      // New group campaigns join the bottom of the group's fallback chain.
+      const groupPriority =
+        dto.campaignType === CAMPAIGN_TYPE.GROUP && dto.groupId
+          ? ((
+              await tx.campaign.aggregate({
+                where: {
+                  groupId: dto.groupId,
+                  campaignType: CAMPAIGN_TYPE.GROUP,
+                },
+                _max: { groupPriority: true },
+              })
+            )._max.groupPriority ?? -1) + 1
+          : 0;
       const created = await tx.campaign.create({
         data: {
           slug,
@@ -167,6 +185,7 @@ export class CampaignsService {
           businessId: dto.businessId,
           brandId: dto.brandId,
           status,
+          groupPriority,
           objective: dto.objective ?? '',
           audience: dto.audience,
           desiredOutcome: dto.desiredOutcome,
@@ -204,6 +223,95 @@ export class CampaignsService {
     });
     this.cache.invalidateAll();
     return this.get(campaign.id);
+  }
+
+  private async orderedGroupCampaignIds(groupId: string) {
+    const campaigns = await this.prisma.campaign.findMany({
+      where: {
+        groupId,
+        campaignType: CAMPAIGN_TYPE.GROUP,
+      },
+      orderBy: [{ groupPriority: 'asc' }, { createdAt: 'desc' }],
+      select: { id: true },
+    });
+    return campaigns.map((campaign) => campaign.id);
+  }
+
+  /**
+   * Persist the group campaign hierarchy. The first id becomes the master
+   * campaign, the remaining ids are its sub-campaigns in fallback order.
+   */
+  async reorderGroupCampaigns(
+    user: AuthenticatedUser,
+    groupId: string,
+    campaignIds: string[],
+  ) {
+    const group = await this.prisma.group.findUnique({
+      where: { id: groupId },
+      select: { id: true },
+    });
+    if (!group) throw new NotFoundException('Group not found');
+
+    const currentIds = await this.orderedGroupCampaignIds(groupId);
+    const uniqueIds = new Set(campaignIds);
+    if (
+      campaignIds.length !== currentIds.length ||
+      uniqueIds.size !== campaignIds.length ||
+      !campaignIds.every((id) => currentIds.includes(id))
+    ) {
+      throw new BadRequestException(
+        'The order must include every campaign in this group exactly once',
+      );
+    }
+
+    await this.prisma.$transaction(
+      campaignIds.map((id, index) =>
+        this.prisma.campaign.update({
+          where: { id },
+          data: { groupPriority: index },
+        }),
+      ),
+    );
+
+    await this.audit.record({
+      actor: user,
+      action: 'admin.group.campaigns_reordered',
+      entityType: 'Group',
+      entityId: groupId,
+      before: { campaignIds: currentIds },
+      after: { campaignIds },
+    });
+    this.cache.invalidateAll();
+    return this.list({ groupId, campaignType: CAMPAIGN_TYPE.GROUP });
+  }
+
+  /** Promote one campaign to master and shift the rest down the chain. */
+  async makeGroupCampaignMaster(
+    user: AuthenticatedUser,
+    groupId: string,
+    campaignId: string,
+  ) {
+    const currentIds = await this.orderedGroupCampaignIds(groupId);
+    if (!currentIds.includes(campaignId)) {
+      throw new NotFoundException('Campaign not found in this group');
+    }
+    const campaignIds = [
+      campaignId,
+      ...currentIds.filter((id) => id !== campaignId),
+    ];
+    const campaigns = await this.reorderGroupCampaigns(
+      user,
+      groupId,
+      campaignIds,
+    );
+    await this.audit.record({
+      actor: user,
+      action: 'admin.group.master_campaign_set',
+      entityType: 'Group',
+      entityId: groupId,
+      after: { campaignId, campaignIds },
+    });
+    return campaigns;
   }
 
   async update(user: AuthenticatedUser, id: string, dto: UpdateCampaignDto) {
@@ -1298,27 +1406,30 @@ export class CampaignsService {
 
   async performance(campaignId: string) {
     const campaign = await this.requireCampaign(campaignId);
-    const rows = await this.prisma.activity.groupBy({
-      by: ['type'],
+    const rows = await this.prisma.trackingEvent.groupBy({
+      by: ['eventType'],
       where: {
         campaignId,
-        type: { in: TRACK_TYPES as unknown as string[] },
+        eventType: { in: TRACK_TYPES as unknown as string[] },
       },
       _count: { _all: true },
     });
     const total = (types: string[]) =>
       rows
-        .filter((row) => types.includes(row.type))
+        .filter((row) => types.includes(row.eventType))
         .reduce((sum, row) => sum + row._count._all, 0);
 
     return {
       campaignId,
       campaignName: campaign.name,
-      impressions: total(['IMPRESSION', 'SCAN']),
-      views: total(['VIEW']),
-      clicks: total(['CLICK', 'REDIRECT']),
-      claims: total(['CLAIM', 'QUICK_CLAIM', 'REDEMPTION']),
-      byType: rows.map((row) => ({ type: row.type, count: row._count._all })),
+      impressions: total(['IMPRESSION', 'QR_SCAN']),
+      views: total(['OFFER_VIEW']),
+      clicks: total(['CLICK']),
+      claims: total(['LEAD', 'REDEMPTION']),
+      byType: rows.map((row) => ({
+        type: row.eventType,
+        count: row._count._all,
+      })),
     };
   }
 
@@ -1575,8 +1686,47 @@ export class CampaignsService {
       }),
     ]);
 
+    const campaignIds = owned.map((campaign) => campaign.id);
+    const performanceRows = campaignIds.length
+      ? await this.prisma.trackingEvent.groupBy({
+          by: ['campaignId', 'eventType'],
+          where: { campaignId: { in: campaignIds } },
+          _count: { _all: true },
+        })
+      : [];
+    const performanceByCampaign = new Map<
+      string,
+      { impressions: number; views: number; clicks: number; leads: number }
+    >();
+    for (const row of performanceRows) {
+      if (!row.campaignId) continue;
+      const entry = performanceByCampaign.get(row.campaignId) ?? {
+        impressions: 0,
+        views: 0,
+        clicks: 0,
+        leads: 0,
+      };
+      if (row.eventType === 'IMPRESSION' || row.eventType === 'QR_SCAN') {
+        entry.impressions += row._count._all;
+      }
+      if (row.eventType === 'OFFER_VIEW') entry.views += row._count._all;
+      if (row.eventType === 'CLICK') entry.clicks += row._count._all;
+      if (row.eventType === 'LEAD' || row.eventType === 'REDEMPTION') {
+        entry.leads += row._count._all;
+      }
+      performanceByCampaign.set(row.campaignId, entry);
+    }
+
     return {
-      businessCampaigns: owned,
+      businessCampaigns: owned.map((campaign) => ({
+        ...campaign,
+        performance: performanceByCampaign.get(campaign.id) ?? {
+          impressions: 0,
+          views: 0,
+          clicks: 0,
+          leads: 0,
+        },
+      })),
       groupParticipations: participations.map((participant) => ({
         participantId: participant.id,
         status: participant.status,

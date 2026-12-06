@@ -52,7 +52,7 @@ export class GroupsService {
             campaignType: CAMPAIGN_TYPE.GROUP,
             status: { in: ['active', 'scheduled', 'paused'] },
           },
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ groupPriority: 'asc' }, { createdAt: 'desc' }],
           take: 1,
           include: {
             rotators: {
@@ -93,6 +93,44 @@ export class GroupsService {
     });
   }
 
+  async listPublic() {
+    const groups = await this.prisma.group.findMany({
+      where: { status: GROUP_STATUS.ACTIVE },
+      include: {
+        highStreet: { select: { id: true, name: true, slug: true } },
+        _count: { select: { memberships: true } },
+        campaigns: {
+          where: {
+            campaignType: CAMPAIGN_TYPE.GROUP,
+            status: { in: ['active', 'scheduled'] },
+          },
+          orderBy: [{ groupPriority: 'asc' }, { createdAt: 'desc' }],
+          take: 1,
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            status: true,
+            startDate: true,
+            endDate: true,
+          },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    return groups.map((group) => ({
+      id: group.id,
+      slug: group.slug,
+      name: group.name,
+      description: group.description,
+      imageUrl: group.imageUrl,
+      highStreet: group.highStreet,
+      memberCount: group._count.memberships,
+      campaign: group.campaigns[0] ?? null,
+    }));
+  }
+
   async get(id: string) {
     const group = await this.prisma.group.findUnique({
       where: { id },
@@ -114,7 +152,7 @@ export class GroupsService {
         },
         campaigns: {
           where: { campaignType: CAMPAIGN_TYPE.GROUP },
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ groupPriority: 'asc' }, { createdAt: 'desc' }],
           include: {
             targets: true,
             rotators: {

@@ -323,11 +323,13 @@ export class RotatorService {
     return definition;
   }
 
-  async getGroupDefinition(
-    idOrSlug: string,
-  ): Promise<RotatorDefinition | null> {
-    const cacheKey = `group:${idOrSlug}`;
-    const cached = this.cache.get(cacheKey);
+  /**
+   * Load the group's campaign hierarchy. The master campaign (lowest
+   * groupPriority) is first; subsequent campaigns are fallbacks in order.
+   */
+  async getGroupDefinitions(idOrSlug: string): Promise<RotatorDefinition[]> {
+    const cacheKey = `group-chain:${idOrSlug}`;
+    const cached = this.cache.get<RotatorDefinition[]>(cacheKey);
     if (cached) return cached;
 
     const group = await this.prisma.group.findFirst({
@@ -339,8 +341,7 @@ export class RotatorService {
             campaignType: CAMPAIGN_TYPE.GROUP,
             status: { in: PUBLIC_CAMPAIGN_STATUSES as unknown as string[] },
           },
-          orderBy: { createdAt: 'desc' },
-          take: 1,
+          orderBy: [{ groupPriority: 'asc' }, { createdAt: 'desc' }],
           include: {
             rotators: {
               take: 1,
@@ -350,23 +351,34 @@ export class RotatorService {
         },
       },
     });
-    if (!group) return null;
+    if (!group) return [];
 
-    const [memberships, rotator] = await Promise.all([
-      this.prisma.groupMembership.findMany({
-        where: { groupId: group.id, status: 'active' },
-        select: { businessId: true },
-      }),
-      Promise.resolve(group.campaigns[0]?.rotators[0] ?? null),
-    ]);
+    const memberships = await this.prisma.groupMembership.findMany({
+      where: { groupId: group.id, status: 'active' },
+      select: { businessId: true },
+    });
+    const memberBusinessIds = memberships.map((row) => row.businessId);
 
-    const definition = this.buildGroupDefinition(
-      group,
-      rotator ?? undefined,
-      memberships.map((row) => row.businessId),
+    const definitions = group.campaigns.map((campaign) =>
+      this.buildGroupDefinition(
+        { ...group, campaigns: [campaign] },
+        campaign.rotators[0] ?? undefined,
+        memberBusinessIds,
+      ),
     );
-    this.cacheDefinition(cacheKey, definition);
-    return definition;
+
+    this.cache.set(cacheKey, definitions);
+    if (definitions[0]) {
+      this.cache.set(`group:${idOrSlug}`, definitions[0]);
+    }
+    return definitions;
+  }
+
+  async getGroupDefinition(
+    idOrSlug: string,
+  ): Promise<RotatorDefinition | null> {
+    const [definition] = await this.getGroupDefinitions(idOrSlug);
+    return definition ?? null;
   }
 
   async getCampaignDefinition(
@@ -502,11 +514,24 @@ export class RotatorService {
     idOrSlug: string,
     options: { now?: Date } = {},
   ): Promise<PublicRotatorExperience> {
-    const definition = await this.getGroupDefinition(idOrSlug);
-    if (!definition) {
+    const definitions = await this.getGroupDefinitions(idOrSlug);
+    if (definitions.length === 0) {
       return this.emptyPublicExperience('GROUP', this.defaultFallback());
     }
-    return this.getExperienceForDefinition(definition, options.now);
+
+    let fallbackExperience: PublicRotatorExperience | null = null;
+    for (const definition of definitions) {
+      const experience = await this.getExperienceForDefinition(
+        definition,
+        options.now,
+      );
+      if (experience.items.length > 0) return experience;
+      if (!fallbackExperience) fallbackExperience = experience;
+    }
+    return (
+      fallbackExperience ??
+      this.emptyPublicExperience('GROUP', this.defaultFallback())
+    );
   }
 
   async getCampaignExperience(
@@ -598,11 +623,23 @@ export class RotatorService {
     idOrSlug: string,
     options: SelectionOptions = {},
   ): Promise<PublicRotatorNextResult> {
-    const definition = await this.getGroupDefinition(idOrSlug);
-    if (!definition) {
+    const definitions = await this.getGroupDefinitions(idOrSlug);
+    if (definitions.length === 0) {
       return this.fallbackPublicNext('GROUP', this.defaultFallback());
     }
-    return this.getNextForDefinition(definition, options);
+
+    // Walk the master → sub-campaign chain. A campaign is skipped when it is
+    // paused/inactive, outside its date window, or has no eligible promotion.
+    let fallbackResult: PublicRotatorNextResult | null = null;
+    for (const definition of definitions) {
+      const result = await this.getNextForDefinition(definition, options);
+      if (!this.isFallbackPublicItem(result.item)) return result;
+      if (!fallbackResult) fallbackResult = result;
+    }
+    return (
+      fallbackResult ??
+      this.fallbackPublicNext('GROUP', this.defaultFallback())
+    );
   }
 
   async getCampaignNext(
@@ -911,19 +948,12 @@ export class RotatorService {
         },
       });
 
-      if (selected.content.legacyOfferId) {
-        await tx.offer.update({
-          where: { id: selected.content.legacyOfferId },
-          data: { scans: { increment: 1 } },
-        });
-      }
-
+      const attribution = this.tracking.attributionContext(
+        tracking?.attributionToken,
+      );
       await this.tracking.record(
         {
           eventType: 'IMPRESSION',
-          activityType: 'IMPRESSION',
-          activityDescription: `Rotator impression: ${definition.context.name}`,
-          offerId: selected.content.legacyOfferId,
           businessId: selected.businessId,
           highStreetId: definition.highStreet?.id ?? null,
           rotatorId: rotator.id,
@@ -932,10 +962,10 @@ export class RotatorService {
           groupId: definition.group?.id ?? null,
           campaignId: definition.campaign?.id ?? selected.campaignId,
           brandId: definition.brand?.id ?? selected.brandId,
-          sessionId: tracking?.sessionId ?? null,
-          visitorId: tracking?.visitorId ?? 'Anonymous',
+          sessionId: tracking?.sessionId ?? attribution.sessionId,
+          qrCodeId: attribution.qrCodeId,
+          dynamicLinkId: attribution.dynamicLinkId,
           device: tracking?.device ?? 'Unknown',
-          interestScore: 'low',
         },
         tx,
       );
@@ -1064,7 +1094,7 @@ export class RotatorService {
   }
 
   /**
-   * Legacy claim/engagement pages use `/r/:contextId/track/...`. The context
+   * Public engagement pages use the rotator context id. The context
    * may now be a High Street, group, business campaign or brand, so resolve it
    * without leaking one arrangement into another.
    */
@@ -1076,22 +1106,24 @@ export class RotatorService {
   ) {
     const definition =
       (await this.getDefinition(idOrSlug)) ??
-      (await this.getGroupDefinition(idOrSlug)) ??
+      (await this.findGroupDefinitionForItem(idOrSlug, itemOrOfferId)) ??
       (await this.getCampaignDefinition(idOrSlug, CAMPAIGN_TYPE.BUSINESS)) ??
       (await this.getCampaignDefinition(idOrSlug, CAMPAIGN_TYPE.BRAND)) ??
       (await this.getBrandDefinition(idOrSlug));
     return this.recordAction(definition, itemOrOfferId, rawType, context);
   }
 
-  trackGroupAction(
+  async trackGroupAction(
     idOrSlug: string,
     itemOrOfferId: string,
     rawType: string,
     context: RotatorTrackingContext = {},
   ) {
-    return this.getGroupDefinition(idOrSlug).then((definition) =>
-      this.recordAction(definition, itemOrOfferId, rawType, context),
+    const definition = await this.findGroupDefinitionForItem(
+      idOrSlug,
+      itemOrOfferId,
     );
+    return this.recordAction(definition, itemOrOfferId, rawType, context);
   }
 
   trackCampaignAction(
@@ -1123,7 +1155,7 @@ export class RotatorService {
     itemOrOfferId: string,
     rawType: string,
     context: RotatorTrackingContext = {},
-  ): Promise<{ id: string; type: string; offerId: string | null }> {
+  ): Promise<{ id: string; type: string; promotionalItemId: string | null }> {
     const type = rawType.toUpperCase();
     if (!TRACK_TYPES.has(type)) {
       throw new BadRequestException(
@@ -1147,85 +1179,41 @@ export class RotatorService {
     const item = definition
       ? this.findItem(definition, itemOrOfferId)
       : null;
-    const legacyOffer = item
-      ? null
-      : await this.prisma.offer.findUnique({
-          where: { id: itemOrOfferId },
-          select: { id: true, businessId: true },
-        });
+    if (!item) {
+      throw new BadRequestException('Rotator item not found');
+    }
 
     const metadata = this.trackingMetadata(type, context);
-    const legacyOfferId = item?.content.legacyOfferId ?? legacyOffer?.id ?? null;
-    const businessId =
-      item?.businessId ?? legacyOffer?.businessId ?? null;
 
     const activity = await this.prisma.$transaction(async (tx) => {
-      if (item) {
-        if (type === 'IMPRESSION' || type === 'SCAN') {
-          await tx.rotatorItem.update({
-            where: { id: item.id },
-            data: { deliveredCount: { increment: 1 } },
-          });
-          if (legacyOfferId) {
-            await tx.offer.update({
-              where: { id: legacyOfferId },
-              data: { scans: { increment: 1 } },
-            });
-          }
-        }
+      if (type === 'IMPRESSION' || type === 'SCAN') {
+        await tx.rotatorItem.update({
+          where: { id: item.id },
+          data: { deliveredCount: { increment: 1 } },
+        });
+      }
 
-        if (type === 'CLAIM' || type === 'QUICK_CLAIM' || type === 'REDEMPTION') {
-          await tx.rotatorItem.update({
-            where: { id: item.id },
-            data: { claimCount: { increment: 1 } },
-          });
-          if (legacyOfferId) {
-            await tx.offer.update({
-              where: { id: legacyOfferId },
-              data: { claims: { increment: 1 } },
-            });
-          }
-        }
-      } else if (legacyOfferId) {
-        // Defensive legacy path for an offer not attached to a rotator.
-        if (type === 'IMPRESSION' || type === 'SCAN') {
-          await tx.offer.update({
-            where: { id: legacyOfferId },
-            data: { scans: { increment: 1 } },
-          });
-        }
-        if (
-          type === 'CLAIM' ||
-          type === 'QUICK_CLAIM' ||
-          type === 'REDEMPTION'
-        ) {
-          await tx.offer.update({
-            where: { id: legacyOfferId },
-            data: { claims: { increment: 1 } },
-          });
-        }
+      if (type === 'CLAIM' || type === 'QUICK_CLAIM' || type === 'REDEMPTION') {
+        await tx.rotatorItem.update({
+          where: { id: item.id },
+          data: { claimCount: { increment: 1 } },
+        });
       }
 
       return this.tracking.record(
         {
           eventType: this.tracking.normalizeType(type),
-          activityType: type,
-          activityDescription: this.activityDescription(type, definition, item),
-          offerId: legacyOfferId,
-          businessId,
+          businessId: item.businessId,
           highStreetId: definition?.highStreet?.id ?? null,
           rotatorId: definition?.rotator?.id ?? null,
-          rotatorItemId: item?.id ?? null,
-          promotionalItemId: item?.promotionalItemId ?? null,
+          rotatorItemId: item.id,
+          promotionalItemId: item.promotionalItemId,
           groupId: definition?.group?.id ?? null,
           campaignId:
-            definition?.campaign?.id ?? item?.campaignId ?? null,
-          brandId: definition?.brand?.id ?? item?.brandId ?? null,
+            definition?.campaign?.id ?? item.campaignId ?? null,
+          brandId: definition?.brand?.id ?? item.brandId ?? null,
           sessionId: context.sessionId ?? null,
-          visitorId: context.visitorId ?? 'Anonymous',
           device: context.device ?? 'Unknown',
-          interestScore:
-            type === 'IMPRESSION' || type === 'SCAN' ? 'low' : 'high',
           metadata: this.parseJson<Record<string, unknown>>(metadata) ?? undefined,
         },
         tx,
@@ -1235,7 +1223,7 @@ export class RotatorService {
     return {
       id: activity.id,
       type: activity.eventType,
-      offerId: activity.offerId ?? legacyOfferId,
+      promotionalItemId: activity.promotionalItemId,
     };
   }
 
@@ -1303,18 +1291,12 @@ export class RotatorService {
           if (advanced.count === 0) throw new RetrySelectionError();
         }
 
-        if (item.content.legacyOfferId) {
-          await tx.offer.update({
-            where: { id: item.content.legacyOfferId },
-            data: { scans: { increment: 1 } },
-          });
-        }
-
-        await tx.activity.create({
-          data: {
-            type: 'IMPRESSION',
-            description: `Rotator impression: ${definition.context.name}`,
-            offerId: item.content.legacyOfferId,
+        const attribution = this.tracking.attributionContext(
+          tracking?.attributionToken,
+        );
+        await this.tracking.record(
+          {
+            eventType: 'IMPRESSION',
             businessId: item.businessId,
             highStreetId: definition.highStreet?.id ?? null,
             rotatorId: rotator.id,
@@ -1323,12 +1305,13 @@ export class RotatorService {
             groupId: definition.group?.id ?? null,
             campaignId: definition.campaign?.id ?? item.campaignId,
             brandId: definition.brand?.id ?? item.brandId,
-            sessionId: tracking?.sessionId ?? null,
-            visitorId: tracking?.visitorId ?? 'Anonymous',
+            sessionId: tracking?.sessionId ?? attribution.sessionId,
+            qrCodeId: attribution.qrCodeId,
+            dynamicLinkId: attribution.dynamicLinkId,
             device: tracking?.device ?? 'Unknown',
-            interestScore: 'low',
           },
-        });
+          tx,
+        );
       });
       return true;
     } catch (error) {
@@ -2046,7 +2029,6 @@ export class RotatorService {
         status: item.promotionalItem.status,
         startDate: item.promotionalItem.startDate,
         endDate: item.promotionalItem.endDate,
-        legacyOfferId: item.promotionalItem.legacyOfferId,
         couponCode: item.promotionalItem.coupon?.code ?? null,
       },
       business: item.business ? this.mapBusiness(item.business) : null,
@@ -2118,7 +2100,6 @@ export class RotatorService {
     return {
       rotatorItemId: item.id,
       promotionalItemId: item.promotionalItemId,
-      offerId: item.content.legacyOfferId,
       businessId: item.businessId,
       businessName: owner?.name ?? 'MCOMLINKS',
       businessLogoUrl: owner?.logoUrl ?? null,
@@ -2177,10 +2158,27 @@ export class RotatorService {
       definition.items.find(
         (item) =>
           item.id === itemOrOfferId ||
-          item.promotionalItemId === itemOrOfferId ||
-          item.content.legacyOfferId === itemOrOfferId,
+          item.promotionalItemId === itemOrOfferId,
       ) ?? null
     );
+  }
+
+  private async findGroupDefinitionForItem(
+    idOrSlug: string,
+    itemOrOfferId: string,
+  ): Promise<RotatorDefinition | null> {
+    const definitions = await this.getGroupDefinitions(idOrSlug);
+    return (
+      definitions.find((definition) =>
+        this.findItem(definition, itemOrOfferId),
+      ) ??
+      definitions[0] ??
+      null
+    );
+  }
+
+  private isFallbackPublicItem(item: PublicRotatorItem): boolean {
+    return item.rotatorItemId.startsWith('fallback');
   }
 
   // -------------------------------------------------------------------------
@@ -2243,7 +2241,6 @@ export class RotatorService {
       return {
         rotatorItemId: 'fallback-link',
         promotionalItemId: 'fallback-link',
-        offerId: null,
         businessId: 'mcomlinks',
         businessName: 'MCOMLINKS',
         businessLogoUrl: null,
@@ -2272,7 +2269,6 @@ export class RotatorService {
     return {
       rotatorItemId: 'fallback-branded',
       promotionalItemId: 'fallback-branded',
-      offerId: null,
       businessId: 'mcomlinks',
       businessName: 'MCOMLINKS',
       businessLogoUrl: null,
@@ -2384,20 +2380,6 @@ export class RotatorService {
       return null;
     }
     return JSON.stringify(payload);
-  }
-
-  private activityDescription(
-    type: string,
-    definition: RotatorDefinition | null,
-    item: RotatorItemDefinition | null,
-  ): string {
-    if (type === 'QUICK_CLAIM') {
-      return `Lead captured for ${item?.content.title ?? 'offer'}`;
-    }
-    if (type === 'IMPRESSION') {
-      return `Rotator impression: ${definition?.context.name ?? 'unknown'}`;
-    }
-    return `${type} event at ${definition?.context.name ?? 'unknown'}`;
   }
 
   private parseJson<T>(value?: string | null): T | null {

@@ -15,8 +15,15 @@ describe('AppController', () => {
   });
 
   describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+    it('returns the service link payload', () => {
+      const result = appController.getHello();
+      expect(result).toEqual(
+        expect.objectContaining({
+          id: '1',
+          url: 'https://mcom.com',
+          title: 'Mcom',
+        }),
+      );
     });
   });
 });

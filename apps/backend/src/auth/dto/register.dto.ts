@@ -37,7 +37,7 @@ export class RegisterDto {
   @MinLength(6)
   password: string;
 
-  // Public self-registration is BUSINESS only. ADMIN/AGENT accounts must be provisioned
+  // Public self-registration is BUSINESS only. ADMIN accounts must be provisioned
   // by the system (admin onboarding / agent onboarding) to prevent privilege escalation.
   @ApiPropertyOptional({
     example: 'BUSINESS',

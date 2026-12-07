@@ -4,6 +4,7 @@ import {
   Get,
   Post,
   Body,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -16,7 +17,9 @@ import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 // CSRF state store — short-lived, in-memory (single-instance dev).
 // Each entry expires after 10 minutes and is removed once consumed.
 const STATE_TTL_MS = 10 * 60 * 1000;
-const stateStore = new Map<string, number>();
+type SsoIntent = 'business' | 'customer';
+type StateEntry = { expiresAt: number; intent: SsoIntent };
+const stateStore = new Map<string, StateEntry>();
 
 @ApiTags('Central Hub SSO')
 @Controller('auth/mcom')
@@ -25,27 +28,37 @@ export class McomSsoController {
 
   @Get('login')
   @ApiOperation({
-    summary: 'Begin Central Hub OAuth flow. Returns the authorize URL.',
+    summary:
+      'Begin Central Hub OAuth flow. Returns the authorize URL. Pass intent=customer for the optional customer surface.',
   })
-  login() {
+  login(@Query('intent') rawIntent?: string) {
+    const intent: SsoIntent =
+      rawIntent === 'customer' ? 'customer' : 'business';
     const state = crypto.randomBytes(32).toString('hex');
-    stateStore.set(state, Date.now() + STATE_TTL_MS);
+    stateStore.set(state, {
+      expiresAt: Date.now() + STATE_TTL_MS,
+      intent,
+    });
     const authorizeUrl = this.central.buildAuthorizeUrl(state);
-    return { authorizeUrl, state };
+    return { authorizeUrl, state, intent };
   }
 
   @Post('callback')
   @ApiOperation({ summary: 'Exchange authorization code and log the user in' })
   async callback(@Body() dto: McomCallbackDto) {
-    const expiresAt = stateStore.get(dto.state);
-    if (!expiresAt || expiresAt < Date.now()) {
+    const entry = stateStore.get(dto.state);
+    if (!entry || entry.expiresAt < Date.now()) {
       throw new BadRequestException('Invalid or expired state token');
     }
     stateStore.delete(dto.state);
 
     const tokenSet = await this.central.exchangeCode(dto.code);
     const userInfo = await this.central.fetchUserInfo(tokenSet.accessToken);
-    return this.central.linkUserFromCentral(userInfo, tokenSet);
+    return this.central.linkUserFromCentral(
+      userInfo,
+      tokenSet,
+      entry.intent,
+    );
   }
 
   @ApiBearerAuth()
@@ -58,7 +71,10 @@ export class McomSsoController {
     const accessToken = await this.central.getValidCentralToken(req.user.id);
     const userInfo = await this.central.fetchUserInfo(accessToken);
 
-    await this.central.syncPermissions(req.user.id, userInfo.permissions);
+    const permissions = await this.central.syncPermissions(
+      req.user.id,
+      userInfo.permissions,
+    );
 
     return {
       mcomUserId: userInfo.sub,
@@ -66,8 +82,18 @@ export class McomSsoController {
       role: userInfo.role,
       membershipLevel: userInfo.membershipLevel,
       membershipStatus: userInfo.membershipStatus,
-      permissions: userInfo.permissions,
+      permissions,
       packages: userInfo.packages,
     };
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Get('profile-url')
+  @ApiOperation({
+    summary: 'Return the Central Hub profile editor URL for the signed-in role',
+  })
+  profileUrl(@Req() req: any) {
+    return { url: this.central.profileEditUrl(req.user?.role) };
   }
 }

@@ -1,156 +1,214 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { BusinessScopeService } from '../common/business-scope.service';
 import {
   DashboardStatsDto,
   RecentActivityDto,
-  QuickActionDto,
 } from './dto/dashboard-stats.dto';
-import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scope: BusinessScopeService,
+  ) {}
 
   async getStats(userId: string): Promise<DashboardStatsDto> {
-    const quickActions: QuickActionDto[] = [
-      {
-        label: 'Create New Offer',
-        link: '/dashboard/offers',
-        type: 'primary',
-        icon: 'plus',
-      },
-      {
-        label: 'View Performance',
-        link: '/dashboard/analytics',
-        type: 'ghost',
-      },
-      {
-        label: 'Contact James (Agent)',
-        link: '/dashboard/support',
-        type: 'ghost',
-      },
-    ];
-
-    const businessName = await this.getBusinessName(userId);
-
-    const totalScans = await this.prisma.activity.count({
-      where: { type: 'SCAN', offer: { businessName } },
-    });
-    const totalClaims = await this.prisma.activity.count({
-      where: { type: 'CLAIM', offer: { businessName } },
-    });
-    const totalRedemptions = await this.prisma.activity.count({
-      where: { type: 'REDEMPTION', offer: { businessName } },
-    });
-
-    // Calculate engagement growth (comparing last 30 days to the 30 days before)
+    const businessId = await this.scope.resolveBusinessId(userId);
     const now = new Date();
-    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const sixtyDaysAgo = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
 
-    const currentPeriodEngagement = await this.prisma.activity.count({
-      where: {
-        createdAt: { gte: thirtyDaysAgo },
-        type: { in: ['SCAN', 'CLAIM'] },
-        offer: { businessName },
-      },
-    });
+    const [
+      business,
+      byType,
+      activePromotions,
+      pendingPromotions,
+      livePromotion,
+      groupCount,
+      campaignCount,
+      qrCodeCount,
+      conversions,
+      conversionValue,
+    ] = await Promise.all([
+      this.prisma.businessProfile.findUnique({
+        where: { id: businessId },
+        include: {
+          highStreet: {
+            include: {
+              rotators: {
+                where: { rotatorType: 'HIGH_STREET' },
+                orderBy: { createdAt: 'desc' },
+                take: 1,
+                select: {
+                  id: true,
+                  slug: true,
+                  name: true,
+                  status: true,
+                  strategy: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.trackingEvent.groupBy({
+        by: ['eventType'],
+        where: { businessId },
+        _count: { _all: true },
+      }),
+      this.prisma.promotionalItem.count({
+        where: {
+          businessId,
+          status: { in: ['approved', 'scheduled', 'active'] },
+          startDate: { lte: now },
+          OR: [{ endDate: null }, { endDate: { gte: now } }],
+        },
+      }),
+      this.prisma.promotionalItem.count({
+        where: {
+          businessId,
+          status: { in: ['submitted', 'under_review', 'changes_required'] },
+        },
+      }),
+      this.prisma.promotionalItem.findFirst({
+        where: {
+          businessId,
+          status: { in: ['approved', 'scheduled', 'active'] },
+        },
+        orderBy: { updatedAt: 'desc' },
+        include: { offerDetail: true, coupon: true },
+      }),
+      this.prisma.groupMembership.count({
+        where: { businessId, status: 'active' },
+      }),
+      this.prisma.campaign.count({
+        where: { businessId, campaignType: 'BUSINESS' },
+      }),
+      this.prisma.qRCode.count({
+        where: { assignedBusinessId: businessId },
+      }),
+      this.prisma.conversion.count({
+        where: { businessId, status: 'confirmed' },
+      }),
+      this.prisma.conversion.aggregate({
+        where: { businessId, status: 'confirmed' },
+        _sum: { valueCents: true },
+      }),
+    ]);
 
-    const previousPeriodEngagement = await this.prisma.activity.count({
-      where: {
-        createdAt: { gte: sixtyDaysAgo, lt: thirtyDaysAgo },
-        type: { in: ['SCAN', 'CLAIM'] },
-        offer: { businessName },
-      },
-    });
+    if (!business) throw new NotFoundException('Business not found');
 
-    let engagementGrowth = 0;
-    if (previousPeriodEngagement > 0) {
-      engagementGrowth =
-        ((currentPeriodEngagement - previousPeriodEngagement) /
-          previousPeriodEngagement) *
-        100;
-    } else if (currentPeriodEngagement > 0) {
-      engagementGrowth = 100; // 100% growth if we went from 0 to something
-    }
-    engagementGrowth = parseFloat(engagementGrowth.toFixed(1));
-
-    const activeOffers = await this.prisma.offer.count({
-      where: {
-        businessName,
-        status: 'approved',
-        startDate: { lte: now },
-        endDate: { gte: now },
-      },
-    });
-
-    // Conversion Rate
-    const conversionRate =
-      totalScans > 0
-        ? parseFloat(((totalClaims / totalScans) * 100).toFixed(1))
-        : 0;
-
-    const offer = await this.prisma.offer.findFirst({
-      where: { status: 'approved', businessName },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    const liveOffer = offer
-      ? {
-          id: offer.id,
-          businessName: offer.businessName,
-          headline: offer.headline,
-          description: offer.description,
-          imageUrl: offer.imageUrl,
-          performance: { scans: offer.scans, claims: offer.claims },
-          activeViewers: offer.activeViewers,
-          startDate: offer.startDate.toISOString(),
-          endDate: offer.endDate.toISOString(),
-          ctaLabel: offer.ctaLabel,
-          ctaType: offer.ctaType,
-          leadDestination: offer.leadDestination,
-          redemptionCode: offer.redemptionCode,
-          mediaType: offer.mediaType,
-          status: offer.status,
-        }
-      : null;
+    const count = (types: string[]) =>
+      byType
+        .filter((row) => types.includes(row.eventType))
+        .reduce((sum, row) => sum + row._count._all, 0);
 
     return {
-      totalScans,
-      totalClaims,
-      totalRedemptions,
-      engagementGrowth,
-      conversionRate,
-      activeOffers,
-      liveOffer: liveOffer || undefined,
-      quickActions,
+      impressions: count(['IMPRESSION', 'QR_SCAN']),
+      views: count(['OFFER_VIEW']),
+      clicks: count(['CLICK']),
+      leads: await this.prisma.lead.count({ where: { businessId } }),
+      redemptions: count(['REDEMPTION']),
+      conversions,
+      conversionValueCents: conversionValue._sum.valueCents ?? 0,
+      activePromotions,
+      pendingPromotions,
+      groupCount,
+      campaignCount,
+      qrCodeCount,
+      highStreet: business.highStreet
+        ? {
+            id: business.highStreet.id,
+            name: business.highStreet.name,
+            slug: business.highStreet.slug,
+          }
+        : null,
+      rotator: business.highStreet?.rotators[0] ?? null,
+      livePromotion: livePromotion
+        ? {
+            id: livePromotion.id,
+            title: livePromotion.title,
+            description: livePromotion.shortDescription,
+            imageUrl: livePromotion.imageUrl,
+            itemType: livePromotion.itemType,
+            status: livePromotion.status,
+            startDate: livePromotion.startDate.toISOString(),
+            endDate: livePromotion.endDate?.toISOString() ?? null,
+            price: livePromotion.offerDetail?.price ?? null,
+            originalPrice: livePromotion.offerDetail?.originalPrice ?? null,
+            couponCode: livePromotion.coupon?.code ?? null,
+          }
+        : null,
+      quickActions: [
+        {
+          label: 'Create promotion',
+          link: '/dashboard/offers',
+          type: 'primary',
+          icon: 'plus',
+        },
+        {
+          label: 'View performance',
+          link: '/dashboard/analytics',
+          type: 'ghost',
+        },
+        {
+          label: 'Request a campaign',
+          link: '/dashboard/campaigns',
+          type: 'ghost',
+        },
+        {
+          label: 'QR codes & links',
+          link: '/dashboard/qr-codes',
+          type: 'ghost',
+        },
+        {
+          label: 'Support',
+          link: '/dashboard/support',
+          type: 'ghost',
+        },
+      ],
     };
   }
 
   async getRecentActivity(userId: string): Promise<RecentActivityDto[]> {
-    const businessName = await this.getBusinessName(userId);
-
-    const activities = await this.prisma.activity.findMany({
-      where: { offer: { businessName } },
+    const businessId = await this.scope.resolveBusinessId(userId);
+    const events = await this.prisma.trackingEvent.findMany({
+      where: { businessId },
       take: 10,
-      orderBy: { createdAt: 'desc' },
+      orderBy: { occurredAt: 'desc' },
+      select: {
+        id: true,
+        eventType: true,
+        occurredAt: true,
+        promotionalItemId: true,
+      },
     });
 
-    return activities.map((act: any) => ({
-      timestamp: act.createdAt.toISOString(),
-      type: act.type,
-      description: act.description,
-    }));
-  }
+    const itemIds = [
+      ...new Set(
+        events
+          .map((event) => event.promotionalItemId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const items = itemIds.length
+      ? await this.prisma.promotionalItem.findMany({
+          where: { id: { in: itemIds } },
+          select: { id: true, title: true },
+        })
+      : [];
+    const titleById = new Map(items.map((item) => [item.id, item.title]));
 
-  private async getBusinessName(userId: string): Promise<string> {
-    const profile = await this.prisma.businessProfile.findUnique({
-      where: { userId },
+    return events.map((event) => {
+      const title = event.promotionalItemId
+        ? titleById.get(event.promotionalItemId)
+        : null;
+      return {
+        timestamp: event.occurredAt.toISOString(),
+        type: event.eventType,
+        description: title
+          ? `${event.eventType} · ${title}`
+          : event.eventType,
+      };
     });
-
-    if (!profile) {
-      const user = await this.prisma.user.findUnique({ where: { id: userId } });
-      return user?.name || 'My Business';
-    }
-    return profile.name;
   }
 }

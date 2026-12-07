@@ -7,7 +7,7 @@ import {
 } from '@stripe/react-stripe-js'
 import { loadStripe, type StripePaymentElementOptions } from '@stripe/stripe-js'
 import { api } from '../api/apiClient'
-import { MCOM_SOLUTIONS_URL, STRIPE_PUBLISHABLE_KEY, USE_MOCK } from '../api/constants'
+import { MCOM_SOLUTIONS_URL, STRIPE_PUBLISHABLE_KEY } from '../api/constants'
 import type { BillingCycle, Plan, PlanTierLevelName, PlanVariant } from '../types'
 
 export interface InitiatedCheckout {
@@ -229,7 +229,7 @@ export function StripeCheckoutModal({
     const [paypalInitiating, setPaypalInitiating] = useState<boolean>(false)
     const [paypalError, setPaypalError] = useState<string | null>(null)
 
-    const canUseElements = !!stripePromise && !USE_MOCK
+    const canUseElements = !!stripePromise
 
     const fetchWalletBalance = async (isManualRefresh = false) => {
         if (isManualRefresh) setRefreshingBalance(true)
@@ -338,24 +338,6 @@ export function StripeCheckoutModal({
         } catch (err: any) {
             setPaypalError(err?.message || 'Failed to initiate PayPal checkout.')
             setPaypalInitiating(false)
-        }
-    }
-
-    const handleFallbackConfirm = async () => {
-        try {
-            const confirmed = await api.post<any>(
-                '/api/v1/mcom/packages/purchase/confirm',
-                {
-                    planVariantId: effectiveVariantId,
-                    externalPlanId: plan.id,
-                    billingCycle,
-                    provider: 'stripe',
-                    paymentIntentId: 'mock_payment_' + Date.now(),
-                },
-            )
-            onSuccess(confirmed.package || confirmed.membership)
-        } catch (err: any) {
-            setWalletError(err?.message || 'Payment failed.')
         }
     }
 
@@ -669,24 +651,7 @@ export function StripeCheckoutModal({
                     {/* ─── TAB 2: CREDIT / DEBIT CARD (STRIPE) ───────────────────────── */}
                     {selectedTab === 'card' && (
                         <div>
-                            {USE_MOCK ? (
-                                <div>
-                                    <div style={{ padding: '1rem', background: '#eff6ff', borderRadius: '0.75rem', border: '1px solid #bfdbfe', marginBottom: '1rem' }}>
-                                        <div style={{ fontWeight: 700, color: '#1e40af', fontSize: '0.85rem' }}>🧪 Mock Mode Active</div>
-                                        <div style={{ fontSize: '0.8rem', color: '#3b82f6', marginTop: '0.2rem' }}>
-                                            Simulate an instant card transaction without connecting to Stripe.
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={handleFallbackConfirm}
-                                        className="db-btn db-btn-primary"
-                                        style={{ width: '100%', padding: '1rem', justifyContent: 'center', fontSize: '1rem', fontWeight: 700 }}
-                                    >
-                                        Simulate Card Payment (£{price.toFixed(2)})
-                                    </button>
-                                </div>
-                            ) : canUseElements ? (
+                            {canUseElements ? (
                                 <div>
                                     {clientSecret ? (
                                         <Elements stripe={stripePromise} options={{ clientSecret }}>

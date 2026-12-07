@@ -1,0 +1,54 @@
+groups:
+  - name: mcomlinks-service
+    rules:
+      - alert: McomLinksTargetDown
+        expr: up{job="mcomlinks"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: MCOMLinks backend is unreachable
+          description: The scrape target {{ $labels.instance }} has been down for 2 minutes.
+
+      - alert: McomLinksHighErrorRate
+        expr: |
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total[5m])), 0.0001)
+          > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: MCOMLinks 5xx error rate above 5%
+          description: Current 5xx ratio is {{ $value | humanizePercentage }}.
+
+      - alert: McomLinksHighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_ms_bucket[10m])) by (le)
+          ) > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: MCOMLinks p95 latency above 1s
+          description: Current p95 is {{ $value }}ms.
+
+      - alert: McomLinksThrottleSpike
+        expr: sum(rate(http_requests_total{status="429"}[5m])) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Sustained 429 rate
+          description: More than 5 throttled requests/second for 10 minutes. Check abuse or a misconfigured client.
+
+      - alert: McomLinksReadinessFailing
+        expr: probe_success{job="mcomlinks-health"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: MCOMLinks readiness probe failing
+          description: /health is failing; database or application dependency is unavailable.

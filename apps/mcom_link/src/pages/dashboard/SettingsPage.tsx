@@ -3,274 +3,273 @@ import { api } from '../../api/apiClient'
 import DashboardLayout from '../../components/DashboardLayout'
 import '../../styles/dashboard.css'
 
+interface BusinessSettings {
+    id: string
+    name: string
+    description: string
+    logoUrl: string | null
+    contactEmail: string
+    contactPhone: string | null
+    address: string | null
+    primaryColor: string
+    secondaryColor: string
+    plan: string
+    subscriptionStatus: string
+}
+
+interface ProfileLinkResponse {
+    url: string
+}
+
+const fieldLabelStyle: React.CSSProperties = {
+    fontWeight: 600,
+    color: '#475569',
+    fontSize: '0.9rem',
+}
+
+const readOnlyInputStyle: React.CSSProperties = {
+    padding: '0.75rem',
+    borderRadius: '0.5rem',
+    border: '1px solid #e2e8f0',
+    fontSize: '1rem',
+    background: '#f8fafc',
+    color: '#334155',
+}
+
+function ReadOnlyField({
+    label,
+    value,
+}: {
+    label: string
+    value?: string | null
+}) {
+    return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <label style={fieldLabelStyle}>{label}</label>
+            <input
+                className="db-input"
+                value={value || '—'}
+                readOnly
+                disabled
+                style={readOnlyInputStyle}
+            />
+        </div>
+    )
+}
+
 export default function SettingsPage() {
     const [loading, setLoading] = useState(true)
-    const [saving, setSaving] = useState(false)
-    const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null)
-
-    const [formData, setFormData] = useState({
-        name: '',
-        description: '',
-        logoUrl: '',
-        contactEmail: '',
-        contactPhone: '',
-        address: '',
-        primaryColor: '#2563eb',
-        secondaryColor: '#f8fafc'
-    })
+    const [error, setError] = useState<string | null>(null)
+    const [settings, setSettings] = useState<BusinessSettings | null>(null)
+    const [profileUrl, setProfileUrl] = useState('')
 
     useEffect(() => {
-        const fetchSettings = async () => {
+        let cancelled = false
+
+        const load = async () => {
             try {
-                const data = await api.get<any>('/dashboard/settings')
-                if (data) {
-                    setFormData({
-                        name: data.name || '',
-                        description: data.description || '',
-                        logoUrl: data.logoUrl || '',
-                        contactEmail: data.contactEmail || '',
-                        contactPhone: data.contactPhone || '',
-                        address: data.address || '',
-                        primaryColor: data.primaryColor || '#2563eb',
-                        secondaryColor: data.secondaryColor || '#f8fafc'
-                    })
+                // Refresh the canonical profile (including a protected CHS
+                // logo URL) before rendering. Non-fatal if CHS is unavailable.
+                try {
+                    await api.post('/businesses/me/sync-from-central', {})
+                } catch {
+                    // Keep the last known local profile.
+                }
+
+                const [settingsResult, linkResult] = await Promise.allSettled([
+                    api.get<BusinessSettings>('/dashboard/settings'),
+                    api.get<ProfileLinkResponse>('/auth/mcom/profile-url'),
+                ])
+                if (cancelled) return
+                if (settingsResult.status === 'rejected') {
+                    throw settingsResult.reason
+                }
+                setSettings(settingsResult.value)
+                if (linkResult.status === 'fulfilled') {
+                    setProfileUrl(linkResult.value.url)
                 }
             } catch (err: any) {
-                // If 404, it just means the business hasn't set up their profile yet
-                // We don't want to show an error message for this.
-                if (err.message?.includes('404') || err.message?.includes('not found')) {
-                    console.log('No business profile found. Using defaults for new setup.')
-                    
-                    // Try to pre-fill from stored user info
-                    const storedUser = JSON.parse(localStorage.getItem('user') || '{}')
-                    if (storedUser.email) {
-                        setFormData(prev => ({ 
-                            ...prev, 
-                            contactEmail: storedUser.email,
-                            name: storedUser.name || ''
-                        }))
-                    }
-                } else {
-                    console.error('Failed to fetch settings:', err)
-                    setMessage({ type: 'error', text: 'Failed to load settings. Please try again later.' })
+                if (!cancelled) {
+                    setError(
+                        err?.message ||
+                            'Failed to load your profile. Please try again later.',
+                    )
                 }
             } finally {
-                setLoading(false)
+                if (!cancelled) setLoading(false)
             }
         }
- 
-        fetchSettings()
-    }, [])
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        const { name, value } = e.target
-        setFormData(prev => ({
-            ...prev,
-            [name]: value
-        }))
-    }
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault()
-        setSaving(true)
-        setMessage(null)
-
-        try {
-            await api.patch('/dashboard/settings', formData)
-            setMessage({ type: 'success', text: 'Settings updated successfully!' })
-            
-            // Clear success message after 3 seconds
-            setTimeout(() => {
-                setMessage(null)
-            }, 3000)
-        } catch (err: any) {
-            console.error('Failed to update settings:', err)
-            setMessage({ type: 'error', text: err.message || 'Failed to update settings. Please try again.' })
-        } finally {
-            setSaving(false)
+        void load()
+        return () => {
+            cancelled = true
         }
-    }
+    }, [])
 
     if (loading) {
         return (
-            <DashboardLayout title="Business Settings">
-                <div style={{ padding: '2rem', textAlign: 'center' }}>Loading your settings...</div>
+            <DashboardLayout title="Business Profile">
+                <div style={{ padding: '2rem', textAlign: 'center' }}>
+                    Loading your profile...
+                </div>
+            </DashboardLayout>
+        )
+    }
+
+    if (error) {
+        return (
+            <DashboardLayout title="Business Profile">
+                <div
+                    className="db-card"
+                    style={{
+                        maxWidth: '800px',
+                        margin: '0 auto',
+                        padding: '1rem',
+                        border: '1px solid #fecaca',
+                        background: '#fef2f2',
+                        color: '#991b1b',
+                    }}
+                >
+                    {error}
+                </div>
+            </DashboardLayout>
+        )
+    }
+
+    if (!settings) {
+        return (
+            <DashboardLayout title="Business Profile">
+                <div style={{ padding: '2rem', textAlign: 'center' }}>
+                    No business profile found.
+                </div>
             </DashboardLayout>
         )
     }
 
     return (
-        <DashboardLayout title="Business Settings">
-            <div className="db-card" style={{ maxWidth: '800px', margin: '0 auto' }}>
-                <h2 className="db-card-title" style={{ marginBottom: '1.5rem' }}>Business Profile</h2>
-                
-                {message && (
-                    <div style={{
-                        padding: '1rem',
-                        marginBottom: '1.5rem',
-                        borderRadius: '0.5rem',
-                        background: message.type === 'success' ? '#dcfce7' : '#fee2e2',
-                        color: message.type === 'success' ? '#166534' : '#991b1b',
-                        border: `1px solid ${message.type === 'success' ? '#bbf7d0' : '#fecaca'}`
-                    }}>
-                        {message.text}
+        <DashboardLayout title="Business Profile">
+            <div
+                className="db-card"
+                style={{ maxWidth: '800px', margin: '0 auto' }}
+            >
+                <div
+                    style={{
+                        padding: '1.25rem',
+                        borderRadius: '0.75rem',
+                        background: '#eff6ff',
+                        border: '1px solid #bfdbfe',
+                        marginBottom: '1.75rem',
+                    }}
+                >
+                    <h2
+                        className="db-card-title"
+                        style={{ marginBottom: '0.5rem' }}
+                    >
+                        Your profile is managed in MCOM Central
+                    </h2>
+                    <p
+                        style={{
+                            color: '#475569',
+                            marginBottom: '1rem',
+                            lineHeight: 1.6,
+                        }}
+                    >
+                        Update your business name, logo, description, contact
+                        details and address in MCOM Central. When you save
+                        there, the changes are mirrored here automatically.
+                    </p>
+                    {profileUrl ? (
+                        <a
+                            href={profileUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="db-btn db-btn-primary"
+                            style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.5rem',
+                                padding: '0.7rem 1.25rem',
+                                textDecoration: 'none',
+                            }}
+                        >
+                            Edit profile on MCOM Central
+                            <span aria-hidden="true">↗</span>
+                        </a>
+                    ) : (
+                        <p style={{ color: '#64748b', fontSize: '0.88rem' }}>
+                            The MCOM Central profile editor link is temporarily
+                            unavailable. Please try again later.
+                        </p>
+                    )}
+                </div>
+
+                <h3
+                    className="db-card-title"
+                    style={{ marginBottom: '1rem' }}
+                >
+                    Current profile
+                </h3>
+
+                <div
+                    style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1fr',
+                        gap: '1.25rem',
+                    }}
+                >
+                    <ReadOnlyField label="Business Name" value={settings.name} />
+                    <ReadOnlyField
+                        label="Contact Email"
+                        value={settings.contactEmail}
+                    />
+                    <ReadOnlyField
+                        label="Contact Phone"
+                        value={settings.contactPhone}
+                    />
+                    <ReadOnlyField label="Address" value={settings.address} />
+                </div>
+
+                <div style={{ marginTop: '1.25rem' }}>
+                    <ReadOnlyField
+                        label="Description"
+                        value={settings.description}
+                    />
+                </div>
+
+                {settings.logoUrl && (
+                    <div style={{ marginTop: '1.5rem' }}>
+                        <label style={fieldLabelStyle}>Logo</label>
+                        <div style={{ marginTop: '0.5rem' }}>
+                            <img
+                                src={settings.logoUrl}
+                                alt={`${settings.name} logo`}
+                                style={{
+                                    maxWidth: '180px',
+                                    maxHeight: '180px',
+                                    borderRadius: '0.75rem',
+                                    border: '1px solid #e2e8f0',
+                                    objectFit: 'contain',
+                                    background: '#fff',
+                                }}
+                            />
+                        </div>
                     </div>
                 )}
 
-                <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                    <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        <label htmlFor="name" style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem' }}>Business Name</label>
-                        <input
-                            type="text"
-                            id="name"
-                            name="name"
-                            className="db-input"
-                            value={formData.name}
-                            onChange={handleChange}
-                            required
-                            placeholder="e.g. Bella's Boutique"
-                            style={{ padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', fontSize: '1rem' }}
-                        />
-                    </div>
-
-                    <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        <label htmlFor="description" style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem' }}>Description</label>
-                        <textarea
-                            id="description"
-                            name="description"
-                            className="db-input"
-                            value={formData.description}
-                            onChange={handleChange}
-                            required
-                            placeholder="Brief description of your business..."
-                            rows={4}
-                            style={{ padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', fontSize: '1rem', resize: 'vertical' }}
-                        />
-                    </div>
-                    
-                    <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        <label htmlFor="logoUrl" style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem' }}>Logo URL</label>
-                        <input
-                            type="url"
-                            id="logoUrl"
-                            name="logoUrl"
-                            className="db-input"
-                            value={formData.logoUrl}
-                            onChange={handleChange}
-                            placeholder="https://example.com/logo.png"
-                            style={{ padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', fontSize: '1rem' }}
-                        />
-                        {formData.logoUrl && (
-                            <div style={{ marginTop: '0.5rem' }}>
-                                <img src={formData.logoUrl} alt="Logo Preview" style={{ height: '60px', objectFit: 'contain', borderRadius: '4px', border: '1px solid #e2e8f0' }} onError={(e) => (e.currentTarget.style.display = 'none')} />
-                            </div>
-                        )}
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-                        <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                            <label htmlFor="contactEmail" style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem' }}>Contact Email</label>
-                            <input
-                                type="email"
-                                id="contactEmail"
-                                name="contactEmail"
-                                className="db-input"
-                                value={formData.contactEmail}
-                                onChange={handleChange}
-                                required
-                                placeholder="hello@example.com"
-                                style={{ padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', fontSize: '1rem' }}
-                            />
-                        </div>
-
-                        <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                            <label htmlFor="contactPhone" style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem' }}>Contact Phone</label>
-                            <input
-                                type="tel"
-                                id="contactPhone"
-                                name="contactPhone"
-                                className="db-input"
-                                value={formData.contactPhone}
-                                onChange={handleChange}
-                                placeholder="+44 123 456 789"
-                                style={{ padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', fontSize: '1rem' }}
-                            />
-                        </div>
-                    </div>
-
-                    <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        <label htmlFor="address" style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem' }}>Physical Address</label>
-                        <input
-                            type="text"
-                            id="address"
-                            name="address"
-                            className="db-input"
-                            value={formData.address}
-                            onChange={handleChange}
-                            placeholder="123 High St, London"
-                            style={{ padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', fontSize: '1rem' }}
-                        />
-                    </div>
-                    
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-                        <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                            <label htmlFor="primaryColor" style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem' }}>Primary Brand Color</label>
-                            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                <input
-                                    type="color"
-                                    id="primaryColor"
-                                    name="primaryColor"
-                                    value={formData.primaryColor || '#2563eb'}
-                                    onChange={handleChange}
-                                    style={{ width: '40px', height: '40px', padding: '0', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-                                />
-                                <input
-                                    type="text"
-                                    value={formData.primaryColor || '#2563eb'}
-                                    onChange={handleChange}
-                                    name="primaryColor"
-                                    pattern="^#+([a-fA-F0-9]{6}|[a-fA-F0-9]{3})$"
-                                    className="db-input"
-                                    style={{ flex: 1, padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', fontSize: '1rem', textTransform: 'uppercase' }}
-                                />
-                            </div>
-                        </div>
-
-                        <div className="form-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                            <label htmlFor="secondaryColor" style={{ fontWeight: 600, color: '#475569', fontSize: '0.9rem' }}>Secondary Brand Color</label>
-                             <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                                <input
-                                    type="color"
-                                    id="secondaryColor"
-                                    name="secondaryColor"
-                                    value={formData.secondaryColor || '#f8fafc'}
-                                    onChange={handleChange}
-                                    style={{ width: '40px', height: '40px', padding: '0', border: 'none', borderRadius: '4px', cursor: 'pointer' }}
-                                />
-                                <input
-                                    type="text"
-                                    value={formData.secondaryColor || '#f8fafc'}
-                                    onChange={handleChange}
-                                    name="secondaryColor"
-                                    pattern="^#+([a-fA-F0-9]{6}|[a-fA-F0-9]{3})$"
-                                    className="db-input"
-                                    style={{ flex: 1, padding: '0.75rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', fontSize: '1rem', textTransform: 'uppercase' }}
-                                />
-                            </div>
-                        </div>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem', paddingTop: '1.5rem', borderTop: '1px solid #e2e8f0' }}>
-                        <button
-                            type="submit"
-                            className="db-btn db-btn-primary"
-                            disabled={saving}
-                            style={{ padding: '0.75rem 2rem', fontSize: '1rem' }}
-                        >
-                            {saving ? 'Saving...' : 'Save Changes'}
-                        </button>
-                    </div>
-                </form>
+                <p
+                    style={{
+                        marginTop: '1.75rem',
+                        paddingTop: '1.25rem',
+                        borderTop: '1px solid #e2e8f0',
+                        color: '#64748b',
+                        fontSize: '0.88rem',
+                        lineHeight: 1.6,
+                    }}
+                >
+                    This page is read-only. Profile changes must be made in
+                    MCOM Central so every connected app receives the same
+                    canonical business details.
+                </p>
             </div>
         </DashboardLayout>
     )

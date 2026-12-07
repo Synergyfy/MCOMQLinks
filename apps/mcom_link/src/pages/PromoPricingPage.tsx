@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { getPromoSettings } from '../mock/promoStore';
-import type { PromoSettings } from '../mock/promoStore';
+import {
+    defaultPromoSettings,
+    type PromoSettings,
+} from '../constants/promoDefaults';
+import { api } from '../api/apiClient';
 import '../App.css';
 
 // Reusable Icons 
@@ -21,12 +24,30 @@ const PromoPricingPage: React.FC = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const config = getPromoSettings();
-    if (!config.promoActive) {
-      navigate('/pricing', { replace: true });
-    } else {
-      setPromo(config);
-    }
+    api.get<any>('/admin/promo')
+      .then((data) => {
+        const config: PromoSettings = {
+          ...defaultPromoSettings,
+          promoActive: Boolean(data?.isActive),
+          promoStartDate: data?.startDate?.slice(0, 10) || '',
+          promoEndDate: data?.endDate?.slice(0, 10) || '',
+          promoCTALink: data?.ctaLink || '/pricing',
+          homepagePromoTitle: data?.bannerText || defaultPromoSettings.homepagePromoTitle,
+          homepagePromoCTAText: data?.ctaText || defaultPromoSettings.homepagePromoCTAText,
+        };
+        if (!config.promoActive) {
+          navigate('/pricing', { replace: true });
+        } else {
+          setPromo(config);
+        }
+      })
+      .catch(() => {
+        if (!defaultPromoSettings.promoActive) {
+          navigate('/pricing', { replace: true });
+        } else {
+          setPromo(defaultPromoSettings);
+        }
+      });
   }, [navigate]);
 
   if (!promo) return null;

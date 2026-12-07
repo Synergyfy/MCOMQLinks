@@ -1,6 +1,8 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useMembership } from '../context/MembershipContext'
+import { clearSession } from '../api/session'
+import SkipLink from './SkipLink'
 import '../styles/dashboard.css'
 
 interface DashboardLayoutProps {
@@ -14,6 +16,14 @@ const NavIcon = ({ type, size = 20 }: { type: string; size?: number }) => {
             return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
         case 'offers':
             return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2" /><line x1="3" y1="10" x2="21" y2="10" /><line x1="9" y1="2" x2="9" y2="6" /><line x1="15" y1="2" x2="15" y2="6" /></svg>
+        case 'catalog':
+            return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><polyline points="3.27 6.96 12 12.01 20.73 6.96" /><line x1="12" y1="22.08" x2="12" y2="12" /></svg>
+        case 'participation':
+            return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>
+        case 'campaigns':
+            return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 11 18-5v12L3 14v-3z" /><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" /></svg>
+        case 'qr':
+            return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="5" height="5" x="3" y="3" rx="1" /><rect width="5" height="5" x="16" y="3" rx="1" /><rect width="5" height="5" x="3" y="16" rx="1" /><path d="M21 16h-3a2 2 0 0 0-2 2v3" /><path d="M21 21v.01" /><path d="M12 7v3a2 2 0 0 1-2 2H7" /><path d="M3 12h.01" /><path d="M12 3h.01" /><path d="M12 16v.01" /><path d="M16 12h1" /><path d="M21 12v.01" /><path d="M12 21v-1" /></svg>
         case 'analytics':
             return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="20" x2="12" y2="10" /><line x1="18" y1="20" x2="18" y2="4" /><line x1="6" y1="20" x2="6" y2="16" /></svg>
         case 'support':
@@ -54,7 +64,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
     // ACTIVE PROTECTION: Redirect to billing if trying to access a locked page directly via URL
     useEffect(() => {
         if (!membershipLoading && isPlanless) {
-            const unlockedPaths = ['/dashboard/billing', '/dashboard/support'];
+            const unlockedPaths = ['/dashboard/billing'];
             const isCurrentlyOnLockedPath = !unlockedPaths.includes(location.pathname);
             
             if (isCurrentlyOnLockedPath && location.pathname.startsWith('/dashboard')) {
@@ -64,29 +74,34 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
     }, [isPlanless, membershipLoading, location.pathname, navigate])
 
     const handleLogout = () => {
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('user')
-        localStorage.removeItem('mock_user_plan')
-        localStorage.removeItem('mock_user_status')
+        clearSession()
         navigate('/login')
     }
 
     const navItems = [
         { label: 'Overview', path: '/dashboard', icon: 'home' },
-        { label: 'My Offers', path: '/dashboard/offers', icon: 'offers' },
+        { label: 'Products & Services', path: '/dashboard/products', icon: 'catalog' },
+        { label: 'Promotions', path: '/dashboard/offers', icon: 'offers' },
+        { label: 'Participations', path: '/dashboard/participation', icon: 'participation' },
+        { label: 'Campaigns', path: '/dashboard/campaigns', icon: 'campaigns' },
+        { label: 'QR & Links', path: '/dashboard/qr-codes', icon: 'qr' },
         { label: 'Performance', path: '/dashboard/analytics', icon: 'analytics' },
+        { label: 'Support', path: '/dashboard/support', icon: 'settings' },
+        { label: 'Notifications', path: '/dashboard/notifications', icon: 'offers' },
+        { label: 'Audit history', path: '/dashboard/audit', icon: 'analytics' },
         { label: 'Plans & Billing', path: '/dashboard/billing', icon: 'billing' },
-        { label: 'Agent Support', path: '/dashboard/support', icon: 'support' },
         { label: 'Settings', path: '/dashboard/settings', icon: 'settings' },
     ]
 
     // Short labels for bottom tab bar
     const tabLabels: Record<string, string> = {
         'Overview': 'Home',
-        'My Offers': 'Offers',
+        'Products & Services': 'Catalog',
+        'Promotions': 'Promos',
+        'Participations': 'Rotators',
+        'Campaigns': 'Campaigns',
         'Performance': 'Stats',
         'Plans & Billing': 'Billing',
-        'Agent Support': 'Support',
         'Settings': 'Settings',
     }
 
@@ -96,6 +111,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
 
     return (
         <div className="db-container">
+            <SkipLink />
             {/* Sidebar Overlay */}
             <div
                 className={`db-sidebar-overlay ${isSidebarOpen ? 'active' : ''}`}
@@ -120,7 +136,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
 
                 <nav className="db-nav">
                     {navItems.map((item) => {
-                        const isMandatoryUnlocked = item.label === 'Plans & Billing' || item.label === 'Agent Support';
+                        const isMandatoryUnlocked = item.label === 'Plans & Billing';
                         const isLocked = isPlanless && !isMandatoryUnlocked;
 
                         return (
@@ -192,7 +208,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
             </aside>
 
             {/* Main Content Area */}
-            <main className="db-main">
+            <main id="main-content" className="db-main">
                 <header className="db-header">
                     <div style={{ display: 'flex', alignItems: 'center' }}>
                         <button
@@ -290,7 +306,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
             <nav className="db-bottom-nav">
                 <div className="db-bottom-nav-inner">
                     {navItems.map((item) => {
-                        const isMandatoryUnlocked = item.label === 'Plans & Billing' || item.label === 'Agent Support';
+                        const isMandatoryUnlocked = item.label === 'Plans & Billing';
                         const isLocked = isPlanless && !isMandatoryUnlocked;
 
                         return (

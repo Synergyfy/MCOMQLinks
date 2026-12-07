@@ -5,11 +5,28 @@
   "private": true,
   "packageManager": "pnpm@9.15.2",
   "scripts": {
-    "build": "node init && turbo build",
-    "dev": "node init && turbo dev",
-    "lint": "turbo lint"
+    "build": "turbo build",
+    "dev": "turbo dev",
+    "lint": "turbo lint",
+    "load-test": "node scripts/load-test.mjs",
+    "db:backup": "./scripts/backup-db.sh",
+    "db:restore": "./scripts/restore-db.sh"
   },
   "devDependencies": {
     "turbo": "latest"
+  },
+  "pnpm": {
+    "overrides": {
+      "proxy-addr": "2.0.8",
+      "multer": "2.5.0",
+      "path-to-regexp": "8.4.0",
+      "lodash": "4.17.21",
+      "axios": "1.20.0",
+      "react-router": "7.18.5",
+      "react-router-dom": "7.18.5",
+      "form-data": "4.0.6",
+      "js-yaml": "4.3.2",
+      "body-parser": "2.4.0"
+    }
   }
 }

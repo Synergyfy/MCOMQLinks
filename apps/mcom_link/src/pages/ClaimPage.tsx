@@ -3,10 +3,12 @@
 // Validates fields, saves data, shows confirmation
 
 import { useEffect, useState } from 'react'
-import { useParams, useSearchParams, useNavigate } from 'react-router-dom'
-import { api } from '../api/apiClient'
+import { useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom'
+import { fetchPublicOffer } from '../api/storefront'
+import { createLead, getAttribution } from '../api/tracking'
 import type { Offer } from '../types'
 import StorefrontFooter from '../components/StorefrontFooter'
+import SkipLink from '../components/SkipLink'
 import FallbackPage from './FallbackPage'
 import LoadingScreen from './LoadingScreen'
 
@@ -14,14 +16,22 @@ export default function ClaimPage() {
     const { offerId } = useParams<{ offerId: string }>()
     const [searchParams] = useSearchParams()
     const navigate = useNavigate()
-    const locationId = searchParams.get('location') || ''
+    const routerLocation = useLocation()
+    const navigationState = (routerLocation.state || {}) as {
+        location?: string
+        email?: string
+        phone?: string
+        rotatorItemId?: string
+    }
+    const locationId = navigationState.location || searchParams.get('location') || ''
+    const rotatorItemId = navigationState.rotatorItemId
 
     const [offer, setOffer] = useState<Offer | null>(null)
     const [loading, setLoading] = useState(true)
     const [formData, setFormData] = useState({
         name: '',
-        email: searchParams.get('email') || '',
-        phone: searchParams.get('phone') || '',
+        email: navigationState.email || searchParams.get('email') || '',
+        phone: navigationState.phone || searchParams.get('phone') || '',
     })
     const [errors, setErrors] = useState<Record<string, string>>({})
     const [consent, setConsent] = useState(false)
@@ -31,7 +41,7 @@ export default function ClaimPage() {
         if (!offerId) return
         const fetchOffer = async () => {
             try {
-                const data = await api.get<any>(`/r/offer/${offerId}`)
+                const data = await fetchPublicOffer(offerId)
                 if (data) {
                     setOffer({
                         ...data,
@@ -94,8 +104,19 @@ export default function ClaimPage() {
         setSubmitting(true)
 
         try {
-            // Log form submission (STEP 8)
-            await api.get(`/r/${locationId}/track/${offer.id}/claim?name=${encodeURIComponent(formData.name)}&email=${encodeURIComponent(formData.email)}&phone=${encodeURIComponent(formData.phone)}`)
+            const attribution = getAttribution()
+            await createLead({
+                name: formData.name,
+                email: formData.email,
+                phone: formData.phone,
+                consentState: 'granted',
+                consentVersion: '2026-12-03',
+                source: 'CLAIM',
+                sessionId: attribution?.sessionId,
+                attributionToken: attribution?.token,
+                promotionalItemId: offer.promotionalItemId || offer.id,
+                rotatorItemId,
+            })
 
             // Navigate to confirmation (STEP 7)
             navigate(`/confirmed/${offer.id}?location=${locationId}`)
@@ -121,6 +142,7 @@ export default function ClaimPage() {
 
     return (
         <div className="sf-container">
+            <SkipLink />
             <div className="sf-wrapper">
                 <header className="sf-header">
                     <div className="sf-header-inner">
@@ -133,7 +155,7 @@ export default function ClaimPage() {
                     </div>
                 </header>
 
-                <main className="sf-main">
+                <main id="main-content" className="sf-main">
                     {/* Offer summary */}
                     <div className="sf-claim-offer-summary">
                         <div className="sf-business-name">{offer.businessName}</div>

@@ -1,0 +1,39 @@
+{
+  "note": "Phase 0 fixtures for models introduced in Phase 1/2/3. Kept as data so the seed can adopt them without schema churn.",
+  "groups": [
+    {
+      "key": "peckham-independents",
+      "name": "Peckham Independents",
+      "highStreet": "loc-peckham-01",
+      "governance": "admin-managed",
+      "members": ["Bella's Boutique", "Fashion Hub", "Tech World"]
+    }
+  ],
+  "businessCampaigns": [
+    {
+      "key": "bella-spring",
+      "business": "Bella's Boutique",
+      "requestedArrangement": "high-street",
+      "requestedStart": "2026-03-01",
+      "requestedEnd": "2026-04-01",
+      "status": "draft"
+    }
+  ],
+  "brandCampaigns": [
+    {
+      "key": "247gbs-national",
+      "brand": "247GBS",
+      "arrangement": "national",
+      "status": "draft",
+      "disclosure": "Paid partnership with 247GBS"
+    }
+  ],
+  "customers": [
+    {
+      "email": "customer@mcomlinks.com",
+      "name": "Demo Customer",
+      "status": "seeded-inert",
+      "note": "Customer auth and dashboard are deferred to Phase 5."
+    }
+  ]
+}

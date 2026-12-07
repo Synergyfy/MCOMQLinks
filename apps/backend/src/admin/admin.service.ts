@@ -9,79 +9,91 @@ export class AdminService {
     const now = new Date();
     const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-    const totalScans = await this.prisma.activity.count({
-      where: { type: 'SCAN' },
-    });
-    const totalClaims = await this.prisma.activity.count({
-      where: { type: 'CLAIM' },
-    });
-    const dailyScans = await this.prisma.activity.count({
-      where: { type: 'SCAN', createdAt: { gte: dayAgo } },
-    });
-    const dailyClaims = await this.prisma.activity.count({
-      where: { type: 'CLAIM', createdAt: { gte: dayAgo } },
-    });
+    const [
+      totalBusinesses,
+      activeBusinesses,
+      businessesWithApprovedPromotions,
+      activeHighStreetRotators,
+      activeGroupRotators,
+      activeBusinessCampaigns,
+      activeBrandCampaigns,
+      pendingCampaignRequests,
+      pendingApprovals,
+      events,
+      leads,
+      conversions,
+      conversionValue,
+      criticalAlerts,
+    ] = await Promise.all([
+      this.prisma.businessProfile.count(),
+      this.prisma.businessProfile.count({ where: { status: 'active' } }),
+      this.prisma.businessProfile.count({
+        where: {
+          promotionalItems: {
+            some: {
+              status: { in: ['approved', 'scheduled', 'active'] },
+            },
+          },
+        },
+      }),
+      this.prisma.rotator.count({
+        where: { rotatorType: 'HIGH_STREET', status: 'active' },
+      }),
+      this.prisma.rotator.count({
+        where: { rotatorType: 'GROUP', status: 'active' },
+      }),
+      this.prisma.campaign.count({
+        where: { campaignType: 'BUSINESS', status: 'active' },
+      }),
+      this.prisma.campaign.count({
+        where: { campaignType: 'BRAND', status: 'active' },
+      }),
+      this.prisma.campaignRequest.count({
+        where: { status: { in: ['submitted', 'under_review'] } },
+      }),
+      this.prisma.approval.count({ where: { status: 'pending' } }),
+      this.prisma.trackingEvent.groupBy({
+        by: ['eventType'],
+        where: { occurredAt: { gte: dayAgo } },
+        _count: { _all: true },
+      }),
+      this.prisma.lead.count({ where: { createdAt: { gte: dayAgo } } }),
+      this.prisma.conversion.count({
+        where: { status: 'confirmed', occurredAt: { gte: dayAgo } },
+      }),
+      this.prisma.conversion.aggregate({
+        where: { status: 'confirmed', occurredAt: { gte: dayAgo } },
+        _sum: { valueCents: true },
+      }),
+      this.prisma.systemLog.count({ where: { type: 'error' } }),
+    ]);
 
-    const activeOffers = await this.prisma.offer.count({
-      where: { status: 'approved' },
-    });
-    const totalLocations = await this.prisma.location.count();
-    const activeLocations = await this.prisma.location.count({
-      where: { isActive: true },
-    });
-    const activeBusinesses = await this.prisma.businessProfile.count();
-
-    // Compute growth rate comparing last 24h to previous 24h
-    const twoDaysAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
-    const prevDailyScans = await this.prisma.activity.count({
-      where: { type: 'SCAN', createdAt: { gte: twoDaysAgo, lt: dayAgo } },
-    });
-
-    let growthVal = 0;
-    if (prevDailyScans > 0) {
-      growthVal = ((dailyScans - prevDailyScans) / prevDailyScans) * 100;
-    } else if (dailyScans > 0) {
-      growthVal = 100;
-    }
-    const growthRate = `${growthVal >= 0 ? '+' : ''}${growthVal.toFixed(1)}%`;
-
-    // Compute estimated monthly recurring revenue based on active paid business profiles
-    const activeProfiles = await this.prisma.businessProfile.findMany({
-      where: { subscriptionStatus: 'active' },
-      select: { plan: true },
-    });
-    let estimatedRevenuePounds = 0;
-    activeProfiles.forEach((p: any) => {
-      if (p.plan === 'Premium' || p.plan === 'National') estimatedRevenuePounds += 299;
-      else if (p.plan === 'Nearby' || p.plan === 'Hyperlocal') estimatedRevenuePounds += 99;
-      else if (p.plan === 'Basic') estimatedRevenuePounds += 49;
-    });
-    const revenueEstimated = `£${estimatedRevenuePounds.toLocaleString('en-GB', { minimumFractionDigits: 2 })}`;
-    const criticalAlerts = await this.prisma.systemLog.count({
-      where: { type: 'error' },
-    });
+    const count = (types: string[]) =>
+      events
+        .filter((row) => types.includes(row.eventType))
+        .reduce((sum, row) => sum + row._count._all, 0);
 
     return {
-
-
-
-      totalScans,
-      totalClaims,
-      dailyScans,
-      dailyClaims,
-      activeOffers,
-      totalLocations,
-      activeLocations,
+      totalBusinesses,
       activeBusinesses,
-      healthyVolume: totalScans > 0 ? 'Healthy' : 'Low',
+      businessesWithApprovedPromotions,
+      activeHighStreetRotators,
+      activeGroupRotators,
+      activeBusinessCampaigns,
+      activeBrandCampaigns,
+      pendingCampaignRequests,
+      pendingApprovals,
+      impressions: count(['IMPRESSION', 'QR_SCAN']),
+      views: count(['OFFER_VIEW']),
+      clicks: count(['CLICK']),
+      scans: count(['QR_SCAN']),
+      leads,
+      conversions,
+      conversionValueCents: conversionValue._sum.valueCents ?? 0,
       systemStatus: criticalAlerts > 0 ? 'Degraded' : 'Operational',
-      revenueEstimated,
-      growthRate,
     };
   }
 
-
-  // Monitoring: System Alerts
   async listAlerts() {
     return this.prisma.systemLog.findMany({
       orderBy: { timestamp: 'desc' },
@@ -97,7 +109,6 @@ export class AdminService {
     });
   }
 
-  // Global Config for Priority Rules & Emergency Pause
   async getGlobalConfig() {
     let config = await this.prisma.globalConfig.findUnique({
       where: { id: 'global-settings' },
@@ -121,7 +132,6 @@ export class AdminService {
     });
   }
 
-  // Seasonal Automation
   async createSeasonalRule(data: {
     name: string;
     startDate: Date;

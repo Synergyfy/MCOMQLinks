@@ -284,17 +284,17 @@
 }
 
 .sf-exposure-badge.national {
-    background: rgba(37, 99, 235, 0.9);
+    background: #1d4ed8;
     color: white;
 }
 
 .sf-exposure-badge.hyperlocal {
-    background: rgba(16, 185, 129, 0.9);
+    background: #047857;
     color: white;
 }
 
 .sf-exposure-badge.nearby {
-    background: rgba(245, 158, 11, 0.9);
+    background: #b45309;
     color: white;
 }
 
@@ -610,7 +610,7 @@
 
 .sf-trust-message {
     font-size: 0.7rem;
-    color: #94a3b8;
+    color: #64748b;
     margin: 0.35rem 0 0;
 }
 
@@ -632,14 +632,14 @@
 
 .sf-footer-link {
     font-size: 0.7rem;
-    color: #94a3b8;
-    text-decoration: none;
+    color: #64748b;
+    text-decoration: underline;
     font-weight: 500;
     transition: color 0.2s ease;
 }
 
 .sf-footer-link:hover {
-    color: #2563eb;
+    color: #1d4ed8;
 }
 
 .sf-footer-divider {
@@ -649,7 +649,7 @@
 
 .sf-footer-copyright {
     font-size: 0.65rem;
-    color: #cbd5e1;
+    color: #64748b;
     font-weight: 500;
 }
 

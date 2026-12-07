@@ -32,23 +32,38 @@ const MembershipContext = createContext<MembershipContextType | null>(null);
 
 export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [membership, setMembership] = useState<Membership | null>(null);
-  const [profile, setProfile] = useState<BusinessProfileState>(() => {
-    // Initial sync from local storage to avoid layout flash
-    const mockPlan = localStorage.getItem('mock_user_plan');
-    const mockStatus = localStorage.getItem('mock_user_status');
-    return {
-      plan: mockPlan || 'None',
-      subscriptionStatus: mockStatus || 'pending',
-    };
-  });
-  const [loading, setLoading] = useState<boolean>(false);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState<boolean>(false);
+  const [profile, setProfile] = useState<BusinessProfileState>(() => ({
+    plan: 'None',
+    subscriptionStatus: 'pending',
+  }));
+  const [loading, setLoading] = useState<boolean>(() =>
+    typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('access_token')),
+  );
 
   const fetchAll = useCallback(async () => {
     const token = localStorage.getItem('access_token');
     if (!token) {
+      setMembership(null);
+      setProfile({ plan: 'None', subscriptionStatus: 'pending' });
       setLoading(false);
       return;
+    }
+
+    // Show the loading state while the session is being (re)loaded so route
+    // guards never mistake the initial "no plan" default for a planless user.
+    setLoading(true);
+
+    // Membership and business profile only apply to BUSINESS accounts. Admin
+    // and admin roles must not call business-scoped endpoints.
+    try {
+      const stored = localStorage.getItem('user');
+      const role = stored ? JSON.parse(stored).role : '';
+      if (role && role !== 'BUSINESS') {
+        setLoading(false);
+        return;
+      }
+    } catch {
+      // Fall through to the normal fetch when the session cannot be parsed.
     }
 
     try {
@@ -61,16 +76,13 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
         setMembership(membershipData);
       }
 
-      const mockPlan = localStorage.getItem('mock_user_plan');
-      const mockStatus = localStorage.getItem('mock_user_status');
-
       if (profileData) {
         setProfile({
           name: profileData.name,
           logoUrl: profileData.logoUrl,
           ownerName: profileData.ownerName,
-          plan: mockPlan || profileData.plan || (membershipData?.displayName ? membershipData.displayName : 'None'),
-          subscriptionStatus: mockStatus || profileData.subscriptionStatus || (membershipData?.isActive ? 'active' : 'pending'),
+          plan: profileData.plan || (membershipData?.displayName ? membershipData.displayName : 'None'),
+          subscriptionStatus: profileData.subscriptionStatus || (membershipData?.isActive ? 'active' : 'pending'),
         });
 
         if (profileData.subscriptionStatus === 'active' && profileData.plan && profileData.plan !== 'None') {
@@ -90,7 +102,6 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
       console.error('Failed to load membership/profile context:', err);
     } finally {
       setLoading(false);
-      setHasLoadedOnce(true);
     }
   }, []);
 
@@ -146,7 +157,7 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
       value={{
         membership,
         profile,
-        loading: loading && !hasLoadedOnce,
+        loading,
         isActive,
         isExpired,
         daysRemaining,

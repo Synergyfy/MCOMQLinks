@@ -62,12 +62,14 @@ export class QuotaGuard implements CanActivate {
     if (quotaKey === 'maxOffers') {
       const profile = await this.prisma.businessProfile.findUnique({
         where: { userId: user.id },
+        select: { id: true },
       });
-      const businessName = profile?.name || user.name || 'My Business';
 
-      const currentOffersCount = await this.prisma.offer.count({
-        where: { businessName },
-      });
+      const currentOffersCount = profile
+        ? await this.prisma.promotionalItem.count({
+            where: { businessId: profile.id },
+          })
+        : 0;
 
       if (currentOffersCount >= limit) {
         throw new ForbiddenException({

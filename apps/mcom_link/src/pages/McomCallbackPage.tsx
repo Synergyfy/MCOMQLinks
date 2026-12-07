@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/apiClient'
+import { saveSession } from '../api/session'
 
 const McomCallbackPage: React.FC = () => {
     const navigate = useNavigate()
@@ -22,16 +23,31 @@ const McomCallbackPage: React.FC = () => {
             try {
                 const result = await api.post<any>('/auth/mcom/callback', { code, state })
 
-                localStorage.setItem('access_token', result.access_token)
-                localStorage.setItem('user', JSON.stringify(result.user))
+                saveSession({
+                    access_token: result.access_token,
+                    refresh_token: result.refresh_token,
+                    user: result.user,
+                })
 
-                const role = result.user?.mcomRole || result.user?.role
+                // Load the new session's membership before the dashboard route
+                // guards run, otherwise they briefly see the "no plan" default.
+                window.dispatchEvent(new CustomEvent('profile-updated'))
+
+                const role = result.user?.role
+                const next = localStorage.getItem('mcom_login_next')
+                localStorage.removeItem('mcom_login_next')
                 if (role === 'ADMIN') navigate('/admin', { replace: true })
-                else if (role === 'AGENT') navigate('/agent', { replace: true })
-                else navigate('/dashboard', { replace: true })
+                else if (role === 'CUSTOMER') {
+                    navigate(next || '/account', { replace: true })
+                } else navigate('/dashboard', { replace: true })
             } catch (err) {
                 console.error('Central Hub callback error:', err)
-                navigate('/login', { replace: true })
+                const message =
+                    err instanceof Error ? err.message : 'Central Hub sign-in failed'
+                navigate(
+                    `/login?error=${encodeURIComponent(message)}`,
+                    { replace: true },
+                )
             }
         }
 

@@ -1,11 +1,17 @@
-import React, { useState } from 'react'
-import { Link } from 'react-router-dom'
+import React, { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api/apiClient'
 import '../styles/auth.css'
 
 const LoginPage: React.FC = () => {
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const [searchParams] = useSearchParams()
+
+    useEffect(() => {
+        const incoming = searchParams.get('error')
+        if (incoming) setError(incoming)
+    }, [searchParams])
 
     const handleSsoLogin = async () => {
         setIsLoading(true)
@@ -77,6 +83,10 @@ const LoginPage: React.FC = () => {
                     </button>
 
                     <p style={{ marginTop: '2rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--auth-text-muted)' }}>
+                        Just here for offers?{' '}
+                        <Link to="/customer/login" style={{ color: 'var(--auth-primary)', fontWeight: 700, textDecoration: 'none' }}>Customer sign in</Link>
+                    </p>
+                    <p style={{ marginTop: '0.5rem', textAlign: 'center', fontSize: '0.85rem', color: 'var(--auth-text-muted)' }}>
                         Admin? Sign in with your credentials on the{' '}
                         <Link to="/admin/login" style={{ color: 'var(--auth-primary)', fontWeight: 700, textDecoration: 'none' }}>Admin Login</Link> page.
                     </p>

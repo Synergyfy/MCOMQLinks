@@ -55,30 +55,40 @@ export class SettingsService {
       where: { userId },
     });
 
-    // Billing fields are controlled by admin/governance and the MCOM webhook
-    // lifecycle, never by the business owner directly.
-    const {
-      plan: _plan,
-      subscriptionStatus: _subscriptionStatus,
-      ...safeDto
-    } = dto;
+    // The canonical business profile (name, description, logo, contact
+    // details, address) is owned by MCOM Central. It is mirrored into MCOM
+    // Links by the profile.updated webhook and must never be edited here.
+    // Only local branding colours remain editable on this surface.
+    const safeDto = {
+      ...(dto.primaryColor !== undefined
+        ? { primaryColor: dto.primaryColor }
+        : {}),
+      ...(dto.secondaryColor !== undefined
+        ? { secondaryColor: dto.secondaryColor }
+        : {}),
+    };
 
     if (!profile) {
-      // Create new profile if it doesn't exist (Upsert)
+      // Create the local shell, then keep the Central-managed fields at their
+      // defaults until the next profile sync fills them in.
       return this.prisma.businessProfile.create({
         data: {
-          ...(safeDto as any),
           userId,
-          name: safeDto.name || 'My Business',
-          description: safeDto.description || 'Business description',
-          contactEmail: safeDto.contactEmail || 'contact@example.com',
-        }, // Cast to any because Prisma expects specific types
+          name: 'My Business',
+          description: 'Business description',
+          contactEmail: 'contact@example.com',
+          ...safeDto,
+        },
       });
+    }
+
+    if (Object.keys(safeDto).length === 0) {
+      return profile;
     }
 
     return this.prisma.businessProfile.update({
       where: { id: profile.id },
-      data: safeDto as any,
+      data: safeDto,
     });
   }
 }

@@ -86,4 +86,14 @@ export class McomSsoController {
       packages: userInfo.packages,
     };
   }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Get('profile-url')
+  @ApiOperation({
+    summary: 'Return the Central Hub profile editor URL for the signed-in role',
+  })
+  profileUrl(@Req() req: any) {
+    return { url: this.central.profileEditUrl(req.user?.role) };
+  }
 }

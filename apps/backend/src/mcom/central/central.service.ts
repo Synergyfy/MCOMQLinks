@@ -64,6 +64,7 @@ export interface McomTokenSet {
 @Injectable()
 export class McomCentralService {
   private readonly logger = new Logger(McomCentralService.name);
+  private serviceTokenCache: { token: string; expiresAt: number } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -76,6 +77,31 @@ export class McomCentralService {
       /\/+$/,
       '',
     );
+  }
+
+  /** Public Central Hub frontend. Profile edits happen there, not in MCOM Links. */
+  frontendUrl(): string {
+    return (
+      process.env.MCOM_FRONTEND_URL ||
+      process.env.FRONTEND_URL ||
+      'http://localhost:3000'
+    ).replace(/\/+$/, '');
+  }
+
+  /**
+   * Role-aware deep link to the canonical profile editor in Central Hub.
+   * Business owners edit on the business dashboard; customers use their own
+   * account profile page.
+   */
+  profileEditUrl(role?: string | null): string {
+    const normalized = String(role || '').toUpperCase();
+    if (normalized === 'CUSTOMER') {
+      return `${this.frontendUrl()}/customer/profile`;
+    }
+    if (normalized === 'ADMIN') {
+      return `${this.frontendUrl()}/admin/console`;
+    }
+    return `${this.frontendUrl()}/dashboard/business-profile`;
   }
 
   clientId(): string {
@@ -158,6 +184,186 @@ export class McomCentralService {
       },
     );
     return res.data;
+  }
+
+  /**
+   * Mints (and caches) an RS256 service token for Central's B2B endpoints.
+   * The Console grants `central:read`, the `mcom-central` audience and service
+   * access automatically when a profile/membership sync endpoint is saved.
+   */
+  async getServiceToken(
+    scope = 'central:read',
+    audience = 'mcom-central',
+  ): Promise<string> {
+    const now = Date.now();
+    if (this.serviceTokenCache && this.serviceTokenCache.expiresAt > now) {
+      return this.serviceTokenCache.token;
+    }
+
+    const credentials = Buffer.from(
+      `${this.clientId()}:${this.clientSecret()}`,
+    ).toString('base64');
+
+    const res = await axios.post(
+      `${this.centralUrl()}/api/v1/auth/service-token`,
+      {
+        grant_type: 'client_credentials',
+        scope,
+        audience,
+      },
+      {
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Basic ${credentials}`,
+        },
+        timeout: 15000,
+      },
+    );
+
+    const token = String(res.data?.access_token || '');
+    if (!token) {
+      throw new UnauthorizedException(
+        'Central Hub did not return a service token',
+      );
+    }
+
+    const expiresIn = Number(res.data?.expires_in) || 300;
+    // Refresh a minute before expiry so a request never carries a stale token.
+    this.serviceTokenCache = {
+      token,
+      expiresAt: now + Math.max(30, expiresIn - 60) * 1000,
+    };
+
+    return token;
+  }
+
+  /**
+   * Pulls the canonical profile after a `profile.updated` event. Central's
+   * payload deliberately carries only the user id; the full identity is read
+   * through the service mesh with `central:read`.
+   */
+  async fetchEcosystemProfile(userId: string): Promise<McomUserInfo> {
+    try {
+      return await this.requestEcosystemProfile(userId);
+    } catch (error) {
+      // A rotated/expired cached token should be refreshed once, then retried.
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        (error as { response?: { status?: number } }).response?.status === 401
+      ) {
+        this.serviceTokenCache = null;
+        return this.requestEcosystemProfile(userId);
+      }
+      throw error;
+    }
+  }
+
+  private async requestEcosystemProfile(
+    userId: string,
+  ): Promise<McomUserInfo> {
+    const token = await this.getServiceToken();
+    const res = await axios.get(
+      `${this.centralUrl()}/api/v1/ecosystem/profiles/${encodeURIComponent(userId)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        timeout: 15000,
+      },
+    );
+    return (res.data?.user ?? res.data) as McomUserInfo;
+  }
+
+  /**
+   * Downloads a Central-hosted upload (logo, banner, gallery image) using the
+   * same `central:read` service token. CHS `/uploads` is intentionally closed
+   * to anonymous browsers, so MCOM Links proxies the bytes through its own
+   * public media route.
+   */
+  async fetchEcosystemMedia(
+    relativePath: string,
+  ): Promise<{ buffer: Buffer; contentType: string }> {
+    try {
+      return await this.requestEcosystemMedia(relativePath);
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        (error as { response?: { status?: number } }).response?.status === 401
+      ) {
+        this.serviceTokenCache = null;
+        return this.requestEcosystemMedia(relativePath);
+      }
+      throw error;
+    }
+  }
+
+  private async requestEcosystemMedia(
+    relativePath: string,
+  ): Promise<{ buffer: Buffer; contentType: string }> {
+    const token = await this.getServiceToken();
+    const encodedPath = relativePath
+      .split('/')
+      .filter(Boolean)
+      .map((segment) => encodeURIComponent(segment))
+      .join('/');
+    const res = await axios.get(
+      `${this.centralUrl()}/api/v1/ecosystem/media/${encodedPath}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'arraybuffer',
+        timeout: 15000,
+      },
+    );
+
+    return {
+      buffer: Buffer.from(res.data),
+      contentType:
+        (res.headers?.['content-type'] as string | undefined) ||
+        'application/octet-stream',
+    };
+  }
+
+  /**
+   * Rewrites a protected CHS `/uploads/...` URL to the public MCOM Links media
+   * proxy. Non-Central URLs (Cloudinary, external CDNs) are returned unchanged.
+   */
+  centralMediaProxyUrl(rawUrl?: string | null): string | null {
+    const value = String(rawUrl || '').trim();
+    if (!value) return null;
+
+    const marker = '/uploads/';
+    const markerIndex = value.indexOf(marker);
+    if (markerIndex === -1) return null;
+
+    const relativePath = value
+      .slice(markerIndex + marker.length)
+      .split(/[?#]/)[0];
+    const segments = relativePath.split('/').filter(Boolean);
+    if (!segments.length) return null;
+    if (
+      segments.some(
+        (segment) =>
+          segment === '.' ||
+          segment === '..' ||
+          !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(segment),
+      )
+    ) {
+      return null;
+    }
+
+    return `${this.apiPublicUrl()}/api/v1/mcom/media/${segments
+      .map((segment) => encodeURIComponent(segment))
+      .join('/')}`;
+  }
+
+  /** Public origin of the MCOM Links backend, used for mirrored media URLs. */
+  private apiPublicUrl(): string {
+    const configured =
+      process.env.MCOM_LINKS_API_PUBLIC_URL ||
+      process.env.UPLOADS_PUBLIC_BASE_URL ||
+      process.env.API_PUBLIC_URL;
+    if (configured) return configured.replace(/\/+$/, '');
+    return `http://localhost:${process.env.PORT || 6007}`;
   }
 
   async refreshCentralToken(
@@ -596,7 +802,10 @@ export class McomCentralService {
     const name = bp.businessName ?? userInfo.name;
     if (name) data.name = name;
     if (bp.description) data.description = bp.description;
-    if (bp.logoUrl) data.logoUrl = bp.logoUrl;
+    if (bp.logoUrl) {
+      data.logoUrl =
+        this.centralMediaProxyUrl(bp.logoUrl) ?? bp.logoUrl;
+    }
     if (bp.email ?? userInfo.email) data.contactEmail = bp.email ?? userInfo.email;
     if (bp.phone ?? userInfo.phone) data.contactPhone = bp.phone ?? userInfo.phone;
     if (bp.address) data.address = bp.address;
@@ -628,6 +837,43 @@ export class McomCentralService {
     await this.prisma.businessProfile.updateMany({
       where: { userId },
       data,
+    });
+  }
+
+  /**
+   * Mirrors a CHS customer profile into the optional local customer surface.
+   * MCOM Links does not own the canonical customer record; this keeps the
+   * display name/avatar in step after a `profile.updated` event.
+   */
+  async syncCustomerProfile(
+    userId: string,
+    userInfo: McomUserInfo,
+  ): Promise<void> {
+    const displayName =
+      userInfo.name ||
+      [userInfo.firstName, userInfo.lastName].filter(Boolean).join(' ') ||
+      userInfo.email?.split('@')[0] ||
+      null;
+    const avatarUrl =
+      (userInfo.avatarUrl as string | undefined) ??
+      (userInfo.businessProfile?.logoUrl as string | undefined) ??
+      null;
+
+    await this.prisma.customerProfile.upsert({
+      where: { userId },
+      create: {
+        userId,
+        chsCustomerId: userInfo.sub,
+        displayName,
+        avatarUrl,
+        lastLoginAt: new Date(),
+      },
+      update: {
+        chsCustomerId: userInfo.sub,
+        displayName: displayName ?? undefined,
+        avatarUrl: avatarUrl ?? undefined,
+        lastLoginAt: new Date(),
+      },
     });
   }
 

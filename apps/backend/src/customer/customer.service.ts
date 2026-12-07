@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CustomerScopeService } from '../common/customer-scope.service';
 import { AuditService } from '../common/audit.service';
@@ -121,9 +125,16 @@ export class CustomerService {
 
   async updateMe(user: AuthenticatedUser, dto: UpdateCustomerProfileDto) {
     const profile = await this.scope.getProfile(user);
+
+    // The canonical customer identity/profile lives in MCOM Central. Only
+    // local communication preferences remain editable in MCOM Links.
+    if (dto.displayName !== undefined || dto.avatarUrl !== undefined) {
+      throw new ForbiddenException(
+        'Customer profile details are managed in MCOM Central. Open the profile editor from MCOM Central to update them.',
+      );
+    }
+
     const data: Record<string, unknown> = {};
-    if (dto.displayName !== undefined) data.displayName = dto.displayName;
-    if (dto.avatarUrl !== undefined) data.avatarUrl = dto.avatarUrl;
     if (dto.accountOptIn !== undefined) data.accountOptIn = dto.accountOptIn;
 
     if (Object.keys(data).length > 0) {

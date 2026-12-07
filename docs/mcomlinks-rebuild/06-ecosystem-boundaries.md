@@ -53,12 +53,26 @@ performance data. Business ↔ agent / Account Manager work still goes through
 
 ## 3. What stays in MCOM Links
 
-- Business profile, catalog, offers/coupons, approvals, campaign requests.
+- Business catalog, offers/coupons, approvals, campaign requests.
 - Business participation visibility (High Street / group status, without
   configuring rotators).
 - The 247GBS support desk (business ↔ support, admin-handled).
 - Notifications and audit logging for business/admin actions.
 - The local ADMIN console.
+
+### Business profile ownership
+
+Central Hub is the source of truth for the business profile (name, logo,
+description, contact details, address, high street). MCOM Links mirrors it
+through two signed Central webhooks:
+
+- `POST /webhooks/profile-updated` — `profile.updated` / `profile.deleted`
+- `POST /webhooks/membership-updated` — `membership.updated`
+
+On `profile.updated`, MCOM Links pulls the canonical profile from
+`GET /api/v1/ecosystem/profiles/:userId` using a `central:read` service token.
+Business owners edit their profile in Central Hub; the MCOM Links settings page
+is read-only and links to the Central Hub profile editor.
 
 ## 4. Backend-to-backend contract with 247GBS Affiliates
 
@@ -88,5 +102,5 @@ Integration rules:
    (`BusinessProfile.acquiredByAffiliateId`, invitation tokens). MCOM Links must
    not recreate that data locally.
 
-No cross-service endpoints are implemented yet. This document records the
+No 247GBS cross-service endpoints are implemented yet. This document records the
 boundary; the integration is a later deliverable.

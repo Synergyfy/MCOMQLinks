@@ -74,13 +74,21 @@ export function configureApp(app: INestApplication) {
     adapter.set('trust proxy', hops);
   }
 
-  // Body parsing: the MCOM webhook endpoint must receive the raw body buffer so
-  // its HMAC signature can be verified; every other route uses standard JSON.
-  // (Nest's default body parser is disabled so we control this per route.)
+  // Body parsing: the MCOM webhook endpoints must receive the raw body buffer
+  // so their HMAC signatures can be verified; every other route uses standard
+  // JSON. (Nest's default body parser is disabled so we control this per route.)
   const bodyLimit = process.env.BODY_LIMIT || '1mb';
   app.use((req: any, res: any, next: any) => {
-    if (req.url && req.url.startsWith('/api/v1/mcom/webhook')) {
-      express.raw({ type: 'application/json', limit: bodyLimit })(req, res, next);
+    const isRawWebhook =
+      req.url &&
+      (req.url.startsWith('/api/v1/mcom/webhook') ||
+        req.url.startsWith('/webhooks/'));
+    if (isRawWebhook) {
+      express.raw({ type: 'application/json', limit: bodyLimit })(
+        req,
+        res,
+        next,
+      );
     } else {
       express.json({ limit: bodyLimit })(req, res, next);
     }

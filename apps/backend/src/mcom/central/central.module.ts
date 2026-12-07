@@ -4,6 +4,7 @@ import { PrismaModule } from '../../prisma/prisma.module';
 import { CentralGeographyModule } from '../geography/central-geography.module';
 import { McomCentralService } from './central.service';
 import { McomSsoController } from './central.controller';
+import { CentralMediaController } from './central-media.controller';
 
 @Module({
   imports: [
@@ -14,7 +15,7 @@ import { McomSsoController } from './central.controller';
       signOptions: { expiresIn: '1h' },
     }),
   ],
-  controllers: [McomSsoController],
+  controllers: [McomSsoController, CentralMediaController],
   providers: [McomCentralService],
   exports: [McomCentralService],
 })

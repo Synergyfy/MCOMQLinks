@@ -649,6 +649,24 @@ model AuditLog {
   @@index([createdAt])
 }
 
+// Deduplication ledger for inbound Central Hub profile/membership webhooks.
+// Central delivers at-least-once, so every event must be processed exactly once.
+model McomWebhookEvent {
+  id          String    @id @default(uuid())
+  eventId     String    @unique
+  event       String
+  status      String    @default("processing") // processing | processed | failed
+  attempts    Int       @default(1)
+  error       String?
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@index([event])
+  @@index([status])
+  @@index([receivedAt])
+}
+
 model HighStreet {
   id               String            @id @default(uuid())
   slug             String            @unique

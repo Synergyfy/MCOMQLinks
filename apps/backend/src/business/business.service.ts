@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -110,32 +111,55 @@ export class BusinessService {
       );
     }
 
+    // MCOM Central is the source of truth for the business profile. Only
+    // local branding colours can be changed from MCOM Links; the canonical
+    // fields are mirrored in through the profile.updated webhook.
+    const centralManagedFields = [
+      'name',
+      'description',
+      'logoUrl',
+      'contactEmail',
+      'contactPhone',
+      'address',
+      'ownerName',
+      'borough',
+      'city',
+      'postcode',
+    ] as const;
+    const attempted = centralManagedFields.filter(
+      (field) => dto[field] !== undefined,
+    );
+    if (attempted.length > 0) {
+      throw new ForbiddenException(
+        'Business profile details are managed in MCOM Central. Open the profile editor from MCOM Central to update them.',
+      );
+    }
+
     const before = await this.prisma.businessProfile.findUnique({
       where: { id: businessId },
     });
     if (!before) throw new NotFoundException('Business not found');
 
+    const data = {
+      ...(dto.primaryColor !== undefined
+        ? { primaryColor: dto.primaryColor }
+        : {}),
+      ...(dto.secondaryColor !== undefined
+        ? { secondaryColor: dto.secondaryColor }
+        : {}),
+    };
+    if (Object.keys(data).length === 0) {
+      return before;
+    }
+
     const updated = await this.prisma.businessProfile.update({
       where: { id: businessId },
-      data: {
-        name: dto.name,
-        description: dto.description,
-        logoUrl: dto.logoUrl,
-        contactEmail: dto.contactEmail,
-        contactPhone: dto.contactPhone,
-        address: dto.address,
-        ownerName: dto.ownerName,
-        borough: dto.borough,
-        city: dto.city,
-        postcode: dto.postcode,
-        primaryColor: dto.primaryColor,
-        secondaryColor: dto.secondaryColor,
-      },
+      data,
     });
 
     await this.audit.record({
       actor: user,
-      action: 'business.profile.updated',
+      action: 'business.branding.updated',
       entityType: 'BusinessProfile',
       entityId: businessId,
       businessId,

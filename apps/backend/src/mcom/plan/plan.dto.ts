@@ -28,33 +28,20 @@ export enum PlanTier {
 
 export interface PlanVariantConfiguration {
   quotas: {
-    maxListings?: number; // -1 for unlimited
-    maxOffers?: number;
-    maxLocations?: number;
+    /** Total campaigns the business can create. -1 for unlimited. */
+    maxCampaigns?: number;
+    /** High Street rotator frequency weight, 1 (least) to 10 (most). */
+    highStreetPriority?: number;
+    /** Simultaneously active independent campaigns. -1 for unlimited. */
+    maxActiveIndependentCampaigns?: number;
+    /** Maximum gallery images on each campaign. */
+    maxImagesPerCampaign?: number;
+    // Legacy keys retained for reading historical records.
     maxActiveCampaigns?: number;
-    allowProductListing?: boolean;
-    allowServiceListing?: boolean;
-    maxProducts?: number;
-    maxServices?: number;
-    maxGiftCardTemplates?: number;
-    maxCouponTemplates?: number;
-    maxLoyaltyPrograms?: number;
     maxImagesPerListing?: number;
-    featuredListingAllowance?: number;
-    allowNearbyExpansion?: boolean;
-    allowNationalNetwork?: boolean;
     [key: string]: any;
   };
   featureFlags: {
-    priorityInSearch?: boolean;
-    priorityBoost?: boolean;
-    advancedAnalytics?: boolean;
-    dedicatedSupport?: boolean;
-    allowCustomBranding?: boolean;
-    allowGroupCreation?: boolean;
-    allowThirdPartyPromotion?: boolean;
-    allowAutoRollover?: boolean;
-    allowExpoAccess?: boolean;
     [key: string]: any;
   };
   disabledNavIds?: string[];

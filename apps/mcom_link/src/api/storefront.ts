@@ -1,29 +1,31 @@
 import { apiRequest } from './apiClient'
-import type { Offer } from '../types'
+import type { Campaign, Offer } from '../types'
 
 export interface PublicRotatorItem {
     rotatorItemId: string
-    promotionalItemId: string
+    campaignId: string
+    campaignSlug: string
     businessId: string | null
     businessName: string
     businessLogoUrl: string | null
-    brandId: string | null
-    brandName: string | null
-    groupId: string | null
-    campaignId: string | null
+    highStreetId: string | null
     campaignType: string | null
-    ownerType: 'BUSINESS' | 'BRAND'
-    itemType: string
+    contentType: string
+    placement: string
     title: string
     description: string
+    category: string | null
+    duration: string | null
     imageUrl: string | null
+    imageUrls: string[]
     mediaType: string
     destinationType: string
     destinationUrl: string | null
     ctaLabel: string
     ctaType: string
+    externalCouponCode: string | null
+    instructions: Array<{ title: string; body: string }>
     isPremium: boolean
-    disclosure: string | null
     startDate: string | null
     endDate: string | null
 }
@@ -71,14 +73,8 @@ export interface HighStreetExperience {
     fallback: HighStreetFallback
 }
 
-export type RotatorContextType =
-    | 'HIGH_STREET'
-    | 'GROUP'
-    | 'BUSINESS_CAMPAIGN'
-    | 'BRAND'
-
 export interface RotatorContextSummary {
-    type: RotatorContextType
+    type: 'HIGH_STREET'
     id: string
     slug: string
     name: string
@@ -88,7 +84,7 @@ export interface RotatorContextSummary {
     borough: string | null
     postcode: string | null
     scope: string
-    disclosure: string | null
+    disclosure: null
 }
 
 export interface RotatorNextResponse {
@@ -99,7 +95,7 @@ export interface RotatorNextResponse {
     fallback: HighStreetFallback
 }
 
-export type StorefrontContext = 'high-street' | 'group' | 'business' | 'brand'
+export type StorefrontContext = 'high-street'
 
 function contextFromHighStreet(
     highStreet: HighStreetSummary,
@@ -119,11 +115,6 @@ function contextFromHighStreet(
     }
 }
 
-/**
- * Phase 2 server-driven rotator delivery. Every call advances the configured
- * strategy and records an impression server-side, so weights and scarcity are
- * enforced consistently across devices.
- */
 export async function fetchHighStreetNext(
     idOrSlug: string,
     sessionId?: string,
@@ -146,46 +137,39 @@ export async function fetchHighStreetItems(
     )
 }
 
-/**
- * Unified Phase 3 storefront fetch. High Street keeps its existing endpoint
- * contract; group, business and brand campaigns return a generic context.
- */
 export async function fetchRotatorNext(
-    context: StorefrontContext,
+    _context: StorefrontContext,
     idOrSlug: string,
     sessionId?: string,
     attributionToken?: string,
 ): Promise<RotatorNextResponse> {
-    const params = new URLSearchParams()
-    if (sessionId) params.set('sessionId', sessionId)
-    if (attributionToken) params.set('a', attributionToken)
-    const suffix = params.toString() ? `?${params.toString()}` : ''
-
-    if (context === 'high-street') {
-        const response = await fetchHighStreetNext(idOrSlug, sessionId, attributionToken)
-        return {
-            context: contextFromHighStreet(response.highStreet),
-            rotator: response.rotator,
-            item: response.item,
-            totalEligible: response.totalEligible,
-            fallback: response.fallback,
-        }
-    }
-
-    const prefix =
-        context === 'group' ? 'g' : context === 'business' ? 'c' : 'b'
-    return apiRequest<RotatorNextResponse>(
-        `/${prefix}/${encodeURIComponent(idOrSlug)}${suffix}`,
+    const response = await fetchHighStreetNext(
+        idOrSlug,
+        sessionId,
+        attributionToken,
     )
+    return {
+        context: contextFromHighStreet(response.highStreet),
+        rotator: response.rotator,
+        item: response.item,
+        totalEligible: response.totalEligible,
+        fallback: response.fallback,
+    }
 }
 
-export async function fetchPublicOffer(id: string): Promise<any> {
-    return apiRequest<any>(`/offers/${encodeURIComponent(id)}`)
+export async function fetchPublicCampaign(slug: string): Promise<any> {
+    return apiRequest<any>(`/campaigns/${encodeURIComponent(slug)}`)
+}
+
+export async function fetchPublicCollection(slug: string): Promise<{
+    campaign: Record<string, unknown>
+    items: Array<Record<string, unknown>>
+}> {
+    return apiRequest(`/i/${encodeURIComponent(slug)}`)
 }
 
 /**
- * Maps the Phase 2 public rotator item to the existing storefront card/CTA
- * shape. The promotional item is the canonical claim/redeem identifier.
+ * Maps the public rotator item to the existing storefront card/CTA shape.
  */
 export function toStorefrontOffer(
     item: PublicRotatorItem,
@@ -195,7 +179,7 @@ export function toStorefrontOffer(
         'type' in context ? context.id : (context.highStreetId ?? context.id)
     const contextSlug = context.slug
     return {
-        id: item.promotionalItemId,
+        id: item.campaignId,
         businessId: item.businessId ?? undefined,
         businessName: item.businessName,
         businessLogoUrl: item.businessLogoUrl,
@@ -205,6 +189,12 @@ export function toStorefrontOffer(
         imageUrl:
             item.imageUrl ??
             'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=600&h=400&fit=crop',
+        imageUrls:
+            Array.isArray(item.imageUrls) && item.imageUrls.length
+                ? item.imageUrls
+                : item.imageUrl
+                  ? [item.imageUrl]
+                  : [],
         ctaType: item.ctaType as Offer['ctaType'],
         ctaLabel: item.ctaLabel,
         leadDestination: item.destinationUrl ?? undefined,
@@ -220,7 +210,57 @@ export function toStorefrontOffer(
         highStreetId: contextId,
         highStreetSlug: contextSlug,
         rotatorItemId: item.rotatorItemId,
-        promotionalItemId: item.promotionalItemId,
-        disclosure: item.disclosure,
+        campaignId: item.campaignId,
+        campaignSlug: item.campaignSlug,
+        contentType: item.contentType,
+        placement: item.placement,
+        category: item.category,
+        duration: item.duration,
+        externalCouponCode: item.externalCouponCode,
+        instructions: item.instructions,
+        disclosure: null,
+    }
+}
+
+export function campaignToOffer(campaign: Campaign): Offer {
+    return {
+        id: campaign.id,
+        businessId: campaign.businessId,
+        businessName: campaign.business?.name ?? 'MCOMLINKS',
+        businessLogoUrl: campaign.business?.logoUrl ?? null,
+        headline: campaign.title,
+        description:
+            campaign.shortDescription ||
+            (campaign as unknown as { description?: string }).description ||
+            '',
+        mediaType:
+            campaign.mediaType === 'video' ? 'video' : 'image',
+        imageUrl:
+            campaign.imageUrl ??
+            'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=600&h=400&fit=crop',
+        imageUrls:
+            Array.isArray(campaign.imageUrls) && campaign.imageUrls.length
+                ? campaign.imageUrls
+                : campaign.imageUrl
+                  ? [campaign.imageUrl]
+                  : [],
+        ctaType: campaign.ctaType,
+        ctaLabel: campaign.ctaLabel,
+        leadDestination: campaign.destinationUrl ?? undefined,
+        redirectUrl: campaign.destinationUrl ?? undefined,
+        isPremium: false,
+        status: 'approved',
+        visibility: 'hyperlocal',
+        startDate: campaign.startDate ?? new Date().toISOString(),
+        endDate: campaign.endDate ?? new Date('2099-12-31').toISOString(),
+        campaignId: campaign.id,
+        campaignSlug: campaign.slug,
+        contentType: campaign.contentType,
+        placement: campaign.placement,
+        category: campaign.category,
+        duration: campaign.duration,
+        externalCouponCode: campaign.externalCouponCode,
+        instructions: campaign.steps,
+        disclosure: null,
     }
 }

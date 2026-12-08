@@ -2,9 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
     defaultPromoSettings,
-    type PromoSettings,
 } from '../constants/promoDefaults';
-import { api } from '../api/apiClient';
 import '../App.css';
 
 // Reusable Icons 
@@ -19,38 +17,17 @@ const CloseIcon = () => (
 );
 
 const PromoPricingPage: React.FC = () => {
-  const [promo, setPromo] = useState<PromoSettings | null>(null);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const promo = defaultPromoSettings;
 
   useEffect(() => {
-    api.get<any>('/admin/promo')
-      .then((data) => {
-        const config: PromoSettings = {
-          ...defaultPromoSettings,
-          promoActive: Boolean(data?.isActive),
-          promoStartDate: data?.startDate?.slice(0, 10) || '',
-          promoEndDate: data?.endDate?.slice(0, 10) || '',
-          promoCTALink: data?.ctaLink || '/pricing',
-          homepagePromoTitle: data?.bannerText || defaultPromoSettings.homepagePromoTitle,
-          homepagePromoCTAText: data?.ctaText || defaultPromoSettings.homepagePromoCTAText,
-        };
-        if (!config.promoActive) {
-          navigate('/pricing', { replace: true });
-        } else {
-          setPromo(config);
-        }
-      })
-      .catch(() => {
-        if (!defaultPromoSettings.promoActive) {
-          navigate('/pricing', { replace: true });
-        } else {
-          setPromo(defaultPromoSettings);
-        }
-      });
-  }, [navigate]);
+    if (!promo.promoActive) {
+      navigate('/pricing', { replace: true });
+    }
+  }, [navigate, promo.promoActive]);
 
-  if (!promo) return null;
+  if (!promo.promoActive) return null;
 
   return (
     <div className="app-container pricing-page">

@@ -51,6 +51,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
         isExpired,
         isPlanless,
         loading: membershipLoading,
+        ready: membershipReady,
     } = useMembership()
 
     let storedUser: { name?: string } | null = null;
@@ -63,7 +64,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
 
     // ACTIVE PROTECTION: Redirect to billing if trying to access a locked page directly via URL
     useEffect(() => {
-        if (!membershipLoading && isPlanless) {
+        if (membershipReady && !membershipLoading && isPlanless) {
             const unlockedPaths = ['/dashboard/billing'];
             const isCurrentlyOnLockedPath = !unlockedPaths.includes(location.pathname);
             
@@ -71,7 +72,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
                 navigate('/dashboard/billing?first_time=true');
             }
         }
-    }, [isPlanless, membershipLoading, location.pathname, navigate])
+    }, [isPlanless, membershipLoading, membershipReady, location.pathname, navigate])
 
     const handleLogout = () => {
         clearSession()
@@ -80,15 +81,9 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
 
     const navItems = [
         { label: 'Overview', path: '/dashboard', icon: 'home' },
-        { label: 'Products & Services', path: '/dashboard/products', icon: 'catalog' },
-        { label: 'Promotions', path: '/dashboard/offers', icon: 'offers' },
-        { label: 'Participations', path: '/dashboard/participation', icon: 'participation' },
         { label: 'Campaigns', path: '/dashboard/campaigns', icon: 'campaigns' },
-        { label: 'QR & Links', path: '/dashboard/qr-codes', icon: 'qr' },
         { label: 'Performance', path: '/dashboard/analytics', icon: 'analytics' },
-        { label: 'Support', path: '/dashboard/support', icon: 'settings' },
         { label: 'Notifications', path: '/dashboard/notifications', icon: 'offers' },
-        { label: 'Audit history', path: '/dashboard/audit', icon: 'analytics' },
         { label: 'Plans & Billing', path: '/dashboard/billing', icon: 'billing' },
         { label: 'Settings', path: '/dashboard/settings', icon: 'settings' },
     ]
@@ -96,9 +91,6 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
     // Short labels for bottom tab bar
     const tabLabels: Record<string, string> = {
         'Overview': 'Home',
-        'Products & Services': 'Catalog',
-        'Promotions': 'Promos',
-        'Participations': 'Rotators',
         'Campaigns': 'Campaigns',
         'Performance': 'Stats',
         'Plans & Billing': 'Billing',

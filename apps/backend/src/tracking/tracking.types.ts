@@ -5,10 +5,8 @@ export interface TrackingContext {
   highStreetId?: string | null;
   rotatorId?: string | null;
   rotatorItemId?: string | null;
-  promotionalItemId?: string | null;
   campaignId?: string | null;
   groupId?: string | null;
-  brandId?: string | null;
   qrCodeId?: string | null;
   dynamicLinkId?: string | null;
 }
@@ -30,23 +28,4 @@ export interface RecordTrackingInput extends TrackingContext {
 
 export interface ItemTrackingContext extends TrackingContext {
   itemId: string;
-}
-
-export interface CreateLeadInput {
-  name?: string;
-  email?: string;
-  phone?: string;
-  consentState: string;
-  consentVersion?: string;
-  source?: 'CLAIM' | 'QUICK_CLAIM' | 'MANUAL';
-  customerId?: string | null;
-  sessionId?: string;
-  attributionToken?: string;
-  rotatorItemId?: string;
-  promotionalItemId?: string;
-  businessId?: string;
-  campaignId?: string;
-  qrCodeId?: string;
-  device?: string;
-  metadata?: Record<string, unknown>;
 }

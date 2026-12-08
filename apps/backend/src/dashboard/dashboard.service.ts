@@ -20,9 +20,9 @@ export class DashboardService {
     const [
       business,
       byType,
-      activePromotions,
-      pendingPromotions,
-      livePromotion,
+      activeCampaigns,
+      pendingCampaigns,
+      liveCampaign,
       groupCount,
       campaignCount,
       qrCodeCount,
@@ -55,34 +55,31 @@ export class DashboardService {
         where: { businessId },
         _count: { _all: true },
       }),
-      this.prisma.promotionalItem.count({
+      this.prisma.campaign.count({
         where: {
           businessId,
-          status: { in: ['approved', 'scheduled', 'active'] },
-          startDate: { lte: now },
-          OR: [{ endDate: null }, { endDate: { gte: now } }],
+          status: { in: ['active', 'scheduled'] },
+          OR: [{ startDate: null }, { startDate: { lte: now } }],
+          AND: [{ OR: [{ endDate: null }, { endDate: { gte: now } }] }],
         },
       }),
-      this.prisma.promotionalItem.count({
+      this.prisma.campaign.count({
         where: {
           businessId,
-          status: { in: ['submitted', 'under_review', 'changes_required'] },
+          status: { in: ['pending', 'changes_required', 'rejected'] },
         },
       }),
-      this.prisma.promotionalItem.findFirst({
+      this.prisma.campaign.findFirst({
         where: {
           businessId,
-          status: { in: ['approved', 'scheduled', 'active'] },
+          status: { in: ['active', 'scheduled'] },
         },
         orderBy: { updatedAt: 'desc' },
-        include: { offerDetail: true, coupon: true },
       }),
       this.prisma.groupMembership.count({
         where: { businessId, status: 'active' },
       }),
-      this.prisma.campaign.count({
-        where: { businessId, campaignType: 'BUSINESS' },
-      }),
+      this.prisma.campaign.count({ where: { businessId } }),
       this.prisma.qRCode.count({
         where: { assignedBusinessId: businessId },
       }),
@@ -104,14 +101,13 @@ export class DashboardService {
 
     return {
       impressions: count(['IMPRESSION', 'QR_SCAN']),
-      views: count(['OFFER_VIEW']),
+      views: count(['CAMPAIGN_VIEW']),
       clicks: count(['CLICK']),
       leads: await this.prisma.lead.count({ where: { businessId } }),
-      redemptions: count(['REDEMPTION']),
       conversions,
       conversionValueCents: conversionValue._sum.valueCents ?? 0,
-      activePromotions,
-      pendingPromotions,
+      activeCampaigns,
+      pendingCampaigns,
       groupCount,
       campaignCount,
       qrCodeCount,
@@ -123,46 +119,32 @@ export class DashboardService {
           }
         : null,
       rotator: business.highStreet?.rotators[0] ?? null,
-      livePromotion: livePromotion
+      liveCampaign: liveCampaign
         ? {
-            id: livePromotion.id,
-            title: livePromotion.title,
-            description: livePromotion.shortDescription,
-            imageUrl: livePromotion.imageUrl,
-            itemType: livePromotion.itemType,
-            status: livePromotion.status,
-            startDate: livePromotion.startDate.toISOString(),
-            endDate: livePromotion.endDate?.toISOString() ?? null,
-            price: livePromotion.offerDetail?.price ?? null,
-            originalPrice: livePromotion.offerDetail?.originalPrice ?? null,
-            couponCode: livePromotion.coupon?.code ?? null,
+            id: liveCampaign.id,
+            title: liveCampaign.title,
+            description: liveCampaign.shortDescription,
+            imageUrl: liveCampaign.imageUrl,
+            contentType: liveCampaign.contentType,
+            placement: liveCampaign.placement,
+            status: liveCampaign.status,
+            startDate: liveCampaign.startDate?.toISOString() ?? null,
+            endDate: liveCampaign.endDate?.toISOString() ?? null,
+            price: liveCampaign.price,
+            originalPrice: liveCampaign.originalPrice,
+            externalCouponCode: liveCampaign.externalCouponCode,
           }
         : null,
       quickActions: [
         {
-          label: 'Create promotion',
-          link: '/dashboard/offers',
+          label: 'Create campaign',
+          link: '/dashboard/campaigns',
           type: 'primary',
           icon: 'plus',
         },
         {
           label: 'View performance',
           link: '/dashboard/analytics',
-          type: 'ghost',
-        },
-        {
-          label: 'Request a campaign',
-          link: '/dashboard/campaigns',
-          type: 'ghost',
-        },
-        {
-          label: 'QR codes & links',
-          link: '/dashboard/qr-codes',
-          type: 'ghost',
-        },
-        {
-          label: 'Support',
-          link: '/dashboard/support',
           type: 'ghost',
         },
       ],
@@ -179,28 +161,28 @@ export class DashboardService {
         id: true,
         eventType: true,
         occurredAt: true,
-        promotionalItemId: true,
+        campaignId: true,
       },
     });
 
-    const itemIds = [
+    const campaignIds = [
       ...new Set(
         events
-          .map((event) => event.promotionalItemId)
+          .map((event) => event.campaignId)
           .filter((id): id is string => Boolean(id)),
       ),
     ];
-    const items = itemIds.length
-      ? await this.prisma.promotionalItem.findMany({
-          where: { id: { in: itemIds } },
+    const campaigns = campaignIds.length
+      ? await this.prisma.campaign.findMany({
+          where: { id: { in: campaignIds } },
           select: { id: true, title: true },
         })
       : [];
-    const titleById = new Map(items.map((item) => [item.id, item.title]));
+    const titleById = new Map(campaigns.map((item) => [item.id, item.title]));
 
     return events.map((event) => {
-      const title = event.promotionalItemId
-        ? titleById.get(event.promotionalItemId)
+      const title = event.campaignId
+        ? titleById.get(event.campaignId)
         : null;
       return {
         timestamp: event.occurredAt.toISOString(),

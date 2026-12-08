@@ -4,12 +4,7 @@ import AdminLayout from '../../components/AdminLayout'
 import StatusBadge from '../../components/StatusBadge'
 import { api } from '../../api/apiClient'
 import { adminApi } from '../../api/core'
-import type {
-    BusinessProduct,
-    BusinessService,
-    CampaignRequest,
-    PromotionalItem,
-} from '../../types'
+import type { Campaign } from '../../types'
 
 interface BusinessDetail {
     id: string
@@ -26,10 +21,10 @@ interface BusinessDetail {
     subscriptionStatus: string
     highStreet?: { id: string; name: string; city?: string | null } | null
     user?: { id: string; name?: string; email: string; role: string }
-    products?: BusinessProduct[]
-    services?: BusinessService[]
-    promotionalItems?: PromotionalItem[]
-    campaignRequests?: CampaignRequest[]
+    campaigns?: Campaign[]
+    centralSyncedAt?: string | null
+    centralSyncAttemptedAt?: string | null
+    centralSyncError?: string | null
 }
 
 export default function AdminBusinessDetailPage() {
@@ -120,6 +115,11 @@ export default function AdminBusinessDetailPage() {
                     {error}
                 </div>
             )}
+            {business.centralSyncError && (
+                <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', padding: '0.75rem 1rem', borderRadius: '0.75rem', marginBottom: '1rem', fontSize: '0.82rem', fontWeight: 600 }}>
+                    Last location sync failed: {business.centralSyncError}
+                </div>
+            )}
 
             <div className="db-card" style={{ marginBottom: '1.5rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1.5rem', flexWrap: 'wrap' }}>
@@ -137,6 +137,14 @@ export default function AdminBusinessDetailPage() {
                             <Info label="High Street" value={business.highStreet?.name || 'Not linked'} />
                             <Info label="Plan" value={business.plan} />
                             <Info label="Owner account" value={business.user?.email || '—'} />
+                            <Info
+                                label="Location sync"
+                                value={
+                                    business.centralSyncedAt
+                                        ? `Last synced ${new Date(business.centralSyncedAt).toLocaleString()}`
+                                        : 'Never synced automatically'
+                                }
+                            />
                         </div>
                     </div>
                     <div style={{ flex: '0 0 220px' }}>
@@ -177,14 +185,15 @@ export default function AdminBusinessDetailPage() {
             </div>
 
             <div className="db-stats-grid" style={{ marginBottom: '1.5rem' }}>
-                <Stat label="Products" value={business.products?.length ?? 0} />
-                <Stat label="Services" value={business.services?.length ?? 0} />
-                <Stat label="Promotions" value={business.promotionalItems?.length ?? 0} />
-                <Stat label="Campaign requests" value={business.campaignRequests?.length ?? 0} />
+                <Stat label="Campaigns" value={business.campaigns?.length ?? 0} />
+                <Stat
+                    label="Active campaigns"
+                    value={(business.campaigns ?? []).filter((row) => row.status === 'active').length}
+                />
             </div>
 
             <div className="db-card" style={{ marginBottom: '1.5rem' }}>
-                <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.95rem', fontWeight: 800 }}>Promotional performance</h3>
+                <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.95rem', fontWeight: 800 }}>Campaign performance</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.6rem' }}>
                     <Metric label="Impressions" value={performance?.impressions ?? 0} />
                     <Metric label="Views" value={performance?.views ?? 0} />
@@ -194,27 +203,11 @@ export default function AdminBusinessDetailPage() {
                 </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1rem' }}>
-                <Section title="Products">
-                    {business.products?.length ? business.products.map((item) => (
-                        <Row key={item.id} title={item.name} status={item.status} detail={item.price != null ? `£${item.price.toFixed(2)}` : undefined} />
-                    )) : <Muted label="No products." />}
-                </Section>
-                <Section title="Services">
-                    {business.services?.length ? business.services.map((item) => (
-                        <Row key={item.id} title={item.name} status={item.status} detail={item.duration || undefined} />
-                    )) : <Muted label="No services." />}
-                </Section>
-                <Section title="Promotions">
-                    {business.promotionalItems?.length ? business.promotionalItems.map((item) => (
-                        <Row key={item.id} title={item.title} status={item.status} detail={`${item.itemType}${item.version ? ` · v${item.version}` : ''}`} />
-                    )) : <Muted label="No promotions." />}
-                </Section>
-                <Section title="Campaign requests">
-                    {business.campaignRequests?.length ? business.campaignRequests.map((item) => (
-                        <Row key={item.id} title={item.title} status={item.status} detail={item.budget != null ? `£${item.budget.toFixed(2)}` : undefined} />
-                    )) : <Muted label="No campaign requests." />}
-                </Section>
+            <div className="db-card">
+                <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.95rem', fontWeight: 800 }}>Campaigns</h3>
+                {business.campaigns?.length ? business.campaigns.map((item) => (
+                    <Row key={item.id} title={item.name} status={item.status} detail={`${item.contentType} · ${item.placement}`} />
+                )) : <Muted label="No campaigns." />}
             </div>
         </AdminLayout>
     )
@@ -243,15 +236,6 @@ function Metric({ label, value }: { label: string; value: number }) {
         <div style={{ padding: '0.7rem', border: '1px solid #e2e8f0', borderRadius: '0.6rem', background: '#f8fafc' }}>
             <div style={{ fontSize: '0.68rem', color: '#64748b', fontWeight: 800, textTransform: 'uppercase' }}>{label}</div>
             <div style={{ fontSize: '1.3rem', fontWeight: 900 }}>{value.toLocaleString()}</div>
-        </div>
-    )
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-    return (
-        <div className="db-card">
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.95rem', fontWeight: 800 }}>{title}</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>{children}</div>
         </div>
     )
 }

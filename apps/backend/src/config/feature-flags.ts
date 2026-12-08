@@ -21,13 +21,7 @@ export const FEATURES = {
   emailNotifications: envBool('FEATURE_EMAIL_NOTIFICATIONS', false),
 
   /** Phase 3 public group campaign experiences. */
-  groupCampaigns: envBool('FEATURE_GROUP_CAMPAIGNS', true),
-
-  /** Phase 3 public business campaign experiences. */
-  businessCampaigns: envBool('FEATURE_BUSINESS_CAMPAIGNS', true),
-
-  /** Phase 3 public brand campaign experiences. */
-  brandCampaigns: envBool('FEATURE_BRAND_CAMPAIGNS', true),
+  groupCampaigns: envBool('FEATURE_GROUP_CAMPAIGNS', false),
 
   /** Phase 4 managed QR codes and the /q resolver. */
   managedQr: envBool('FEATURE_MANAGED_QR', true),

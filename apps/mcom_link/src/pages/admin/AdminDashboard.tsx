@@ -7,12 +7,12 @@ import LoadingScreen from '../LoadingScreen'
 interface AdminStats {
     totalBusinesses: number
     activeBusinesses: number
-    businessesWithApprovedPromotions: number
+    businessesWithCampaigns: number
     activeHighStreetRotators: number
     activeGroupRotators: number
-    activeBusinessCampaigns: number
-    activeBrandCampaigns: number
-    pendingCampaignRequests: number
+    activeHighStreetCampaigns: number
+    activeIndependentCampaigns: number
+    pendingCampaigns: number
     pendingApprovals: number
     impressions: number
     views: number
@@ -44,18 +44,18 @@ export default function AdminDashboard() {
 
     const cards = [
         { label: 'Registered businesses', value: stats?.totalBusinesses ?? 0, hint: `${stats?.activeBusinesses ?? 0} active` },
-        { label: 'With approved promotions', value: stats?.businessesWithApprovedPromotions ?? 0, hint: 'Businesses ready for rotation' },
+        { label: 'Businesses with campaigns', value: stats?.businessesWithCampaigns ?? 0, hint: 'Businesses ready for rotation' },
         { label: 'Active High Street rotators', value: stats?.activeHighStreetRotators ?? 0, hint: 'Live customer experiences' },
-        { label: 'Active group rotators', value: stats?.activeGroupRotators ?? 0, hint: 'Group campaigns' },
-        { label: 'Active business campaigns', value: stats?.activeBusinessCampaigns ?? 0, hint: 'Dedicated business campaigns' },
-        { label: 'Active brand campaigns', value: stats?.activeBrandCampaigns ?? 0, hint: 'Brand / partner campaigns' },
-        { label: 'Pending campaign requests', value: stats?.pendingCampaignRequests ?? 0, hint: 'Awaiting review' },
+        { label: 'Active group rotators', value: stats?.activeGroupRotators ?? 0, hint: 'Group campaigns (coming soon)' },
+        { label: 'Active High Street campaigns', value: stats?.activeHighStreetCampaigns ?? 0, hint: 'In the High Street rotator' },
+        { label: 'Active independent campaigns', value: stats?.activeIndependentCampaigns ?? 0, hint: 'Public independent pages' },
+        { label: 'Pending campaigns', value: stats?.pendingCampaigns ?? 0, hint: 'Awaiting review' },
         { label: 'Pending approvals', value: stats?.pendingApprovals ?? 0, hint: 'Content decisions' },
     ]
 
     const performance = [
         { label: 'Impressions', value: stats?.impressions ?? 0 },
-        { label: 'Offer views', value: stats?.views ?? 0 },
+        { label: 'Campaign views', value: stats?.views ?? 0 },
         { label: 'Clicks', value: stats?.clicks ?? 0 },
         { label: 'QR scans', value: stats?.scans ?? 0 },
         { label: 'Leads', value: stats?.leads ?? 0 },
@@ -108,14 +108,14 @@ export default function AdminDashboard() {
                         <Link to="/admin/approvals" className="db-btn db-btn-ghost" style={{ justifyContent: 'space-between', textDecoration: 'none' }}>
                             <span>Content approvals</span><strong>{stats?.pendingApprovals ?? 0}</strong>
                         </Link>
-                        <Link to="/admin/campaign-requests" className="db-btn db-btn-ghost" style={{ justifyContent: 'space-between', textDecoration: 'none' }}>
-                            <span>Campaign requests</span><strong>{stats?.pendingCampaignRequests ?? 0}</strong>
+                        <Link to="/admin/campaigns" className="db-btn db-btn-ghost" style={{ justifyContent: 'space-between', textDecoration: 'none' }}>
+                            <span>Pending campaigns</span><strong>{stats?.pendingCampaigns ?? 0}</strong>
                         </Link>
                         <Link to="/admin/rotators" className="db-btn db-btn-ghost" style={{ justifyContent: 'space-between', textDecoration: 'none' }}>
                             <span>High Street rotators</span><strong>{stats?.activeHighStreetRotators ?? 0}</strong>
                         </Link>
                         <Link to="/admin/campaigns" className="db-btn db-btn-ghost" style={{ justifyContent: 'space-between', textDecoration: 'none' }}>
-                            <span>Campaigns</span><strong>{(stats?.activeBusinessCampaigns ?? 0) + (stats?.activeBrandCampaigns ?? 0) + (stats?.activeGroupRotators ?? 0)}</strong>
+                            <span>Campaigns</span><strong>{(stats?.activeHighStreetCampaigns ?? 0) + (stats?.activeIndependentCampaigns ?? 0)}</strong>
                         </Link>
                     </div>
                     <div style={{ marginTop: '1rem', paddingTop: '0.9rem', borderTop: '1px solid #f1f5f9', fontSize: '0.82rem' }}>

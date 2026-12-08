@@ -45,7 +45,9 @@ interface PlanFormState {
 const emptyVariant = (schema: PlanSchema | null, defaultPrice = 0): VariantFormState => {
     const quotas: Record<string, number | boolean> = {}
     const featureFlags: Record<string, boolean> = {}
-    schema?.quotas.forEach(q => { quotas[q.key] = q.type === 'boolean' ? false : 0 })
+    schema?.quotas.forEach(q => {
+        quotas[q.key] = q.type === 'boolean' ? false : (q.min ?? 0)
+    })
     schema?.featureFlags.forEach(f => { featureFlags[f.key] = false })
     return {
         price: defaultPrice,
@@ -121,7 +123,7 @@ const toForm = (plan: Plan, schema: PlanSchema | null): PlanFormState => {
         description: plan.description || '',
         tagline: plan.tagline || '',
         bestFor: plan.bestFor || '',
-        isFree: !!plan.isFree,
+        isFree: false,
         isActive: plan.isActive,
         isDefault: plan.isDefault,
         type: plan.type,
@@ -158,7 +160,7 @@ const cardCls: React.CSSProperties = {
 }
 
 function formatMoney(value: number): string {
-    return value === 0 ? 'Free' : `£${value.toFixed(2)}`
+    return `£${Number(value || 0).toFixed(2)}`
 }
 
 export default function PlanConfig() {
@@ -271,6 +273,14 @@ export default function PlanConfig() {
             setWizardStep(1)
             return
         }
+        const hasPaidVariant = (
+            ['STANDARD', 'PRO', 'PRO_PLUS'] as PlanTierLevelName[]
+        ).some(tier => Number(form.variants[tier].price) > 0)
+        if (!hasPaidVariant) {
+            setFormError('Free plans are not supported. Set a paid price for at least one variant.')
+            setWizardStep(2)
+            return
+        }
 
         setSaving(true)
         try {
@@ -278,7 +288,7 @@ export default function PlanConfig() {
                 const v = form.variants[tier]
                 return {
                     tier,
-                    price: form.isFree ? 0 : Number(v.price || 0),
+                    price: Number(v.price || 0),
                     features: v.features,
                     limitations: v.limitations,
                     configuration: {
@@ -426,7 +436,6 @@ export default function PlanConfig() {
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                                                 <h3 style={{ margin: 0, fontSize: '1.2rem', fontWeight: 900, color: '#0f172a' }}>{plan.name}</h3>
                                                 {plan.isDefault && <span style={{ background: '#eff6ff', color: '#1d4ed8', fontSize: '0.65rem', fontWeight: 900, padding: '2px 8px', borderRadius: '100px', border: '1px solid #bfdbfe' }}>DEFAULT</span>}
-                                                {plan.isFree && <span style={{ background: '#ecfdf5', color: '#059669', fontSize: '0.65rem', fontWeight: 900, padding: '2px 8px', borderRadius: '100px', border: '1px solid #a7f3d0' }}>FREE</span>}
                                             </div>
                                             <div style={{ fontSize: '0.75rem', color: '#94a3b8', fontFamily: 'monospace', marginTop: '0.2rem' }}>
                                                 /{plan.slug}
@@ -444,9 +453,9 @@ export default function PlanConfig() {
                                         <div>
                                             <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 800 }}>⚡ Standard (90d)</div>
                                             <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f172a', marginTop: '0.2rem' }}>
-                                                {plan.isFree ? 'Free' : formatMoney(standardV?.price ?? plan.monthlyPrice)}
+                                                {formatMoney(standardV?.price ?? plan.monthlyPrice)}
                                             </div>
-                                            {standardV && !plan.isFree && (
+                                            {standardV && (
                                                 <button
                                                     onClick={() => { setRepriceModalVariant({ planName: plan.name, variant: standardV }); setRepriceAmount(standardV.price); }}
                                                     style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', marginTop: '0.2rem', padding: 0 }}
@@ -458,9 +467,9 @@ export default function PlanConfig() {
                                         <div style={{ borderLeft: '1px solid #e2e8f0', borderRight: '1px solid #e2e8f0' }}>
                                             <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 800 }}>🚀 Pro (180d)</div>
                                             <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f172a', marginTop: '0.2rem' }}>
-                                                {plan.isFree ? 'Free' : formatMoney(proV?.price ?? plan.quarterlyPrice)}
+                                                {formatMoney(proV?.price ?? plan.quarterlyPrice)}
                                             </div>
-                                            {proV && !plan.isFree && (
+                                            {proV && (
                                                 <button
                                                     onClick={() => { setRepriceModalVariant({ planName: plan.name, variant: proV }); setRepriceAmount(proV.price); }}
                                                     style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', marginTop: '0.2rem', padding: 0 }}
@@ -472,9 +481,9 @@ export default function PlanConfig() {
                                         <div>
                                             <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 800 }}>👑 Pro+ (1yr)</div>
                                             <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#0f172a', marginTop: '0.2rem' }}>
-                                                {plan.isFree ? 'Free' : formatMoney(proPlusV?.price ?? plan.annualPrice)}
+                                                {formatMoney(proPlusV?.price ?? plan.annualPrice)}
                                             </div>
-                                            {proPlusV && !plan.isFree && (
+                                            {proPlusV && (
                                                 <button
                                                     onClick={() => { setRepriceModalVariant({ planName: plan.name, variant: proPlusV }); setRepriceAmount(proPlusV.price); }}
                                                     style={{ background: 'none', border: 'none', color: '#2563eb', fontSize: '0.7rem', fontWeight: 700, cursor: 'pointer', marginTop: '0.2rem', padding: 0 }}
@@ -611,10 +620,6 @@ export default function PlanConfig() {
                                             <input type="checkbox" checked={form.isDefault} onChange={e => updateForm({ isDefault: e.target.checked })} />
                                             Default (Fallback Plan)
                                         </label>
-                                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', fontWeight: 800, cursor: 'pointer' }}>
-                                            <input type="checkbox" checked={form.isFree} onChange={e => updateForm({ isFree: e.target.checked })} />
-                                            Free Plan (£0 Locked)
-                                        </label>
                                     </div>
                                 </div>
                             ) : (
@@ -652,10 +657,9 @@ export default function PlanConfig() {
                                                 <input
                                                     style={inputCls}
                                                     type="number"
-                                                    min={0}
+                                                    min={0.01}
                                                     step="0.01"
-                                                    disabled={form.isFree}
-                                                    value={form.isFree ? 0 : currentVariant.price}
+                                                    value={currentVariant.price}
                                                     onChange={e => updateVariant(activeVariantTab, { price: Number(e.target.value) || 0 })}
                                                 />
                                             </div>
@@ -702,19 +706,34 @@ export default function PlanConfig() {
                                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                                                 {(schema?.quotas || []).filter(q => q.type === 'number').map(q => (
                                                     <div key={q.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', border: '1px solid #f1f5f9', borderRadius: '0.75rem' }}>
-                                                        <div>
+                                                        <div style={{ minWidth: 0, paddingRight: '0.75rem' }}>
                                                             <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0f172a' }}>{q.label}</div>
                                                             <div style={{ fontSize: '0.65rem', color: '#94a3b8', fontFamily: 'monospace' }}>{q.key}</div>
+                                                            {q.description && (
+                                                                <div style={{ fontSize: '0.68rem', color: '#94a3b8', lineHeight: 1.35, marginTop: '0.2rem' }}>{q.description}</div>
+                                                            )}
                                                         </div>
-                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
                                                             <input
                                                                 type="number"
-                                                                min={-1}
+                                                                min={q.min ?? (q.unlimited ? -1 : 0)}
+                                                                max={q.max}
                                                                 value={Number(currentVariant.quotas[q.key] ?? 0)}
-                                                                onChange={e => updateVariant(activeVariantTab, { quotas: { ...currentVariant.quotas, [q.key]: Number(e.target.value) || 0 } })}
+                                                                onChange={e => {
+                                                                    let value = Number(e.target.value) || 0
+                                                                    if (q.min !== undefined) value = Math.max(q.min, value)
+                                                                    if (q.max !== undefined) value = Math.min(q.max, value)
+                                                                    updateVariant(activeVariantTab, { quotas: { ...currentVariant.quotas, [q.key]: value } })
+                                                                }}
                                                                 style={{ width: '80px', padding: '0.4rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 800 }}
                                                             />
-                                                            <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>{q.unlimited ? '(-1 = ∞)' : ''}</span>
+                                                            <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>
+                                                                {q.unlimited
+                                                                    ? '(-1 = ∞)'
+                                                                    : q.min !== undefined && q.max !== undefined
+                                                                      ? `${q.min}–${q.max}`
+                                                                      : ''}
+                                                            </span>
                                                         </div>
                                                     </div>
                                                 ))}
@@ -722,6 +741,7 @@ export default function PlanConfig() {
                                         </div>
 
                                         {/* Feature Flags */}
+                                        {(schema?.featureFlags?.length ?? 0) > 0 && (
                                         <div>
                                             <label style={labelCls}>Enforced Feature Flags ({activeVariantTab})</label>
                                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
@@ -741,6 +761,7 @@ export default function PlanConfig() {
                                                 ))}
                                             </div>
                                         </div>
+                                        )}
                                     </div>
                                 </div>
                             )}

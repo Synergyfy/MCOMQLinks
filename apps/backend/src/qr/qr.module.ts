@@ -5,12 +5,10 @@ import { TrackingModule } from '../tracking/tracking.module';
 import { PurchaseModule } from '../mcom/purchase/purchase.module';
 import { QrService } from './qr.service';
 import { PublicQrController } from './public-qr.controller';
-import { AdminQrController } from './admin-qr.controller';
-import { BusinessQrController } from './business-qr.controller';
 
 @Module({
   imports: [PrismaModule, CommonModule, TrackingModule, PurchaseModule],
-  controllers: [PublicQrController, AdminQrController, BusinessQrController],
+  controllers: [PublicQrController],
   providers: [QrService],
   exports: [QrService],
 })

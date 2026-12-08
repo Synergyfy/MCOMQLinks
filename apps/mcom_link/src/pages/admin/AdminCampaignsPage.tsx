@@ -1,209 +1,227 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
 import StatusBadge from '../../components/StatusBadge'
-import { api } from '../../api/apiClient'
-import { adminApi } from '../../api/core'
-import type { Brand, Campaign, Group } from '../../types'
+import CampaignPreview from '../../components/CampaignPreview'
+import {
+    adminApi,
+    type CampaignLocationDetail,
+    type CampaignLocationTree,
+} from '../../api/core'
+import type { Campaign } from '../../types'
 
-interface EligibleItem {
-    id: string
-    title: string
-    itemType: string
-    status: string
-    eligible?: boolean
-    eligibilityReason?: string | null
-    participant?: { id: string; status: string; source: string } | null
-    inclusion?: { id: string; status: string; position: number } | null
+function formatDate(value?: string | null) {
+    return value ? new Date(value).toLocaleDateString() : null
 }
 
-interface EligibleBusiness {
-    id: string
-    name: string
-    status: string
-    items: EligibleItem[]
+function CountCircle({ value, tone = 'blue' }: { value: number; tone?: 'blue' | 'grey' }) {
+    return (
+        <span
+            style={{
+                minWidth: 26,
+                height: 26,
+                padding: '0 0.35rem',
+                borderRadius: 999,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.72rem',
+                fontWeight: 900,
+                background: value === 0 ? '#f1f5f9' : tone === 'blue' ? '#2563eb' : '#e2e8f0',
+                color: value === 0 ? '#94a3b8' : tone === 'blue' ? '#fff' : '#334155',
+                flexShrink: 0,
+            }}
+        >
+            {value}
+        </span>
+    )
 }
 
-interface CampaignDetail extends Campaign {
-    rotators?: Array<{
-        id: string
-        slug: string
-        name: string
-        status: string
-        strategy: string
-        items?: Array<Record<string, unknown>>
-    }>
-    participants?: Array<{
-        id: string
-        status: string
-        businessId?: string | null
-        brandId?: string | null
-        business?: { id: string; name: string; ownerName?: string | null; contactEmail?: string | null } | null
-        brand?: { id: string; name: string } | null
-        promotionalItem?: { id: string; title: string; status: string }
-    }>
+function PendingPill({ value }: { value: number }) {
+    if (!value) return null
+    return (
+        <span
+            style={{
+                fontSize: '0.62rem',
+                fontWeight: 900,
+                color: '#b45309',
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                padding: '0.1rem 0.35rem',
+                borderRadius: 999,
+            }}
+        >
+            {value} pending
+        </span>
+    )
 }
 
-const TYPES = [
-    { value: 'GROUP', label: 'Group campaign' },
-    { value: 'BUSINESS', label: 'Individual business campaign' },
-    { value: 'BRAND', label: 'Brand / partner campaign' },
-]
+function CampaignMeta({ campaign }: { campaign: Campaign }) {
+    const start = formatDate(campaign.startDate)
+    const end = formatDate(campaign.endDate)
+    return (
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', fontSize: '0.72rem', color: '#94a3b8', fontWeight: 700 }}>
+            {start && <span>Starts {start}</span>}
+            {end && <span>Ends {end}</span>}
+            {campaign.externalCouponCode && <span>Code {campaign.externalCouponCode}</span>}
+            {campaign.category && <span>{campaign.category}</span>}
+            {campaign.duration && <span>{campaign.duration}</span>}
+        </div>
+    )
+}
 
 export default function AdminCampaignsPage() {
-    const [searchParams] = useSearchParams()
-    const [campaigns, setCampaigns] = useState<Campaign[]>([])
-    const [groups, setGroups] = useState<Group[]>([])
-    const [brands, setBrands] = useState<Brand[]>([])
-    const [businesses, setBusinesses] = useState<Array<{ id: string; name: string }>>([])
-    const [highStreets, setHighStreets] = useState<Array<{ id: string; name: string; rotator?: { id: string } | null }>>([])
-    const [targetHighStreetId, setTargetHighStreetId] = useState('')
-    const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('campaign'))
-    const [detail, setDetail] = useState<CampaignDetail | null>(null)
-    const [eligible, setEligible] = useState<{ businesses: EligibleBusiness[] } | null>(null)
-    const [loading, setLoading] = useState(true)
-    const [saving, setSaving] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-    const [createOpen, setCreateOpen] = useState(false)
-    const [preview, setPreview] = useState<Array<{ title: string; businessName: string }>>([])
-    const [editForm, setEditForm] = useState({
-        objective: '',
-        disclosure: '',
-        startDate: '',
-        endDate: '',
-        strategy: 'sequential',
-    })
-    const [form, setForm] = useState({
-        name: '',
-        campaignType: 'GROUP',
-        ownerId: '',
-        objective: '',
-        disclosure: '',
-        startDate: '',
-        endDate: '',
-    })
+    const [segment, setSegment] = useState<'locations' | 'independent'>('locations')
+    const [tree, setTree] = useState<CampaignLocationTree | null>(null)
+    const [treeLoading, setTreeLoading] = useState(true)
+    const [selectedCity, setSelectedCity] = useState<string | null>(null)
+    const [selectedBorough, setSelectedBorough] = useState<string | null>(null)
+    const [selectedHighStreetId, setSelectedHighStreetId] = useState<string | null>(null)
+    const [detail, setDetail] = useState<CampaignLocationDetail | null>(null)
+    const [detailLoading, setDetailLoading] = useState(false)
+    const [pendingSelection, setPendingSelection] = useState<Record<string, boolean>>({})
+    const [bulkLoading, setBulkLoading] = useState(false)
 
-    const load = async () => {
+    const [independent, setIndependent] = useState<Campaign[]>([])
+    const [independentLoading, setIndependentLoading] = useState(false)
+
+    const [modalCampaign, setModalCampaign] = useState<Campaign | null>(null)
+    const [modalLoading, setModalLoading] = useState(false)
+    const [previewCampaign, setPreviewCampaign] = useState<Campaign | null>(null)
+    const [previewLoading, setPreviewLoading] = useState(false)
+    const [notes, setNotes] = useState('')
+    const [saving, setSaving] = useState(false)
+
+    const [error, setError] = useState<string | null>(null)
+    const [notice, setNotice] = useState<string | null>(null)
+
+    const loadTree = async () => {
         try {
-            setLoading(true)
-            const [campaignRows, groupRows, brandRows, businessRows, highStreetRows] = await Promise.all([
-                adminApi.campaigns.list(),
-                adminApi.groups.list(),
-                adminApi.brands.list(),
-                adminApi.businesses.list(),
-                api.get<Array<{ id: string; name: string; rotator?: { id: string } | null }>>('/admin/high-streets'),
-            ])
-            setCampaigns(campaignRows)
-            setGroups(groupRows)
-            setBrands(brandRows)
-            setBusinesses(businessRows.map((b) => ({ id: b.id, name: b.name })))
-            setHighStreets(highStreetRows)
-            if (!selectedId && campaignRows[0]) setSelectedId(campaignRows[0].id)
+            setTreeLoading(true)
+            const data = await adminApi.campaigns.locations()
+            setTree(data)
             setError(null)
         } catch (e) {
             setError((e as Error).message)
         } finally {
-            setLoading(false)
+            setTreeLoading(false)
         }
     }
 
-    const loadDetail = async (id: string) => {
+    const loadDetail = async (highStreetId: string) => {
         try {
-            const [campaign, content] = await Promise.all([
-                adminApi.campaigns.get(id),
-                adminApi.campaigns.eligibleContent(id),
-            ])
-            const row = campaign as CampaignDetail
-            setDetail(row)
-            setEditForm({
-                objective: row.objective ?? '',
-                disclosure: row.disclosure ?? '',
-                startDate: row.startDate ? row.startDate.slice(0, 10) : '',
-                endDate: row.endDate ? row.endDate.slice(0, 10) : '',
-                strategy: row.rotators?.[0]?.strategy ?? 'sequential',
-            })
-            setEligible(content as { businesses: EligibleBusiness[] })
+            setDetailLoading(true)
+            const data = await adminApi.campaigns.locationDetail(highStreetId)
+            setDetail(data)
+            setPendingSelection({})
+            setError(null)
         } catch (e) {
             setError((e as Error).message)
+            setDetail(null)
+        } finally {
+            setDetailLoading(false)
+        }
+    }
+
+    const loadIndependent = async () => {
+        try {
+            setIndependentLoading(true)
+            const rows = await adminApi.campaigns.list({ placement: 'INDEPENDENT' })
+            setIndependent(rows)
+            setError(null)
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setIndependentLoading(false)
         }
     }
 
     useEffect(() => {
-        void load()
+        void loadTree()
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     useEffect(() => {
-        if (selectedId) {
-            setPreview([])
-            void loadDetail(selectedId)
-        }
-    }, [selectedId])
+        if (selectedHighStreetId) void loadDetail(selectedHighStreetId)
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedHighStreetId])
 
-    const ownerOptions = useMemo(() => {
-        if (form.campaignType === 'GROUP') return groups.map((g) => ({ id: g.id, name: g.name }))
-        if (form.campaignType === 'BRAND') return brands.map((b) => ({ id: b.id, name: b.name }))
-        return businesses
-    }, [form.campaignType, groups, brands, businesses])
+    useEffect(() => {
+        if (segment === 'independent') void loadIndependent()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [segment])
 
-    const createCampaign = async () => {
-        if (!form.name.trim() || !form.ownerId) {
-            setError('A campaign name and owner are required')
-            return
-        }
-        setSaving(true)
-        try {
-            const payload: Record<string, unknown> = {
-                name: form.name.trim(),
-                campaignType: form.campaignType,
-                objective: form.objective,
-                disclosure: form.disclosure || undefined,
-                startDate: form.startDate || undefined,
-                endDate: form.endDate || undefined,
-            }
-            if (form.campaignType === 'GROUP') payload.groupId = form.ownerId
-            if (form.campaignType === 'BRAND') payload.brandId = form.ownerId
-            if (form.campaignType === 'BUSINESS') payload.businessId = form.ownerId
-            const created = await adminApi.campaigns.create(payload)
-            setCreateOpen(false)
-            setForm({ name: '', campaignType: 'GROUP', ownerId: '', objective: '', disclosure: '', startDate: '', endDate: '' })
-            await load()
-            setSelectedId(created.id)
-        } catch (e) {
-            setError((e as Error).message)
-        } finally {
-            setSaving(false)
-        }
+    const pendingIds = useMemo(
+        () => detail?.pending.map((campaign) => campaign.id) ?? [],
+        [detail],
+    )
+    const selectedPendingIds = pendingIds.filter((id) => pendingSelection[id])
+    const allPendingSelected =
+        pendingIds.length > 0 && selectedPendingIds.length === pendingIds.length
+
+    const independentPending = independent.filter((campaign) => campaign.status === 'pending')
+    const independentActive = independent.filter((campaign) =>
+        ['active', 'scheduled'].includes(campaign.status),
+    )
+
+    const currentCity = useMemo(
+        () => tree?.cities.find((city) => city.name === selectedCity) ?? null,
+        [tree, selectedCity],
+    )
+    const currentBorough = useMemo(
+        () =>
+            currentCity?.boroughs.find(
+                (borough) => borough.name === selectedBorough,
+            ) ?? null,
+        [currentCity, selectedBorough],
+    )
+
+    const goToCities = () => {
+        setSelectedCity(null)
+        setSelectedBorough(null)
+        setSelectedHighStreetId(null)
+    }
+    const goToCity = (cityName: string) => {
+        setSelectedCity(cityName)
+        setSelectedBorough(null)
+        setSelectedHighStreetId(null)
+    }
+    const goToBorough = (boroughName: string) => {
+        setSelectedBorough(boroughName)
+        setSelectedHighStreetId(null)
     }
 
-    const addItem = async (itemId: string) => {
-        if (!selectedId) return
+    const approvePending = async (campaignIds?: string[]) => {
+        if (!selectedHighStreetId) return
+        if (campaignIds && campaignIds.length === 0) return
         try {
-            await adminApi.campaigns.addParticipants(selectedId, [itemId])
-            await loadDetail(selectedId)
-        } catch (e) {
-            setError((e as Error).message)
-        }
-    }
-
-    const saveSettings = async () => {
-        if (!selectedId) return
-        setSaving(true)
-        try {
-            await adminApi.campaigns.update(selectedId, {
-                objective: editForm.objective,
-                disclosure: editForm.disclosure || undefined,
-                startDate: editForm.startDate || undefined,
-                endDate: editForm.endDate || undefined,
-            })
-            const rotatorId = detail?.rotators?.[0]?.id
-            if (rotatorId) {
-                await api.patch(`/admin/rotators/${rotatorId}`, {
-                    strategy: editForm.strategy,
-                })
-            }
-            await loadDetail(selectedId)
+            setBulkLoading(true)
             setError(null)
+            const result = await adminApi.campaigns.bulkApprove({
+                highStreetId: selectedHighStreetId,
+                ...(campaignIds ? { campaignIds } : {}),
+            })
+            setNotice(
+                `${result.approved} campaign${result.approved === 1 ? '' : 's'} approved${
+                    result.skipped ? ` · ${result.skipped} skipped` : ''
+                }.`,
+            )
+            setPendingSelection({})
+            await Promise.all([loadTree(), loadDetail(selectedHighStreetId)])
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setBulkLoading(false)
+        }
+    }
+
+    const approveIndependent = async (campaign: Campaign) => {
+        try {
+            setSaving(true)
+            setError(null)
+            await adminApi.campaigns.approve(campaign.id)
+            setNotice(`"${campaign.name}" approved.`)
+            await Promise.all([loadIndependent(), loadTree()])
         } catch (e) {
             setError((e as Error).message)
         } finally {
@@ -211,222 +229,548 @@ export default function AdminCampaignsPage() {
         }
     }
 
-    const lifecycle = async (action: 'activate' | 'pause' | 'resume' | 'complete' | 'cancel') => {
-        if (!selectedId) return
+    const openCampaign = async (campaign: Campaign) => {
+        setModalCampaign(campaign)
+        setNotes('')
+        setModalLoading(true)
         try {
-            await adminApi.campaigns[action](selectedId)
-            await load()
-            await loadDetail(selectedId)
+            const fresh = await adminApi.campaigns.get(campaign.id)
+            setModalCampaign(fresh)
         } catch (e) {
             setError((e as Error).message)
+        } finally {
+            setModalLoading(false)
         }
     }
 
-    const addTarget = async () => {
-        if (!selectedId || !targetHighStreetId) return
+    const closeCampaign = () => {
+        setModalCampaign(null)
+        setNotes('')
+        setModalLoading(false)
+    }
+
+    const openPreview = async (campaign: Campaign) => {
+        setPreviewCampaign(campaign)
+        setPreviewLoading(true)
         try {
-            await adminApi.campaigns.addTarget(selectedId, { highStreetId: targetHighStreetId })
-            setTargetHighStreetId('')
-            await loadDetail(selectedId)
+            const fresh = await adminApi.campaigns.get(campaign.id)
+            setPreviewCampaign(fresh)
         } catch (e) {
             setError((e as Error).message)
+        } finally {
+            setPreviewLoading(false)
         }
     }
 
-    const placeBrandItem = async (promotionalItemId: string) => {
-        if (!selectedId) return
-        const targets = (detail?.targets as Array<{ highStreet?: { id: string } | null }> | undefined) ?? []
-        const targetHighStreet = targets.find((target) => target.highStreet)?.highStreet
-        const highStreet = highStreets.find((row) => row.id === targetHighStreet?.id)
-        const rotatorId = highStreet?.rotator?.id
-        if (!rotatorId) {
-            setError('Add a High Street target with an active rotator first')
-            return
-        }
+    const closePreview = () => {
+        setPreviewCampaign(null)
+        setPreviewLoading(false)
+    }
+
+    const decide = async (action: 'approve' | 'reject' | 'requestChanges') => {
+        if (!modalCampaign) return
         try {
-            await adminApi.campaigns.placeItem(selectedId, rotatorId, promotionalItemId)
-            await loadDetail(selectedId)
+            setSaving(true)
+            setError(null)
+            if (action === 'approve') {
+                await adminApi.campaigns.approve(modalCampaign.id, notes || undefined)
+                setNotice('Campaign approved.')
+            } else if (action === 'reject') {
+                if (!notes.trim()) throw new Error('A reason is required to reject a campaign')
+                await adminApi.campaigns.reject(modalCampaign.id, notes)
+                setNotice('Campaign rejected.')
+            } else {
+                if (!notes.trim()) throw new Error('A note is required when requesting changes')
+                await adminApi.campaigns.requestChanges(modalCampaign.id, notes)
+                setNotice('Changes requested.')
+            }
+            closeCampaign()
+            await Promise.all([
+                loadTree(),
+                segment === 'independent' ? loadIndependent() : Promise.resolve(),
+                selectedHighStreetId ? loadDetail(selectedHighStreetId) : Promise.resolve(),
+            ])
         } catch (e) {
             setError((e as Error).message)
+        } finally {
+            setSaving(false)
         }
     }
 
-    const runPreview = async () => {
-        if (!selectedId) return
+    const lifecycle = async (action: 'pause' | 'resume' | 'complete' | 'cancel') => {
+        if (!modalCampaign) return
         try {
-            const result = await adminApi.campaigns.preview(selectedId, 8) as { items: Array<{ title: string; businessName: string }> }
-            setPreview(result.items ?? [])
+            setSaving(true)
+            await adminApi.campaigns[action](modalCampaign.id)
+            setNotice(`Campaign ${action}d.`)
+            closeCampaign()
+            await Promise.all([
+                loadTree(),
+                segment === 'independent' ? loadIndependent() : Promise.resolve(),
+                selectedHighStreetId ? loadDetail(selectedHighStreetId) : Promise.resolve(),
+            ])
         } catch (e) {
             setError((e as Error).message)
+        } finally {
+            setSaving(false)
         }
     }
 
-    const publicPath = detail
-        ? detail.campaignType === 'GROUP'
-            ? detail.group
-                ? `/g/${detail.group.slug}`
-                : null
-            : detail.campaignType === 'BRAND'
-              ? detail.brand
-                  ? `/b/${detail.brand.slug}`
-                  : null
-              : `/c/${detail.slug}`
-        : null
+    const togglePending = (campaignId: string) =>
+        setPendingSelection((current) => ({
+            ...current,
+            [campaignId]: !current[campaignId],
+        }))
+
+    const toggleAllPending = () =>
+        setPendingSelection(
+            allPendingSelected
+                ? {}
+                : Object.fromEntries(pendingIds.map((id) => [id, true])),
+        )
 
     return (
         <AdminLayout title="Campaigns">
-            {error && <Banner message={error} />}
-            <div className="db-card" style={{ marginBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                <div>
-                    <h2 className="db-card-title">Campaigns</h2>
-                    <p style={{ margin: '0.35rem 0 0', color: '#64748b', fontSize: '0.85rem', maxWidth: 760 }}>
-                        Group, business and brand campaigns share the Phase 2 rotator engine but keep separate content, destinations and tracking.
-                    </p>
+            <div className="db-card" style={{ marginBottom: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                    <div>
+                        <h2 className="db-card-title" style={{ margin: 0 }}>Campaign review</h2>
+                        <p style={{ margin: '0.35rem 0 0', color: '#64748b', fontSize: '0.85rem', maxWidth: 760 }}>
+                            Browse campaigns by city, borough and High Street, review what is live, and
+                            clear the approval queue for each location.
+                        </p>
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
+                        {tree && segment === 'locations' && (
+                            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                                <span className="db-badge db-badge-approved">{tree.totals.campaignCount} live</span>
+                                <span className="db-badge db-badge-pending">{tree.totals.pendingCount} pending</span>
+                                <span className="db-badge db-badge-draft">{tree.totals.highStreets} High Streets</span>
+                            </div>
+                        )}
+                        <Link
+                            to="/admin/campaigns/new"
+                            className="db-btn db-btn-primary db-btn-sm"
+                            style={{ textDecoration: 'none' }}
+                        >
+                            + New campaign
+                        </Link>
+                    </div>
                 </div>
-                <button className="db-btn db-btn-primary db-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setCreateOpen(true)}>+ Create campaign</button>
+
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '1rem' }}>
+                    <button
+                        className={`db-btn ${segment === 'locations' ? 'db-btn-primary' : 'db-btn-ghost'}`}
+                        style={{ fontSize: '0.8rem' }}
+                        onClick={() => setSegment('locations')}
+                    >
+                        Locations
+                    </button>
+                    <button className="db-btn db-btn-ghost" style={{ fontSize: '0.8rem', opacity: 0.55 }} disabled>
+                        Groups
+                    </button>
+                    <button
+                        className={`db-btn ${segment === 'independent' ? 'db-btn-primary' : 'db-btn-ghost'}`}
+                        style={{ fontSize: '0.8rem' }}
+                        onClick={() => setSegment('independent')}
+                    >
+                        Independent
+                    </button>
+                </div>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 0.8fr) minmax(0, 2fr)', gap: '1.25rem' }}>
-                <div className="db-card">
-                    <h3 className="db-card-title">All campaigns</h3>
-                    {loading ? <p>Loading…</p> : campaigns.length === 0 ? <p style={{ color: '#64748b', fontSize: '0.85rem' }}>No campaigns yet.</p> : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.75rem' }}>
-                            {campaigns.map((campaign) => (
-                                <button key={campaign.id} className={`db-btn db-btn-sm ${selectedId === campaign.id ? 'db-btn-primary' : 'db-btn-ghost'}`} style={{ justifyContent: 'space-between', textAlign: 'left', width: '100%' }} onClick={() => setSelectedId(campaign.id)}>
-                                    <span>
-                                        <strong style={{ display: 'block' }}>{campaign.name}</strong>
-                                        <span style={{ fontSize: '0.68rem', opacity: 0.8 }}>{campaign.campaignType}</span>
-                                    </span>
-                                    <StatusBadge status={campaign.status} />
-                                </button>
-                            ))}
-                        </div>
-                    )}
+            {error && (
+                <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '0.9rem 1rem', borderRadius: '0.75rem', marginBottom: '1rem', fontSize: '0.85rem', fontWeight: 600 }}>
+                    {error}
                 </div>
+            )}
+            {notice && (
+                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', padding: '0.75rem 1rem', borderRadius: '0.75rem', marginBottom: '1rem', fontSize: '0.85rem', fontWeight: 600 }}>
+                    {notice}
+                </div>
+            )}
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                    {!detail ? <div className="db-card" style={{ color: '#64748b' }}>Select a campaign to configure it.</div> : (
-                        <>
-                            <div className="db-card">
-                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                                    <div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                            <h2 className="db-card-title" style={{ margin: 0 }}>{detail.name}</h2>
-                                            <StatusBadge status={detail.status} />
-                                            <span style={{ fontSize: '0.68rem', fontWeight: 800, color: '#64748b' }}>{detail.campaignType}</span>
-                                        </div>
-                                        <p style={{ margin: '0.4rem 0 0', color: '#64748b', fontSize: '0.85rem' }}>{detail.objective || 'No objective recorded.'}</p>
-                                        <div style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: '#94a3b8' }}>
-                                            {detail.group?.name ?? detail.business?.name ?? detail.brand?.name} · {detail.rotators?.[0]?.name ?? 'No rotator'}
-                                        </div>
-                                    </div>
-                                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', alignSelf: 'flex-start' }}>
-                                        {publicPath && <a className="db-btn db-btn-ghost db-btn-sm" href={publicPath} target="_blank" rel="noreferrer">View public</a>}
-                                        <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void runPreview()}>Preview</button>
-                                        {['draft', 'configured', 'paused'].includes(detail.status) && <button className="db-btn db-btn-primary db-btn-sm" onClick={() => void lifecycle('activate')}>Activate</button>}
-                                        {['active', 'scheduled'].includes(detail.status) && <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void lifecycle('pause')}>Pause</button>}
-                                        {detail.status === 'paused' && <button className="db-btn db-btn-primary db-btn-sm" onClick={() => void lifecycle('resume')}>Resume</button>}
-                                        {!['completed', 'cancelled'].includes(detail.status) && <button className="db-btn db-btn-ghost db-btn-sm" style={{ color: '#b91c1c' }} onClick={() => void lifecycle('complete')}>Complete</button>}
-                                    </div>
-                                </div>
-                            </div>
+            {segment === 'locations' ? (
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 320px) minmax(0, 1fr)', gap: '1rem', alignItems: 'start' }}>
+                    <div className="db-card" style={{ padding: '0.65rem', position: 'sticky', top: '1rem', maxHeight: 'calc(100vh - 7rem)', overflowY: 'auto' }}>
+                        <div style={{ padding: '0.35rem 0.4rem 0.55rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong style={{ fontSize: '0.9rem' }}>Locations</strong>
+                            <span style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>
+                                {tree?.totals.highStreets ?? 0} High Streets
+                            </span>
+                        </div>
 
-                            <div className="db-card">
-                                <h3 className="db-card-title">Campaign settings</h3>
-                                <p className="db-help" style={{ margin: '0.3rem 0 0', lineHeight: 1.55 }}>
-                                    These settings control the campaign window and how its rotator serves content. Save the settings before activating the campaign.
-                                </p>
-                                <div className="db-form-grid">
-                                    <label className="db-form-span-2">
-                                        Objective
-                                        <textarea className="db-input" rows={2} value={editForm.objective} onChange={(event) => setEditForm({ ...editForm, objective: event.target.value })} />
-                                    </label>
-                                    <label className="db-form-span-2">
-                                        Disclosure
-                                        <input className="db-input" value={editForm.disclosure} onChange={(event) => setEditForm({ ...editForm, disclosure: event.target.value })} placeholder="e.g. Paid partnership with…" />
-                                    </label>
-                                    <label>
-                                        Start date
-                                        <input type="date" className="db-input" value={editForm.startDate} onChange={(event) => setEditForm({ ...editForm, startDate: event.target.value })} />
-                                    </label>
-                                    <label>
-                                        End date
-                                        <input type="date" className="db-input" value={editForm.endDate} onChange={(event) => setEditForm({ ...editForm, endDate: event.target.value })} />
-                                    </label>
-                                    <label className="db-form-span-2">
-                                        Rotation strategy
-                                        <select className="db-input" value={editForm.strategy} onChange={(event) => setEditForm({ ...editForm, strategy: event.target.value })}>
-                                            {['sequential', 'random', 'scarcity', 'split'].map((value) => <option key={value} value={value}>{value}</option>)}
-                                        </select>
-                                    </label>
-                                </div>
-                                <button className="db-btn db-btn-primary db-btn-sm" style={{ marginTop: '0.9rem' }} disabled={saving} onClick={() => void saveSettings()}>
-                                    {saving ? 'Saving…' : 'Save campaign settings'}
-                                </button>
-                            </div>
-
-                            {preview.length > 0 && (
-                                <div className="db-card">
-                                    <h3 className="db-card-title">Preview</h3>
-                                    <ol style={{ margin: '0.75rem 0 0', paddingLeft: '1.2rem', color: '#334155', fontSize: '0.86rem' }}>
-                                        {preview.map((item, index) => <li key={`${item.title}-${index}`}>{item.title} — {item.businessName}</li>)}
-                                    </ol>
-                                </div>
+                        <div style={{ display: 'flex', gap: '0.3rem', alignItems: 'center', flexWrap: 'wrap', padding: '0.45rem 0.4rem', marginBottom: '0.45rem', background: '#f8fafc', borderRadius: '0.55rem', fontSize: '0.72rem' }}>
+                            <button
+                                onClick={goToCities}
+                                style={{ border: 0, background: 'none', padding: 0, color: !selectedCity ? '#1d4ed8' : '#64748b', fontWeight: !selectedCity ? 900 : 700, cursor: 'pointer' }}
+                            >
+                                All cities
+                            </button>
+                            {currentCity && (
+                                <>
+                                    <span style={{ color: '#cbd5e1' }}>›</span>
+                                    <button
+                                        onClick={() => goToCity(currentCity.name)}
+                                        style={{ border: 0, background: 'none', padding: 0, color: !selectedBorough ? '#1d4ed8' : '#64748b', fontWeight: !selectedBorough ? 900 : 700, cursor: 'pointer' }}
+                                    >
+                                        {currentCity.name}
+                                    </button>
+                                </>
                             )}
+                            {currentBorough && (
+                                <>
+                                    <span style={{ color: '#cbd5e1' }}>›</span>
+                                    <span style={{ color: '#1d4ed8', fontWeight: 900 }}>{currentBorough.name}</span>
+                                </>
+                            )}
+                        </div>
 
-                            {detail.campaignType === 'BRAND' && (
-                                <div className="db-card">
-                                    <h3 className="db-card-title">Targeting</h3>
-                                    <p style={{ margin: '0.35rem 0 0.75rem', color: '#64748b', fontSize: '0.82rem' }}>
-                                        Brand content can be placed into a targeted High Street rotator after it is included in this campaign.
-                                    </p>
-                                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
-                                        <select className="db-input" style={{ maxWidth: 320 }} value={targetHighStreetId} onChange={(e) => setTargetHighStreetId(e.target.value)}>
-                                            <option value="">Select High Street…</option>
-                                            {highStreets.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
-                                        </select>
-                                        <button className="db-btn db-btn-ghost" onClick={() => void addTarget()}>Add target</button>
+                        {treeLoading ? (
+                            <p style={{ color: '#94a3b8', fontSize: '0.82rem', padding: '0.5rem' }}>Loading locations…</p>
+                        ) : !tree?.cities.length ? (
+                            <p style={{ color: '#94a3b8', fontSize: '0.82rem', padding: '0.5rem' }}>No locations yet.</p>
+                        ) : !selectedCity || !currentCity ? (
+                            <div style={{ display: 'grid', gap: '0.35rem' }}>
+                                <div style={{ padding: '0 0.4rem 0.15rem', fontSize: '0.65rem', fontWeight: 900, letterSpacing: '0.06em', color: '#94a3b8', textTransform: 'uppercase' }}>
+                                    Cities
+                                </div>
+                                {tree.cities.map((city) => (
+                                    <button
+                                        key={city.name}
+                                        onClick={() => goToCity(city.name)}
+                                        style={{
+                                            width: '100%',
+                                            display: 'flex',
+                                            gap: '0.5rem',
+                                            alignItems: 'center',
+                                            padding: '0.62rem 0.55rem',
+                                            borderRadius: '0.6rem',
+                                            border: '1px solid #e2e8f0',
+                                            background: '#fff',
+                                            cursor: 'pointer',
+                                            textAlign: 'left',
+                                        }}
+                                    >
+                                        <span style={{ width: 28, height: 28, borderRadius: '0.45rem', background: '#eff6ff', color: '#2563eb', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: 900, flexShrink: 0 }}>
+                                            {city.name.slice(0, 1).toUpperCase()}
+                                        </span>
+                                        <span style={{ flex: 1, minWidth: 0 }}>
+                                            <span style={{ display: 'block', fontSize: '0.84rem', fontWeight: 850 }}>{city.name}</span>
+                                            <span style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>
+                                                {city.boroughs.length} borough{city.boroughs.length === 1 ? '' : 's'}
+                                            </span>
+                                        </span>
+                                        <CountCircle value={city.campaignCount} />
+                                        <span style={{ color: '#94a3b8', fontSize: '0.9rem' }}>›</span>
+                                    </button>
+                                ))}
+                            </div>
+                        ) : !selectedBorough || !currentBorough ? (
+                            <div style={{ display: 'grid', gap: '0.35rem' }}>
+                                <div style={{ padding: '0.55rem 0.55rem', background: '#eff6ff', border: '1px solid #dbeafe', borderRadius: '0.6rem', marginBottom: '0.15rem' }}>
+                                    <div style={{ fontSize: '0.62rem', fontWeight: 900, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>City</div>
+                                    <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', marginTop: '0.15rem' }}>
+                                        <strong style={{ flex: 1, fontSize: '0.9rem', color: '#1e3a8a' }}>{currentCity.name}</strong>
+                                        <CountCircle value={currentCity.campaignCount} />
                                     </div>
-                                    {((detail.targets as Array<Record<string, unknown>> | undefined) ?? []).length > 0 && (
-                                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                                            {((detail.targets as Array<Record<string, unknown>> | undefined) ?? []).map((target) => {
-                                                const hs = target.highStreet as { name?: string } | null
-                                                const rot = target.rotator as { name?: string } | null
-                                                return <span key={String(target.id)} style={{ padding: '0.25rem 0.5rem', borderRadius: '999px', background: '#f1f5f9', fontSize: '0.72rem', fontWeight: 700 }}>{hs?.name ?? rot?.name ?? 'Target'}</span>
-                                            })}
+                                </div>
+                                <div style={{ padding: '0 0.4rem 0.15rem', fontSize: '0.65rem', fontWeight: 900, letterSpacing: '0.06em', color: '#94a3b8', textTransform: 'uppercase' }}>
+                                    Boroughs
+                                </div>
+                                {currentCity.boroughs.map((borough) => (
+                                    <button
+                                        key={borough.name}
+                                        onClick={() => goToBorough(borough.name)}
+                                        style={{
+                                            width: '100%',
+                                            display: 'flex',
+                                            gap: '0.5rem',
+                                            alignItems: 'center',
+                                            padding: '0.58rem 0.55rem',
+                                            borderRadius: '0.6rem',
+                                            border: '1px solid #e2e8f0',
+                                            background: '#fff',
+                                            cursor: 'pointer',
+                                            textAlign: 'left',
+                                        }}
+                                    >
+                                        <span style={{ flex: 1, minWidth: 0 }}>
+                                            <span style={{ display: 'block', fontSize: '0.82rem', fontWeight: 800 }}>{borough.name}</span>
+                                            <span style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>
+                                                {borough.highStreets.length} High Street{borough.highStreets.length === 1 ? '' : 's'}
+                                            </span>
+                                        </span>
+                                        {borough.pendingCount > 0 && <PendingPill value={borough.pendingCount} />}
+                                        <CountCircle value={borough.campaignCount} tone="grey" />
+                                        <span style={{ color: '#94a3b8', fontSize: '0.9rem' }}>›</span>
+                                    </button>
+                                ))}
+                            </div>
+                        ) : (
+                            <div style={{ display: 'grid', gap: '0.35rem' }}>
+                                <div style={{ padding: '0.55rem 0.55rem', background: '#eff6ff', border: '1px solid #dbeafe', borderRadius: '0.6rem', marginBottom: '0.15rem' }}>
+                                    <div style={{ fontSize: '0.62rem', fontWeight: 900, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Borough</div>
+                                    <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center', marginTop: '0.15rem' }}>
+                                        <strong style={{ flex: 1, fontSize: '0.9rem', color: '#1e3a8a' }}>{currentBorough.name}</strong>
+                                        <CountCircle value={currentBorough.campaignCount} />
+                                    </div>
+                                </div>
+                                <div style={{ padding: '0 0.4rem 0.15rem', fontSize: '0.65rem', fontWeight: 900, letterSpacing: '0.06em', color: '#94a3b8', textTransform: 'uppercase' }}>
+                                    High Streets
+                                </div>
+                                {currentBorough.highStreets.map((highStreet) => {
+                                    const selected = highStreet.id === selectedHighStreetId
+                                    return (
+                                        <button
+                                            key={highStreet.id}
+                                            onClick={() => setSelectedHighStreetId(highStreet.id)}
+                                            style={{
+                                                width: '100%',
+                                                display: 'flex',
+                                                gap: '0.45rem',
+                                                alignItems: 'center',
+                                                padding: '0.58rem 0.55rem',
+                                                borderRadius: '0.6rem',
+                                                border: selected ? '1px solid #2563eb' : '1px solid #e2e8f0',
+                                                background: selected ? '#eff6ff' : '#fff',
+                                                color: selected ? '#1d4ed8' : '#0f172a',
+                                                cursor: 'pointer',
+                                                textAlign: 'left',
+                                            }}
+                                        >
+                                            <span style={{ flex: 1, minWidth: 0 }}>
+                                                <span style={{ display: 'block', fontSize: '0.82rem', fontWeight: 850, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{highStreet.name}</span>
+                                                <span style={{ display: 'block', fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>{highStreet.campaignCount} active</span>
+                                                {highStreet.pendingCount > 0 && (
+                                                    <span style={{ display: 'block', marginTop: '0.18rem' }}>
+                                                        <PendingPill value={highStreet.pendingCount} />
+                                                    </span>
+                                                )}
+                                            </span>
+                                            <CountCircle value={highStreet.campaignCount} tone={selected ? 'blue' : 'grey'} />
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    <div style={{ display: 'grid', gap: '1rem' }}>
+                        {!selectedHighStreetId ? (
+                            <div className="db-card" style={{ textAlign: 'center', padding: '3rem 2rem', color: '#64748b' }}>
+                                <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>📍</div>
+                                <h3 style={{ margin: '0 0 0.35rem', color: '#0f172a' }}>Select a High Street</h3>
+                                <p style={{ margin: 0, fontSize: '0.85rem' }}>Choose a city, then a borough, then a High Street to review it.</p>
+                            </div>
+                        ) : detailLoading ? (
+                            <div className="db-card" style={{ textAlign: 'center', color: '#64748b' }}>Loading High Street campaigns…</div>
+                        ) : detail ? (
+                            <>
+                                <div className="db-card">
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
+                                        <div>
+                                            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                                {[detail.highStreet.city, detail.highStreet.borough].filter(Boolean).join(' · ') || 'High Street'}
+                                            </div>
+                                            <h2 style={{ margin: '0.25rem 0 0', fontSize: '1.25rem', fontWeight: 900 }}>{detail.highStreet.name}</h2>
+                                            <div style={{ marginTop: '0.45rem', display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                                <span className="db-badge db-badge-approved">{detail.counts.active} live</span>
+                                                <span className="db-badge db-badge-pending">{detail.counts.pending} awaiting approval</span>
+                                                <StatusBadge status={detail.highStreet.status} />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="db-card">
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                                        <div>
+                                            <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 900 }}>Active campaigns</h3>
+                                            <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.78rem' }}>Currently live or scheduled in this High Street rotator.</p>
+                                        </div>
+                                        <CountCircle value={detail.active.length} />
+                                    </div>
+                                    {!detail.active.length ? (
+                                        <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.84rem' }}>No active campaigns in this High Street yet.</p>
+                                    ) : (
+                                        <div style={{ display: 'grid', gap: '0.5rem' }}>
+                                            {detail.active.map((campaign) => (
+                                                <div
+                                                    key={campaign.id}
+                                                    style={{
+                                                        border: '1px solid #e2e8f0',
+                                                        borderRadius: '0.7rem',
+                                                        padding: '0.65rem 0.75rem',
+                                                        background: '#fff',
+                                                        display: 'flex',
+                                                        gap: '0.65rem',
+                                                        alignItems: 'center',
+                                                        flexWrap: 'wrap',
+                                                    }}
+                                                >
+                                                    {campaign.imageUrl ? (
+                                                        <img src={campaign.imageUrl} alt={campaign.title} style={{ width: 58, height: 44, objectFit: 'cover', borderRadius: '0.45rem', flexShrink: 0 }} />
+                                                    ) : (
+                                                        <div style={{ width: 58, height: 44, borderRadius: '0.45rem', background: '#f1f5f9', flexShrink: 0 }} />
+                                                    )}
+                                                    <div style={{ flex: 1, minWidth: 180 }}>
+                                                        <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                                            <span style={{ fontSize: '0.62rem', fontWeight: 900, color: '#2563eb', background: '#eff6ff', padding: '0.12rem 0.35rem', borderRadius: '0.28rem' }}>{campaign.contentType}</span>
+                                                            <StatusBadge status={campaign.status} />
+                                                        </div>
+                                                        <div style={{ marginTop: '0.25rem', fontSize: '0.84rem', fontWeight: 850, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{campaign.name}</div>
+                                                        <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{campaign.business?.name ?? 'Business'} · {campaign.title}</div>
+                                                        <CampaignMeta campaign={campaign} />
+                                                    </div>
+                                                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                                        <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void openPreview(campaign)}>
+                                                            Preview
+                                                        </button>
+                                                        <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void openCampaign(campaign)}>
+                                                            Review
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            ))}
                                         </div>
                                     )}
                                 </div>
-                            )}
 
-                            <div className="db-card">
-                                <h3 className="db-card-title">Content</h3>
-                                {!eligible || eligible.businesses.length === 0 ? <p style={{ color: '#64748b', fontSize: '0.85rem' }}>No eligible content. Approve content first, or check membership and dates.</p> : (
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginTop: '0.75rem' }}>
-                                        {eligible.businesses.map((business) => (
-                                            <div key={business.id}>
-                                                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginBottom: '0.4rem' }}>
-                                                    <strong>{business.name}</strong>
-                                                    <StatusBadge status={business.status} />
-                                                </div>
-                                                <div style={{ display: 'grid', gap: '0.4rem' }}>
-                                                    {business.items.map((item) => {
-                                                        const included = item.participant?.status === 'included' || item.inclusion?.status === 'included'
-                                                        return (
-                                                            <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', border: '1px solid #e2e8f0', borderRadius: '0.6rem', padding: '0.6rem 0.75rem' }}>
-                                                                <div>
-                                                                    <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>{item.title}</div>
-                                                                    <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{item.itemType} · {item.status} {item.participant ? `· ${item.participant.status}` : ''}</div>
-                                                                </div>
-                                                                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                                                                    <button className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem' }} disabled={included} onClick={() => void addItem(item.id)}>{included ? 'Included' : 'Add to campaign'}</button>
-                                                                    {detail?.campaignType === 'BRAND' && included && (
-                                                                        <button className="db-btn db-btn-ghost" style={{ fontSize: '0.72rem' }} onClick={() => void placeBrandItem(item.id)}>Place in High Street</button>
-                                                                    )}
-                                                                </div>
+                                <div className="db-card">
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'start', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+                                        <div>
+                                            <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 900 }}>Approval queue</h3>
+                                            <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.78rem' }}>Approve everything, select a subset, or approve one campaign at a time.</p>
+                                        </div>
+                                        <PendingPill value={detail.pending.length} />
+                                    </div>
+
+                                    {!detail.pending.length ? (
+                                        <p style={{ margin: 0, color: '#15803d', fontSize: '0.84rem', fontWeight: 700 }}>All clear — nothing waiting for approval here.</p>
+                                    ) : (
+                                        <>
+                                            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center', padding: '0.55rem 0.65rem', background: '#f8fafc', borderRadius: '0.6rem', marginBottom: '0.6rem' }}>
+                                                <label style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', fontSize: '0.76rem', fontWeight: 800, color: '#475569', cursor: 'pointer' }}>
+                                                    <input type="checkbox" checked={allPendingSelected} onChange={toggleAllPending} />
+                                                    Select all
+                                                </label>
+                                                <button
+                                                    className="db-btn db-btn-primary db-btn-sm"
+                                                    disabled={bulkLoading || selectedPendingIds.length === 0}
+                                                    onClick={() => void approvePending(selectedPendingIds)}
+                                                >
+                                                    {bulkLoading ? 'Approving…' : `Approve selected (${selectedPendingIds.length})`}
+                                                </button>
+                                                <button
+                                                    className="db-btn db-btn-ghost db-btn-sm"
+                                                    disabled={bulkLoading}
+                                                    onClick={() => void approvePending()}
+                                                >
+                                                    {bulkLoading ? 'Approving…' : `Approve all (${detail.pending.length})`}
+                                                </button>
+                                            </div>
+                                            <div style={{ display: 'grid', gap: '0.5rem' }}>
+                                                {detail.pending.map((campaign) => (
+                                                    <div
+                                                        key={campaign.id}
+                                                        style={{
+                                                            border: pendingSelection[campaign.id] ? '1px solid #bfdbfe' : '1px solid #e2e8f0',
+                                                            background: pendingSelection[campaign.id] ? '#eff6ff' : '#fff',
+                                                            borderRadius: '0.7rem',
+                                                            padding: '0.6rem 0.7rem',
+                                                            display: 'flex',
+                                                            gap: '0.55rem',
+                                                            alignItems: 'center',
+                                                            flexWrap: 'wrap',
+                                                        }}
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={Boolean(pendingSelection[campaign.id])}
+                                                            onChange={() => togglePending(campaign.id)}
+                                                        />
+                                                        {campaign.imageUrl ? (
+                                                            <img src={campaign.imageUrl} alt={campaign.title} style={{ width: 50, height: 38, objectFit: 'cover', borderRadius: '0.4rem', flexShrink: 0 }} />
+                                                        ) : (
+                                                            <div style={{ width: 50, height: 38, borderRadius: '0.4rem', background: '#f1f5f9', flexShrink: 0 }} />
+                                                        )}
+                                                        <div style={{ flex: 1, minWidth: 180 }}>
+                                                            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                                                <span style={{ fontSize: '0.62rem', fontWeight: 900, color: '#7c3aed', background: '#f5f3ff', padding: '0.12rem 0.35rem', borderRadius: '0.28rem' }}>{campaign.contentType}</span>
+                                                                <span style={{ fontSize: '0.74rem', fontWeight: 850 }}>{campaign.name}</span>
                                                             </div>
-                                                        )
-                                                    })}
+                                                            <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{campaign.business?.name ?? 'Business'} · {campaign.title}</div>
+                                                            <CampaignMeta campaign={campaign} />
+                                                        </div>
+                                                        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                                            <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void openPreview(campaign)}>
+                                                                Preview
+                                                            </button>
+                                                            <button className="db-btn db-btn-primary db-btn-sm" disabled={bulkLoading} onClick={() => void approvePending([campaign.id])}>
+                                                                Approve
+                                                            </button>
+                                                            <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void openCampaign(campaign)}>
+                                                                Review
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            </>
+                        ) : null}
+                    </div>
+                </div>
+            ) : (
+                <div style={{ display: 'grid', gap: '1rem' }}>
+                    <div className="db-card">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'start', flexWrap: 'wrap' }}>
+                            <div>
+                                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900 }}>Independent campaigns</h3>
+                                <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.82rem' }}>
+                                    Approved independent campaigns get their own public link and trackable QR code.
+                                </p>
+                            </div>
+                            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                <span className="db-badge db-badge-approved">{independentActive.length} live</span>
+                                <span className="db-badge db-badge-pending">{independentPending.length} pending</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {independentLoading ? (
+                        <div className="db-card" style={{ textAlign: 'center', color: '#64748b' }}>Loading independent campaigns…</div>
+                    ) : (
+                        <>
+                            <div className="db-card">
+                                <h3 style={{ margin: '0 0 0.75rem', fontSize: '0.98rem', fontWeight: 900 }}>Approval queue</h3>
+                                {!independentPending.length ? (
+                                    <p style={{ margin: 0, color: '#15803d', fontSize: '0.84rem', fontWeight: 700 }}>All clear — no independent campaigns pending.</p>
+                                ) : (
+                                    <div style={{ display: 'grid', gap: '0.5rem' }}>
+                                        {independentPending.map((campaign) => (
+                                            <div key={campaign.id} style={{ border: '1px solid #e2e8f0', borderRadius: '0.7rem', padding: '0.6rem 0.7rem', display: 'flex', gap: '0.55rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                                <div style={{ flex: 1, minWidth: 200 }}>
+                                                    <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                                        <span style={{ fontSize: '0.62rem', fontWeight: 900, color: '#2563eb', background: '#eff6ff', padding: '0.12rem 0.35rem', borderRadius: '0.28rem' }}>{campaign.contentType}</span>
+                                                        <span style={{ fontSize: '0.78rem', fontWeight: 850 }}>{campaign.name}</span>
+                                                    </div>
+                                                    <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{campaign.business?.name ?? 'Business'} · {campaign.title}</div>
+                                                    <CampaignMeta campaign={campaign} />
+                                                </div>
+                                                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                                    <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void openPreview(campaign)}>
+                                                        Preview
+                                                    </button>
+                                                    <button className="db-btn db-btn-primary db-btn-sm" disabled={saving} onClick={() => void approveIndependent(campaign)}>
+                                                        Approve
+                                                    </button>
+                                                    <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void openCampaign(campaign)}>
+                                                        Review
+                                                    </button>
                                                 </div>
                                             </div>
                                         ))}
@@ -435,116 +779,186 @@ export default function AdminCampaignsPage() {
                             </div>
 
                             <div className="db-card">
-                                <h3 className="db-card-title">Participants</h3>
-                                {(detail.participants ?? []).length === 0 ? <p style={{ color: '#64748b', fontSize: '0.85rem' }}>No participants yet.</p> : (
-                                    <div className="db-table-wrapper" style={{ marginTop: '0.75rem' }}>
-                                        <table className="db-table">
-                                            <thead><tr><th>Content</th><th>Status</th><th>Owner</th><th /></tr></thead>
-                                            <tbody>
-                                                {(detail.participants ?? []).map((participant) => (
-                                                    <tr key={participant.id}>
-                                                        <td style={{ fontWeight: 700 }}>{participant.promotionalItem?.title ?? 'Content'}</td>
-                                                        <td><StatusBadge status={participant.status} /></td>
-                                                        <td style={{ fontSize: '0.8rem' }}>
-                                                            {participant.business?.name ?? participant.brand?.name ?? '—'}
-                                                            <div className="db-help" style={{ marginTop: '0.1rem' }}>
-                                                                {participant.business
-                                                                    ? [participant.business.ownerName, participant.business.contactEmail].filter(Boolean).join(' · ') || 'Business'
-                                                                    : participant.brand
-                                                                        ? 'Brand'
-                                                                        : 'Unassigned'}
-                                                            </div>
-                                                        </td>
-                                                        <td style={{ whiteSpace: 'nowrap' }}>
-                                                            {participant.status !== 'paused' && participant.status !== 'removed' && (
-                                                                <button
-                                                                    className="db-btn db-btn-ghost"
-                                                                    style={{ fontSize: '0.7rem' }}
-                                                                    onClick={async () => {
-                                                                        if (!selectedId) return
-                                                                        await adminApi.campaigns.updateParticipant(selectedId, participant.id, { status: 'paused', notes: 'Paused by admin' })
-                                                                        await loadDetail(selectedId)
-                                                                    }}
-                                                                >
-                                                                    Pause
-                                                                </button>
-                                                            )}
-                                                            {participant.status === 'paused' && (
-                                                                <button
-                                                                    className="db-btn db-btn-ghost"
-                                                                    style={{ fontSize: '0.7rem' }}
-                                                                    onClick={async () => {
-                                                                        if (!selectedId) return
-                                                                        await adminApi.campaigns.updateParticipant(selectedId, participant.id, { status: 'included' })
-                                                                        await loadDetail(selectedId)
-                                                                    }}
-                                                                >
-                                                                    Resume
-                                                                </button>
-                                                            )}
-                                                            <button
-                                                                className="db-btn db-btn-ghost"
-                                                                style={{ fontSize: '0.7rem', color: '#b91c1c' }}
-                                                                onClick={async () => {
-                                                                    if (!selectedId || !window.confirm('Remove this content from the campaign?')) return
-                                                                    await adminApi.campaigns.removeParticipant(selectedId, participant.id)
-                                                                    await loadDetail(selectedId)
-                                                                }}
-                                                            >
-                                                                Remove
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'center', marginBottom: '0.75rem' }}>
+                                    <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 900 }}>Live independent campaigns</h3>
+                                    <CountCircle value={independentActive.length} />
+                                </div>
+                                {!independentActive.length ? (
+                                    <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.84rem' }}>No live independent campaigns yet.</p>
+                                ) : (
+                                    <div style={{ display: 'grid', gap: '0.5rem' }}>
+                                        {independentActive.map((campaign) => (
+                                            <div
+                                                key={campaign.id}
+                                                style={{ border: '1px solid #e2e8f0', borderRadius: '0.7rem', padding: '0.65rem 0.75rem', background: '#fff', display: 'flex', gap: '0.65rem', alignItems: 'center', flexWrap: 'wrap' }}
+                                            >
+                                                {campaign.imageUrl ? (
+                                                    <img src={campaign.imageUrl} alt={campaign.title} style={{ width: 58, height: 44, objectFit: 'cover', borderRadius: '0.45rem', flexShrink: 0 }} />
+                                                ) : (
+                                                    <div style={{ width: 58, height: 44, borderRadius: '0.45rem', background: '#f1f5f9', flexShrink: 0 }} />
+                                                )}
+                                                <div style={{ flex: 1, minWidth: 180 }}>
+                                                    <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                                        <span style={{ fontSize: '0.62rem', fontWeight: 900, color: '#2563eb', background: '#eff6ff', padding: '0.12rem 0.35rem', borderRadius: '0.28rem' }}>{campaign.contentType}</span>
+                                                        <StatusBadge status={campaign.status} />
+                                                    </div>
+                                                    <div style={{ marginTop: '0.25rem', fontSize: '0.84rem', fontWeight: 850 }}>{campaign.name}</div>
+                                                    <div style={{ fontSize: '0.74rem', color: '#64748b' }}>{campaign.business?.name ?? 'Business'} · {campaign.title}</div>
+                                                    <CampaignMeta campaign={campaign} />
+                                                </div>
+                                                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                                                    <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void openPreview(campaign)}>
+                                                        Preview
+                                                    </button>
+                                                    <button className="db-btn db-btn-ghost db-btn-sm" onClick={() => void openCampaign(campaign)}>
+                                                        Review
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        ))}
                                     </div>
                                 )}
                             </div>
                         </>
                     )}
                 </div>
-            </div>
+            )}
 
-            {createOpen && (
-                <Modal title="Create campaign" onClose={() => setCreateOpen(false)}>
-                    <Field label="Campaign name"><input className="db-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-                    <Field label="Type">
-                        <select className="db-input" value={form.campaignType} onChange={(e) => setForm({ ...form, campaignType: e.target.value, ownerId: '' })}>
-                            {TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
-                        </select>
-                    </Field>
-                    <Field label="Owner">
-                        <select className="db-input" value={form.ownerId} onChange={(e) => setForm({ ...form, ownerId: e.target.value })}>
-                            <option value="">Select…</option>
-                            {ownerOptions.map((owner) => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
-                        </select>
-                    </Field>
-                    <Field label="Objective"><textarea className="db-input" rows={2} value={form.objective} onChange={(e) => setForm({ ...form, objective: e.target.value })} /></Field>
-                    {form.campaignType === 'BRAND' && <Field label="Disclosure"><input className="db-input" value={form.disclosure} onChange={(e) => setForm({ ...form, disclosure: e.target.value })} placeholder="Paid partnership with…" /></Field>}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                        <Field label="Start date"><input className="db-input" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></Field>
-                        <Field label="End date"><input className="db-input" type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} /></Field>
+            {modalCampaign && (
+                <div className="db-modal-overlay" onClick={closeCampaign}>
+                    <div className="db-modal" style={{ maxWidth: 620 }} onClick={(event) => event.stopPropagation()}>
+                        <div className="db-modal-header">
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 900 }}>{modalCampaign.name}</h2>
+                                <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.78rem' }}>{modalCampaign.business?.name ?? 'Business'}</p>
+                            </div>
+                            <button className="db-btn db-btn-ghost" onClick={closeCampaign}>✕</button>
+                        </div>
+                        <div className="db-modal-content" style={{ display: 'grid', gap: '0.85rem' }}>
+                            {modalLoading ? (
+                                <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>Loading campaign details…</p>
+                            ) : (
+                                <>
+                                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                                        <StatusBadge status={modalCampaign.status} />
+                                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#7c3aed' }}>{modalCampaign.contentType}</span>
+                                        <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#2563eb' }}>{modalCampaign.placement}</span>
+                                    </div>
+                                    {modalCampaign.imageUrl && (
+                                        <img src={modalCampaign.imageUrl} alt={modalCampaign.title} style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', borderRadius: '0.7rem' }} />
+                                    )}
+                                    <div>
+                                        <div style={{ fontWeight: 850 }}>{modalCampaign.title}</div>
+                                        <p style={{ margin: '0.25rem 0 0', color: '#475569', fontSize: '0.85rem' }}>{modalCampaign.shortDescription}</p>
+                                    </div>
+                                    <CampaignMeta campaign={modalCampaign} />
+                                    {modalCampaign.steps?.length ? (
+                                        <div>
+                                            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>How to claim</div>
+                                            <ol style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem', display: 'grid', gap: '0.35rem' }}>
+                                                {modalCampaign.steps.map((step, index) => (
+                                                    <li key={index} style={{ fontSize: '0.82rem', color: '#475569' }}>
+                                                        <strong>{step.title}</strong>
+                                                        {step.body ? <div>{step.body}</div> : null}
+                                                    </li>
+                                                ))}
+                                            </ol>
+                                        </div>
+                                    ) : null}
+                                    {modalCampaign.collectionItems?.length ? (
+                                        <div>
+                                            <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>Collection</div>
+                                            <ul style={{ margin: '0.35rem 0 0', paddingLeft: '1.1rem', fontSize: '0.82rem', color: '#475569' }}>
+                                                {modalCampaign.collectionItems.map((row) => (
+                                                    <li key={row.includedCampaignId}>{row.includedCampaign?.title ?? row.includedCampaign?.name ?? row.includedCampaignId}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    ) : null}
+
+                                    {modalCampaign.status === 'pending' && (
+                                        <div style={{ display: 'grid', gap: '0.6rem', borderTop: '1px solid #f1f5f9', paddingTop: '0.8rem' }}>
+                                            <textarea className="db-input" rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Decision notes (required to reject or request changes)" />
+                                            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                                <button className="db-btn db-btn-primary db-btn-sm" disabled={saving} onClick={() => void decide('approve')}>Approve</button>
+                                                <button className="db-btn db-btn-ghost db-btn-sm" disabled={saving} onClick={() => void decide('requestChanges')}>Request changes</button>
+                                                <button className="db-btn db-btn-ghost db-btn-sm" style={{ color: '#b91c1c' }} disabled={saving} onClick={() => void decide('reject')}>Reject</button>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {['active', 'scheduled', 'paused'].includes(modalCampaign.status) && (
+                                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', borderTop: '1px solid #f1f5f9', paddingTop: '0.8rem' }}>
+                                            {modalCampaign.status !== 'paused' && (
+                                                <button className="db-btn db-btn-ghost db-btn-sm" disabled={saving} onClick={() => void lifecycle('pause')}>Pause</button>
+                                            )}
+                                            {modalCampaign.status === 'paused' && (
+                                                <button className="db-btn db-btn-primary db-btn-sm" disabled={saving} onClick={() => void lifecycle('resume')}>Resume</button>
+                                            )}
+                                            <button className="db-btn db-btn-ghost db-btn-sm" disabled={saving} onClick={() => void lifecycle('complete')}>Complete</button>
+                                            <button className="db-btn db-btn-ghost db-btn-sm" style={{ color: '#b91c1c' }} disabled={saving} onClick={() => void lifecycle('cancel')}>Cancel</button>
+                                        </div>
+                                    )}
+                                </>
+                            )}
+                        </div>
                     </div>
-                    <ModalActions saving={saving} onCancel={() => setCreateOpen(false)} onSave={() => void createCampaign()} label="Create campaign" />
-                </Modal>
+                </div>
+            )}
+
+            {previewCampaign && (
+                <div className="db-modal-overlay" onClick={closePreview}>
+                    <div className="db-modal" style={{ maxWidth: 560 }} onClick={(event) => event.stopPropagation()}>
+                        <div className="db-modal-header">
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 900 }}>Customer preview</h2>
+                                <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.78rem' }}>
+                                    {previewCampaign.name} · {previewCampaign.status.replace('_', ' ')}
+                                </p>
+                            </div>
+                            <button className="db-btn db-btn-ghost" onClick={closePreview}>✕</button>
+                        </div>
+                        <div className="db-modal-content">
+                            {previewLoading ? (
+                                <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>Loading preview…</p>
+                            ) : (
+                                <CampaignPreview
+                                    draft={{
+                                        name: previewCampaign.name,
+                                        contentType: previewCampaign.contentType,
+                                        placement: previewCampaign.placement,
+                                        title: previewCampaign.title,
+                                        description: previewCampaign.shortDescription ?? '',
+                                        imageUrl: previewCampaign.imageUrl ?? '',
+                                        ctaLabel: previewCampaign.ctaLabel,
+                                        category: previewCampaign.category ?? '',
+                                        duration: previewCampaign.duration ?? '',
+                                        price:
+                                            previewCampaign.price != null
+                                                ? String(previewCampaign.price)
+                                                : '',
+                                        originalPrice:
+                                            previewCampaign.originalPrice != null
+                                                ? String(previewCampaign.originalPrice)
+                                                : '',
+                                        externalCouponCode:
+                                            previewCampaign.externalCouponCode ?? '',
+                                        destinationUrl:
+                                            previewCampaign.destinationUrl ?? '',
+                                        steps: previewCampaign.steps ?? [],
+                                    }}
+                                    businessName={previewCampaign.business?.name ?? ''}
+                                    includedCampaigns={
+                                        (previewCampaign.collectionItems ?? [])
+                                            .map((row) => row.includedCampaign)
+                                            .filter(Boolean) as unknown as Campaign[]
+                                    }
+                                />
+                            )}
+                        </div>
+                    </div>
+                </div>
             )}
         </AdminLayout>
     )
-}
-
-function Banner({ message }: { message: string }) {
-    return <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '0.9rem 1rem', borderRadius: '0.75rem', marginBottom: '1rem', fontSize: '0.85rem', fontWeight: 600 }}>{message}</div>
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-    return <label className="db-form-group" style={{ display: 'grid', gap: '0.3rem' }}><span className="db-label">{label}</span>{children}</label>
-}
-
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-    return <div className="db-modal-overlay" onClick={onClose}><div className="db-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 600 }}><div className="db-modal-header"><h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900 }}>{title}</h2><button className="db-btn db-btn-ghost" onClick={onClose}>✕</button></div><div className="db-modal-content" style={{ display: 'grid', gap: '0.85rem' }}>{children}</div></div></div>
-}
-
-function ModalActions({ saving, onCancel, onSave, label }: { saving: boolean; onCancel: () => void; onSave: () => void; label: string }) {
-    return <div className="db-modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}><button className="db-btn db-btn-ghost" onClick={onCancel}>Cancel</button><button className="db-btn db-btn-primary" disabled={saving} onClick={onSave}>{saving ? 'Saving…' : label}</button></div>
 }

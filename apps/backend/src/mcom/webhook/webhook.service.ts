@@ -276,6 +276,34 @@ export class WebhookService {
       },
     });
 
+    // Mirror the Central package grant into the local membership so every
+    // entitlement lookup (not just the profile fallback) sees an active plan.
+    const variant =
+      await this.findLocalPlanVariant(input.externalPlanId, localPlan?.id);
+    if (variant) {
+      const expiresAt = input.expiresAt
+        ? new Date(input.expiresAt)
+        : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000);
+      await this.prisma.membership.upsert({
+        where: { userId: user.id },
+        create: {
+          userId: user.id,
+          planVariantId: variant.id,
+          isActive: true,
+          startDate: new Date(),
+          expiresAt,
+          endDate: expiresAt,
+        },
+        update: {
+          planVariantId: variant.id,
+          isActive: true,
+          startDate: new Date(),
+          expiresAt,
+          endDate: expiresAt,
+        },
+      });
+    }
+
     const existing = await this.prisma.user.findUnique({
       where: { id: user.id },
       select: { mcomPermissions: true },
@@ -292,12 +320,61 @@ export class WebhookService {
     });
   }
 
+  private async findLocalPlanVariant(
+    externalPlanId?: string | null,
+    localPlanId?: string | null,
+  ) {
+    if (externalPlanId) {
+      const byId = await this.prisma.planVariant
+        .findUnique({
+          where: { id: externalPlanId },
+          select: { id: true },
+        })
+        .catch(() => null);
+      if (byId) return byId;
+    }
+
+    const planId = localPlanId || externalPlanId;
+    if (!planId) return null;
+
+    const variants = await this.prisma.planVariant.findMany({
+      where: { planId, isActive: true },
+      include: { tierLevel: true },
+      orderBy: { tierLevel: { sortOrder: 'asc' } },
+    });
+    if (!variants.length) {
+      // `externalPlanId` may be a plan slug rather than an id.
+      const plan = await this.prisma.plan
+        .findUnique({ where: { slug: planId } })
+        .catch(() => null);
+      if (!plan) return null;
+      const planVariants = await this.prisma.planVariant.findMany({
+        where: { planId: plan.id, isActive: true },
+        include: { tierLevel: true },
+        orderBy: { tierLevel: { sortOrder: 'asc' } },
+      });
+      return (
+        planVariants.find((v) => v.tierLevel?.name === 'STANDARD') ||
+        planVariants[0] ||
+        null
+      );
+    }
+    return (
+      variants.find((v) => v.tierLevel?.name === 'STANDARD') || variants[0]
+    );
+  }
+
   private async deactivateMembership(
     user: { id: string },
     status: string,
   ): Promise<void> {
     const defaultPlan = await this.prisma.plan.findFirst({
       where: { isDefault: true },
+    });
+
+    await this.prisma.membership.updateMany({
+      where: { userId: user.id },
+      data: { isActive: false },
     });
 
     await this.prisma.businessProfile.updateMany({

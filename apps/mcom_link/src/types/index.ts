@@ -11,6 +11,7 @@ export interface Offer {
     description: string
     mediaType: 'image' | 'video'
     imageUrl: string
+    imageUrls?: string[]
     videoUrl?: string
     ctaType: CTAType
     ctaLabel: string
@@ -45,7 +46,14 @@ export interface Offer {
     highStreetId?: string
     highStreetSlug?: string
     rotatorItemId?: string
-    promotionalItemId?: string
+    campaignId?: string
+    campaignSlug?: string
+    contentType?: string
+    placement?: string
+    category?: string | null
+    duration?: string | null
+    externalCouponCode?: string | null
+    instructions?: Array<{ title: string; body: string }>
     disclosure?: string | null
     performance?: {
         scans: number
@@ -117,33 +125,20 @@ export type PlanTierLevelName = 'STANDARD' | 'PRO' | 'PRO_PLUS'
 
 export interface PlanVariantConfiguration {
     quotas: {
-        maxListings?: number;
-        maxOffers?: number;
-        maxLocations?: number;
+        /** Total campaigns the business can create. -1 = unlimited. */
+        maxCampaigns?: number;
+        /** High Street rotator frequency weight (1 least – 10 most). */
+        highStreetPriority?: number;
+        /** Active independent campaigns allowed at the same time. -1 = unlimited. */
+        maxActiveIndependentCampaigns?: number;
+        /** Maximum images in a campaign gallery. */
+        maxImagesPerCampaign?: number;
+        // Legacy keys retained when reading historical configured plans.
         maxActiveCampaigns?: number;
-        allowProductListing?: boolean;
-        allowServiceListing?: boolean;
-        maxProducts?: number;
-        maxServices?: number;
-        maxGiftCardTemplates?: number;
-        maxCouponTemplates?: number;
-        maxLoyaltyPrograms?: number;
         maxImagesPerListing?: number;
-        featuredListingAllowance?: number;
-        allowNearbyExpansion?: boolean;
-        allowNationalNetwork?: boolean;
         [key: string]: any;
     };
     featureFlags: {
-        priorityInSearch?: boolean;
-        priorityBoost?: boolean;
-        advancedAnalytics?: boolean;
-        dedicatedSupport?: boolean;
-        allowCustomBranding?: boolean;
-        allowGroupCreation?: boolean;
-        allowThirdPartyPromotion?: boolean;
-        allowAutoRollover?: boolean;
-        allowExpoAccess?: boolean;
         [key: string]: any;
     };
     disabledNavIds?: string[];
@@ -270,7 +265,7 @@ export interface PurchasedPackage {
 
 
 // ---------------------------------------------------------------------------
-// Phase 1: core foundation (business catalog, promotions, workflow)
+// Business catalog and campaigns
 // ---------------------------------------------------------------------------
 
 export type ContentStatus =
@@ -286,152 +281,93 @@ export type ContentStatus =
     | 'rejected'
     | 'expired'
 
-export type ItemType = 'PRODUCT' | 'SERVICE' | 'OFFER' | 'COUPON' | 'ANNOUNCEMENT'
+export type CampaignContentType = 'PRODUCT' | 'SERVICE' | 'COUPON' | 'OFFER' | 'COLLECTION'
+export type CampaignPlacement = 'HIGH_STREET' | 'GROUP' | 'INDEPENDENT'
+export type CampaignStatus =
+    | 'pending'
+    | 'scheduled'
+    | 'active'
+    | 'paused'
+    | 'completed'
+    | 'cancelled'
+    | 'rejected'
+    | 'changes_required'
 
-export interface BusinessProduct {
-    id: string
-    businessId: string
-    name: string
-    description: string
-    category?: string | null
-    price?: number | null
-    imageUrl?: string | null
-    linkUrl?: string | null
-    mcomProductId?: string | null
-    mcomMallUrl?: string | null
-    status: ContentStatus
-    createdAt: string
-    updatedAt: string
-}
-
-export interface BusinessService extends BusinessProduct {
-    duration?: string | null
-    mcomServiceId?: string | null
-}
-
-export interface PromotionalOfferDetail {
-    id?: string
-    offerType?: string | null
-    price?: number | null
-    originalPrice?: number | null
-    terms?: string | null
-    redemptionInstructions?: string | null
-    validityNotes?: string | null
-}
-
-export interface Coupon {
-    id?: string
-    code: string
-    maxRedemptions?: number | null
-    perCustomerLimit?: number | null
-    terms?: string | null
-}
-
-export interface PromotionalItem {
-    id: string
-    businessId: string
-    itemType: ItemType
+export interface CampaignInstructionStep {
     title: string
-    shortDescription: string
-    imageUrl?: string | null
-    mediaType: string
-    destinationType: string
-    destinationUrl?: string | null
-    ctaLabel: string
-    ctaType: CTAType
-    status: ContentStatus
-    version: number
-    revisionOfId?: string | null
-    participationInterest: boolean
-    participationUpdatedAt?: string | null
-    startDate: string
-    endDate?: string | null
-    submittedAt?: string | null
-    approvedAt?: string | null
-    rejectionReason?: string | null
-    changesRequested?: string | null
-    pausedAt?: string | null
-    pauseReason?: string | null
-    createdAt: string
-    updatedAt: string
-    offerDetail?: PromotionalOfferDetail | null
-    coupon?: Coupon | null
-    business?: { id: string; name: string }
+    body: string
 }
 
-export interface PromotionVersion {
-    id: string
-    version: number
-    status: string
-    notes?: string | null
-    createdAt: string
-    decidedAt?: string | null
-    snapshot?: Record<string, unknown> | null
-}
-
-export interface CampaignRequest {
-    id: string
-    businessId: string
-    title: string
-    objective: string
-    audience?: string | null
-    highStreetId?: string | null
-    requestedStartDate?: string | null
-    requestedEndDate?: string | null
-    budget?: number | null
-    notes?: string | null
-    desiredOutcome?: string | null
-    destinationUrl?: string | null
-    contactDetails?: string | null
-    campaignId?: string | null
-    convertedAt?: string | null
-    items?: CampaignRequestItem[]
-    status: string
-    adminNotes?: string | null
-    submittedAt?: string | null
-    decidedAt?: string | null
-    createdAt: string
-    business?: { id: string; name: string }
-}
-
-export interface CampaignRequestItem {
-    id: string
-    requestId: string
-    promotionalItemId: string
-    businessId: string
-    promotionalItem?: { id: string; title: string; status: string }
+export interface CampaignCollectionItem {
+    id?: string
+    campaignId?: string
+    includedCampaignId: string
+    position?: number
+    includedCampaign?: {
+        id: string
+        slug: string
+        name: string
+        title: string
+        contentType: string
+        status: string
+        imageUrl?: string | null
+        shortDescription?: string
+        ctaLabel?: string
+        destinationUrl?: string | null
+        externalCouponCode?: string | null
+    }
 }
 
 export interface Campaign {
     id: string
     slug: string
     name: string
-    campaignType: 'GROUP' | 'BUSINESS' | 'BRAND'
-    status: string
-    groupPriority?: number
-    objective: string
-    audience?: string | null
-    desiredOutcome?: string | null
-    budget?: number | null
-    disclosure?: string | null
+    campaignType: 'BUSINESS' | 'GROUP'
+    contentType: CampaignContentType
+    placement: CampaignPlacement
+    businessId: string
+    business?: { id: string; name: string; logoUrl?: string | null } | null
+    highStreetId?: string | null
+    highStreet?: { id: string; name: string; slug: string } | null
+    status: CampaignStatus
+    title: string
+    shortDescription: string
+    imageUrl?: string | null
+    imageUrls?: string[]
+    mediaType?: string
+    destinationType: string
+    destinationUrl?: string | null
+    ctaLabel: string
+    ctaType: CTAType
+    category?: string | null
+    duration?: string | null
+    externalCouponCode?: string | null
+    offerType?: string | null
+    price?: number | null
+    originalPrice?: number | null
+    terms?: string | null
+    validityNotes?: string | null
     startDate?: string | null
     endDate?: string | null
-    group?: { id: string; name: string; slug: string } | null
-    business?: { id: string; name: string } | null
-    brand?: { id: string; name: string; slug: string } | null
-    rotators?: Array<{
-        id: string
-        slug: string
-        name: string
-        status: string
-        strategy?: string
-        _count?: { items: number }
-    }>
-    participants?: Array<Record<string, unknown>>
-    targets?: Array<Record<string, unknown>>
-    _count?: { participants: number; targets: number }
+    submittedAt?: string | null
+    reviewedAt?: string | null
+    reviewNotes?: string | null
+    approvedAt?: string | null
+    pausedAt?: string | null
+    pausedReason?: string | null
+    completedAt?: string | null
+    cancelledAt?: string | null
+    steps?: CampaignInstructionStep[]
+    collectionItems?: CampaignCollectionItem[]
+    rotatorItems?: Array<Record<string, unknown>>
     createdAt: string
     updatedAt: string
+    performance?: {
+        impressions: number
+        views: number
+        clicks: number
+        leads: number
+    }
 }
 
 export interface Group {
@@ -445,23 +381,12 @@ export interface Group {
     memberCount?: number
     campaignCount?: number
     rotatorCount?: number
-    campaign?: Campaign | null
     memberships?: Array<Record<string, unknown>>
-}
-
-export interface Brand {
-    id: string
-    slug: string
-    name: string
-    description: string
-    logoUrl?: string | null
-    websiteUrl?: string | null
-    partnerType: string
-    disclosure?: string | null
-    status: string
-    _count?: { campaigns: number; promotionalItems: number; rotators: number }
-    campaigns?: Campaign[]
-    promotionalItems?: PromotionalItem[]
+    _count?: {
+        memberships?: number
+        campaigns?: number
+        rotators?: number
+    }
 }
 
 export interface NotificationItem {
@@ -496,14 +421,8 @@ export interface BusinessMe {
 export interface AdminBusiness extends BusinessMe {
     logoUrl?: string | null
     user?: { id: string; name?: string; email: string; role: string }
-    products?: BusinessProduct[]
-    services?: BusinessService[]
-    promotionalItems?: PromotionalItem[]
-    campaignRequests?: CampaignRequest[]
+    campaigns?: Campaign[]
     _count?: {
-        products: number
-        services: number
-        promotionalItems: number
-        campaignRequests: number
+        campaigns: number
     }
 }

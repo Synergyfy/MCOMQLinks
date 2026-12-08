@@ -42,6 +42,22 @@ export class PurchaseService {
     return process.env.MCOM_PLATFORM_SLUG || 'mcom-links';
   }
 
+  private parsePlanConfiguration(value: unknown): {
+    quotas: Record<string, any>;
+    featureFlags: Record<string, any>;
+  } {
+    if (!value) return { quotas: {}, featureFlags: {} };
+    try {
+      const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+      return {
+        quotas: (parsed as any)?.quotas || {},
+        featureFlags: (parsed as any)?.featureFlags || {},
+      };
+    } catch {
+      return { quotas: {}, featureFlags: {} };
+    }
+  }
+
   private async getUserWithCentralToken(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException('User not found');
@@ -196,71 +212,76 @@ export class PurchaseService {
 
     const amount = Number(price?.amount ?? 0);
 
-    // 4. Save Payment record
-    const savedPayment = await this.prisma.membershipPayment.upsert({
-      where: { transactionId },
-      create: {
-        userId: user.id,
-        amount,
-        currency: 'GBP',
-        paymentMethod: provider,
-        transactionId,
-      },
-      update: {
-        amount,
-        paymentMethod: provider,
-      },
-    });
-
-    // 5. In-place Membership Update (1:1 user constraint)
-    const membership = await this.prisma.membership.upsert({
-      where: { userId: user.id },
-      create: {
-        userId: user.id,
-        planVariantId: variant.id,
-        priceId: price?.id || null,
-        isActive: true,
-        isTrial: plan?.type === 'TRIAL',
-        startDate,
-        expiresAt,
-        endDate: expiresAt,
-        paymentId: savedPayment.id,
-      },
-      update: {
-        planVariantId: variant.id,
-        priceId: price?.id || null,
-        isActive: true,
-        isTrial: plan?.type === 'TRIAL',
-        startDate,
-        expiresAt,
-        endDate: expiresAt,
-        paymentId: savedPayment.id,
-      },
-    });
-
-    // 6. Update local BusinessProfile
+    // 4–6. Record the payment, membership and local profile atomically. The
+    // payment must never exist without the entitlement that unlocks the
+    // dashboard, otherwise the next login looks planless and asks the user to
+    // pay again.
     const tierLabel =
       tierName === 'PRO_PLUS' ? 'Pro+' : tierName === 'PRO' ? 'Pro' : 'Standard';
     const planDisplayName = `${plan?.name} · ${tierLabel}`;
 
-    await this.prisma.businessProfile.upsert({
-      where: { userId: user.id },
-      create: {
-        userId: user.id,
-        name: user.name || 'My Business',
-        description: 'Business Profile',
-        contactEmail: user.email,
-        activePlanId: plan?.id || null,
-        plan: planDisplayName,
-        subscriptionStatus: 'active',
-        planExpiresAt: expiresAt,
-      },
-      update: {
-        activePlanId: plan?.id || null,
-        plan: planDisplayName,
-        subscriptionStatus: 'active',
-        planExpiresAt: expiresAt,
-      },
+    const { membership } = await this.prisma.$transaction(async (tx) => {
+      const savedPayment = await tx.membershipPayment.upsert({
+        where: { transactionId },
+        create: {
+          userId: user.id,
+          amount,
+          currency: 'GBP',
+          paymentMethod: provider,
+          transactionId,
+        },
+        update: {
+          amount,
+          paymentMethod: provider,
+        },
+      });
+
+      const membership = await tx.membership.upsert({
+        where: { userId: user.id },
+        create: {
+          userId: user.id,
+          planVariantId: variant.id,
+          priceId: price?.id || null,
+          isActive: true,
+          isTrial: plan?.type === 'TRIAL',
+          startDate,
+          expiresAt,
+          endDate: expiresAt,
+          paymentId: savedPayment.id,
+        },
+        update: {
+          planVariantId: variant.id,
+          priceId: price?.id || null,
+          isActive: true,
+          isTrial: plan?.type === 'TRIAL',
+          startDate,
+          expiresAt,
+          endDate: expiresAt,
+          paymentId: savedPayment.id,
+        },
+      });
+
+      await tx.businessProfile.upsert({
+        where: { userId: user.id },
+        create: {
+          userId: user.id,
+          name: user.name || 'My Business',
+          description: 'Business Profile',
+          contactEmail: user.email,
+          activePlanId: plan?.id || null,
+          plan: planDisplayName,
+          subscriptionStatus: 'active',
+          planExpiresAt: expiresAt,
+        },
+        update: {
+          activePlanId: plan?.id || null,
+          plan: planDisplayName,
+          subscriptionStatus: 'active',
+          planExpiresAt: expiresAt,
+        },
+      });
+
+      return { savedPayment, membership };
     });
 
     // 7. Update user permissions
@@ -332,67 +353,70 @@ export class PurchaseService {
     const startDate = new Date();
     const expiresAt = this.expiryService.resolveExpiryForTier(tierName, startDate);
 
-    // Save Payment record
-    const savedPayment = await this.prisma.membershipPayment.upsert({
-      where: { transactionId },
-      create: {
-        userId: user.id,
-        amount,
-        currency: 'MCOM',
-        paymentMethod: 'mcom_wallet',
-        transactionId,
-      },
-      update: {
-        amount,
-        paymentMethod: 'mcom_wallet',
-      },
-    });
+    // Persist the wallet payment, membership and profile atomically so the
+    // entitlement is immediately visible on the next request or login.
+    const { membership } = await this.prisma.$transaction(async (tx) => {
+      const savedPayment = await tx.membershipPayment.upsert({
+        where: { transactionId },
+        create: {
+          userId: user.id,
+          amount,
+          currency: 'MCOM',
+          paymentMethod: 'mcom_wallet',
+          transactionId,
+        },
+        update: {
+          amount,
+          paymentMethod: 'mcom_wallet',
+        },
+      });
 
-    // In-place Membership Update
-    const membership = await this.prisma.membership.upsert({
-      where: { userId: user.id },
-      create: {
-        userId: user.id,
-        planVariantId: variant.id,
-        priceId: price?.id || null,
-        isActive: true,
-        isTrial: plan?.type === 'TRIAL',
-        startDate,
-        expiresAt,
-        endDate: expiresAt,
-        paymentId: savedPayment.id,
-      },
-      update: {
-        planVariantId: variant.id,
-        priceId: price?.id || null,
-        isActive: true,
-        isTrial: plan?.type === 'TRIAL',
-        startDate,
-        expiresAt,
-        endDate: expiresAt,
-        paymentId: savedPayment.id,
-      },
-    });
+      const membership = await tx.membership.upsert({
+        where: { userId: user.id },
+        create: {
+          userId: user.id,
+          planVariantId: variant.id,
+          priceId: price?.id || null,
+          isActive: true,
+          isTrial: plan?.type === 'TRIAL',
+          startDate,
+          expiresAt,
+          endDate: expiresAt,
+          paymentId: savedPayment.id,
+        },
+        update: {
+          planVariantId: variant.id,
+          priceId: price?.id || null,
+          isActive: true,
+          isTrial: plan?.type === 'TRIAL',
+          startDate,
+          expiresAt,
+          endDate: expiresAt,
+          paymentId: savedPayment.id,
+        },
+      });
 
-    // Sync BusinessProfile
-    await this.prisma.businessProfile.upsert({
-      where: { userId },
-      create: {
-        userId,
-        name: user.name || 'My Business',
-        description: 'Business Profile',
-        contactEmail: user.email,
-        activePlanId: plan?.id || null,
-        plan: planDisplayName,
-        subscriptionStatus: 'active',
-        planExpiresAt: expiresAt,
-      },
-      update: {
-        activePlanId: plan?.id || null,
-        plan: planDisplayName,
-        subscriptionStatus: 'active',
-        planExpiresAt: expiresAt,
-      },
+      await tx.businessProfile.upsert({
+        where: { userId },
+        create: {
+          userId,
+          name: user.name || 'My Business',
+          description: 'Business Profile',
+          contactEmail: user.email,
+          activePlanId: plan?.id || null,
+          plan: planDisplayName,
+          subscriptionStatus: 'active',
+          planExpiresAt: expiresAt,
+        },
+        update: {
+          activePlanId: plan?.id || null,
+          plan: planDisplayName,
+          subscriptionStatus: 'active',
+          planExpiresAt: expiresAt,
+        },
+      });
+
+      return { savedPayment, membership };
     });
 
     let currentPerms: Record<string, any> = {};
@@ -441,30 +465,57 @@ export class PurchaseService {
       },
     });
 
-    if (!membership) {
-      // Check business profile fallback
+    const membershipCurrentlyActive =
+      membership?.isActive &&
+      (!membership.expiresAt || new Date(membership.expiresAt) > new Date());
+
+    // A locally recorded BusinessProfile entitlement is also authoritative. This
+    // covers purchases confirmed through the Central Hub webhook, where the
+    // membership row may not exist yet or may still hold an older expiry.
+    if (!membership || !membershipCurrentlyActive) {
       const profile = await this.prisma.businessProfile.findUnique({
         where: { userId },
       });
-      if (profile && profile.subscriptionStatus === 'active') {
+      const profileActive =
+        profile &&
+        profile.subscriptionStatus === 'active' &&
+        Boolean(profile.plan) &&
+        profile.plan !== 'None' &&
+        (!profile.planExpiresAt || profile.planExpiresAt > new Date());
+      if (profileActive) {
+        const fallbackExpiry =
+          profile.planExpiresAt || new Date(Date.now() + 90 * 86400000);
         return {
-          id: profile.id,
+          id: membership?.id || profile.id,
           userId,
           status: 'ACTIVE',
           isActive: true,
-          isTrial: false,
-          startDate: new Date(),
-          expiresAt: profile.planExpiresAt || new Date(Date.now() + 90 * 86400000),
-          endDate: profile.planExpiresAt || new Date(Date.now() + 90 * 86400000),
-          tier: 'STANDARD',
-          tierLabel: 'Standard',
-          planName: profile.plan || 'Active Plan',
+          isTrial: membership?.isTrial ?? false,
+          startDate: membership?.startDate || new Date(),
+          expiresAt: fallbackExpiry,
+          endDate: fallbackExpiry,
+          tier: membership?.planVariant?.tierLevel?.name || 'STANDARD',
+          tierLabel:
+            membership?.planVariant?.tierLevel?.name === 'PRO_PLUS'
+              ? 'Pro+'
+              : membership?.planVariant?.tierLevel?.name === 'PRO'
+                ? 'Pro'
+                : 'Standard',
+          planName:
+            membership?.planVariant?.plan?.name ||
+            profile.plan ||
+            'Active Plan',
           displayName: profile.plan || 'Active Plan',
-          planVariant: null,
+          planVariantId: membership?.planVariantId,
+          planVariant: membership?.planVariant ?? null,
+          plan: membership?.planVariant?.plan ?? null,
+          configuration: membership?.planVariant
+            ? this.parsePlanConfiguration(membership.planVariant.configuration)
+            : { quotas: {}, featureFlags: {} },
           payments: [],
         };
       }
-      return null;
+      if (!membership) return null;
     }
 
     const payments = await this.prisma.membershipPayment.findMany({

@@ -6,10 +6,7 @@ import SkipLink from './SkipLink'
 
 const navItems = [
     { label: 'Overview', path: '/account' },
-    { label: 'Discover offers', path: '/account/discover' },
-    { label: 'Saved offers', path: '/account/saved' },
-    { label: 'My coupons', path: '/account/coupons' },
-    { label: 'Redemptions', path: '/account/redemptions' },
+    { label: 'Discover campaigns', path: '/account/discover' },
     { label: 'My activity', path: '/account/activity' },
     { label: 'Followed businesses', path: '/account/businesses' },
     { label: 'My groups', path: '/account/groups' },
@@ -101,7 +98,7 @@ export default function CustomerLayout({
                             className="db-btn db-btn-primary"
                             style={{ textDecoration: 'none', fontSize: '0.78rem' }}
                         >
-                            Discover offers
+                            Discover campaigns
                         </Link>
                     </div>
                 </header>

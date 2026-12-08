@@ -97,3 +97,54 @@ The MCOM Links settings page is read-only. It calls
 
 `PATCH /dashboard/settings` and `PATCH /businesses/me` no longer accept
 Central-managed profile fields; only local branding colours remain editable.
+
+## 7. Automated location sync
+
+Webhooks cover live `profile.updated` events, but businesses may be assigned a
+new city, borough, postcode or High Street without a webhook reaching this
+deployment. `BusinessLocationSyncService` therefore mirrors the canonical CHS
+profile on a schedule.
+
+It only processes businesses that:
+
+- have a linked Central identity (`User.mcomUserId != null`);
+- are not archived;
+- have never been attempted, or were last attempted longer ago than the stale
+  window.
+
+Fields updated: `name`, `description`, `logoUrl`, `contactEmail`,
+`contactPhone`, `address`, `postcode`, `city`, `borough`, `highStreetId`.
+
+Sync state is stored on `BusinessProfile`:
+
+- `centralSyncedAt` — last successful sync;
+- `centralSyncAttemptedAt` — last attempt (success or failure);
+- `centralSyncError` — latest failure message, cleared on success.
+
+Configuration:
+
+```env
+CENTRAL_LOCATION_SYNC_ENABLED=true
+CENTRAL_LOCATION_SYNC_INTERVAL_MS=21600000   # 6 hours
+CENTRAL_LOCATION_SYNC_INITIAL_DELAY_MS=60000 # 1 minute after boot
+CENTRAL_LOCATION_SYNC_STALE_MS=86400000      # re-sync after 24 hours
+CENTRAL_LOCATION_SYNC_BATCH_SIZE=50
+```
+
+Admin trigger:
+
+```http
+POST /admin/businesses/location-sync
+{ "force": true, "limit": 100 }
+```
+
+`force: true` ignores the stale window. The admin Businesses page exposes this
+as **Sync all locations now**. Failures are recorded per business and do not
+stop the rest of the batch.
+
+Manual sync still works:
+
+- `POST /admin/businesses/:id/sync-central`
+- `POST /businesses/me/sync-from-central`
+
+Both now also update the sync-state fields above.

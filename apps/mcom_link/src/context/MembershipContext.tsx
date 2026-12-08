@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
 import { api } from '../api/apiClient';
-import { getActiveMembership } from '../api/plans';
+import { getActiveMembership, recoverPendingPurchase } from '../api/plans';
 import type { Membership, PlanTierLevelName, PlanVariantConfiguration } from '../types';
 
 export interface BusinessProfileState {
@@ -15,6 +15,8 @@ export interface MembershipContextType {
   membership: Membership | null;
   profile: BusinessProfileState;
   loading: boolean;
+  /** True once the initial session's membership/profile lookup has settled. */
+  ready: boolean;
   isActive: boolean;
   isExpired: boolean;
   daysRemaining: number;
@@ -39,6 +41,7 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(() =>
     typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('access_token')),
   );
+  const [ready, setReady] = useState(false);
 
   const fetchAll = useCallback(async () => {
     const token = localStorage.getItem('access_token');
@@ -46,6 +49,7 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
       setMembership(null);
       setProfile({ plan: 'None', subscriptionStatus: 'pending' });
       setLoading(false);
+      setReady(true);
       return;
     }
 
@@ -60,6 +64,7 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
       const role = stored ? JSON.parse(stored).role : '';
       if (role && role !== 'BUSINESS') {
         setLoading(false);
+        setReady(true);
         return;
       }
     } catch {
@@ -67,6 +72,11 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
     }
 
     try {
+      // A redirect-based checkout may have completed while this tab was away.
+      // Confirm it before reading the membership so the dashboard unlocks
+      // immediately on return.
+      await recoverPendingPurchase().catch(() => false);
+
       const [membershipData, profileData] = await Promise.all([
         getActiveMembership().catch(() => null),
         api.get<any>('/dashboard/settings').catch(() => null),
@@ -102,6 +112,7 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
       console.error('Failed to load membership/profile context:', err);
     } finally {
       setLoading(false);
+      setReady(true);
     }
   }, []);
 
@@ -158,6 +169,7 @@ export const MembershipProvider: React.FC<{ children: ReactNode }> = ({ children
         membership,
         profile,
         loading,
+        ready,
         isActive,
         isExpired,
         daysRemaining,
@@ -184,6 +196,7 @@ export function useMembership(): MembershipContextType {
       membership: null,
       profile: {},
       loading: false,
+      ready: true,
       isActive: true,
       isExpired: false,
       daysRemaining: 0,

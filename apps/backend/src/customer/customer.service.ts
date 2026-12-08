@@ -8,6 +8,7 @@ import { CustomerScopeService } from '../common/customer-scope.service';
 import { AuditService } from '../common/audit.service';
 import type { AuthenticatedUser } from '../common/access-control';
 import {
+  CAMPAIGN_STATUS,
   CONSENT_PURPOSE,
   CONSENT_RECORD_STATE,
   TRACKING_EVENT_TYPE,
@@ -23,42 +24,30 @@ function pageParams(page?: number, pageSize?: number) {
   return { take, skip };
 }
 
-export function mapCustomerItem(item: any, extra: Record<string, unknown> = {}) {
+export function mapCustomerCampaign(campaign: any) {
   const now = Date.now();
-  const expired = item.endDate && new Date(item.endDate).getTime() < now;
+  const expired = campaign.endDate && new Date(campaign.endDate).getTime() < now;
   return {
-    id: item.id,
-    promotionalItemId: item.id,
-    businessId: item.businessId ?? null,
-    brandId: item.brandId ?? null,
-    businessName: item.business?.name ?? item.brand?.name ?? 'MCOMLINKS',
-    businessLogoUrl: item.business?.logoUrl ?? item.brand?.logoUrl ?? null,
-    itemType: item.itemType,
-    headline: item.title,
-    title: item.title,
-    description: item.shortDescription || '',
-    imageUrl: item.imageUrl || null,
-    mediaType: item.mediaType || 'image',
-    ctaLabel: item.ctaLabel,
-    ctaType: item.ctaType,
-    destinationType: item.destinationType,
-    destinationUrl: item.destinationUrl ?? null,
-    startDate: item.startDate,
-    endDate: item.endDate,
-    status: expired ? 'expired' : item.status,
-    coupon: item.coupon
-      ? {
-          id: item.coupon.id,
-          code: item.coupon.code,
-          terms: item.coupon.terms,
-          maxRedemptions: item.coupon.maxRedemptions,
-          perCustomerLimit: item.coupon.perCustomerLimit,
-        }
-      : null,
-    redemptionInstructions:
-      item.offerDetail?.redemptionInstructions ?? null,
-    offerTerms: item.offerDetail?.terms ?? null,
-    ...extra,
+    id: campaign.id,
+    campaignId: campaign.id,
+    slug: campaign.slug,
+    businessId: campaign.businessId ?? null,
+    businessName: campaign.business?.name ?? 'MCOMLINKS',
+    businessLogoUrl: campaign.business?.logoUrl ?? null,
+    contentType: campaign.contentType,
+    headline: campaign.title,
+    title: campaign.title,
+    description: campaign.shortDescription || '',
+    imageUrl: campaign.imageUrl || null,
+    mediaType: campaign.mediaType || 'image',
+    ctaLabel: campaign.ctaLabel,
+    ctaType: campaign.ctaType,
+    destinationType: campaign.destinationType,
+    destinationUrl: campaign.destinationUrl ?? null,
+    externalCouponCode: campaign.externalCouponCode ?? null,
+    startDate: campaign.startDate,
+    endDate: campaign.endDate,
+    status: expired ? 'expired' : campaign.status,
   };
 }
 
@@ -77,27 +66,18 @@ export class CustomerService {
       select: { email: true, name: true, role: true, createdAt: true },
     });
 
-    const [
-      savedOffers,
-      businessFollows,
-      groupFollows,
-      redemptions,
-      unreadNotifications,
-    ] = await Promise.all([
-      this.prisma.savedOffer.count({ where: { customerId: profile.id } }),
-      this.prisma.customerBusinessFollow.count({
-        where: { customerId: profile.id },
-      }),
-      this.prisma.customerGroupFollow.count({
-        where: { customerId: profile.id },
-      }),
-      this.prisma.couponRedemption.count({
-        where: { customerId: profile.id, status: 'recorded' },
-      }),
-      this.prisma.notification.count({
-        where: { userId: user.id, readAt: null },
-      }),
-    ]);
+    const [businessFollows, groupFollows, unreadNotifications] =
+      await Promise.all([
+        this.prisma.customerBusinessFollow.count({
+          where: { customerId: profile.id },
+        }),
+        this.prisma.customerGroupFollow.count({
+          where: { customerId: profile.id },
+        }),
+        this.prisma.notification.count({
+          where: { userId: user.id, readAt: null },
+        }),
+      ]);
 
     return {
       id: profile.id,
@@ -113,10 +93,8 @@ export class CustomerService {
         version: DEFAULT_CONSENT_VERSION,
       },
       counts: {
-        savedOffers,
         businessFollows,
         groupFollows,
-        redemptions,
         unreadNotifications,
       },
       memberSince: account?.createdAt ?? profile.createdAt,
@@ -126,8 +104,6 @@ export class CustomerService {
   async updateMe(user: AuthenticatedUser, dto: UpdateCustomerProfileDto) {
     const profile = await this.scope.getProfile(user);
 
-    // The canonical customer identity/profile lives in MCOM Central. Only
-    // local communication preferences remain editable in MCOM Links.
     if (dto.displayName !== undefined || dto.avatarUrl !== undefined) {
       throw new ForbiddenException(
         'Customer profile details are managed in MCOM Central. Open the profile editor from MCOM Central to update them.',
@@ -229,24 +205,8 @@ export class CustomerService {
   }
 
   async getDashboard(user: AuthenticatedUser) {
-    const profile = await this.scope.getProfile(user);
-    const [me, saved, redemptions, notifications] = await Promise.all([
+    const [me, notifications] = await Promise.all([
       this.getMe(user),
-      this.prisma.savedOffer.findMany({
-        where: { customerId: profile.id },
-        orderBy: { createdAt: 'desc' },
-        take: 4,
-        include: {
-          promotionalItem: {
-            include: { business: true, brand: true, coupon: true, offerDetail: true },
-          },
-        },
-      }),
-      this.prisma.couponRedemption.findMany({
-        where: { customerId: profile.id },
-        orderBy: { redeemedAt: 'desc' },
-        take: 4,
-      }),
       this.prisma.notification.findMany({
         where: { userId: user.id },
         orderBy: { createdAt: 'desc' },
@@ -256,14 +216,6 @@ export class CustomerService {
 
     return {
       ...me,
-      recentSavedOffers: saved.map((row) => ({
-        ...mapCustomerItem(row.promotionalItem, {
-          savedAt: row.createdAt,
-          isSaved: true,
-        }),
-        savedAt: row.createdAt,
-      })),
-      recentRedemptions: redemptions,
       recentNotifications: notifications,
     };
   }
@@ -273,174 +225,46 @@ export class CustomerService {
     const { take, skip } = pageParams(page, pageSize);
     const now = new Date();
 
-    const where: any = {
-      status: 'approved',
-      startDate: { lte: now },
-      AND: [
-        { OR: [{ endDate: null }, { endDate: { gte: now } }] },
-        {
-          OR: [
-            {
-              businessId: { not: null },
-              business: {
-                is: { status: 'active', subscriptionStatus: 'active' },
-              },
-            },
-            {
-              brandId: { not: null },
-              brand: { is: { status: 'active' } },
-            },
-          ],
-        },
-      ],
-    };
+    const where = {
+      status: { in: [CAMPAIGN_STATUS.ACTIVE, CAMPAIGN_STATUS.SCHEDULED] },
+      contentType: { not: 'COLLECTION' },
+      OR: [{ startDate: null }, { startDate: { lte: now } }],
+      AND: [{ OR: [{ endDate: null }, { endDate: { gte: now } }] }],
+      business: {
+        is: { status: 'active', subscriptionStatus: 'active' },
+      },
+    } as any;
 
-    const [items, total, saved, followedBusinesses] = await Promise.all([
-      this.prisma.promotionalItem.findMany({
+    const [items, total, followedBusinesses] = await Promise.all([
+      this.prisma.campaign.findMany({
         where,
-        orderBy: [{ publishedAt: 'desc' }, { approvedAt: 'desc' }, { createdAt: 'desc' }],
+        orderBy: { createdAt: 'desc' },
         take,
         skip,
-        include: { business: true, brand: true, coupon: true, offerDetail: true },
+        include: {
+          business: {
+            select: { id: true, name: true, logoUrl: true },
+          },
+        },
       }),
-      this.prisma.promotionalItem.count({ where }),
-      this.prisma.savedOffer.findMany({
-        where: { customerId: profile.id },
-        select: { promotionalItemId: true },
-      }),
+      this.prisma.campaign.count({ where }),
       this.prisma.customerBusinessFollow.findMany({
         where: { customerId: profile.id },
         select: { businessId: true },
       }),
     ]);
 
-    const savedIds = new Set(saved.map((row) => row.promotionalItemId));
     const followedIds = new Set(followedBusinesses.map((row) => row.businessId));
-
     return {
-      items: items.map((item) =>
-        mapCustomerItem(item, {
-          isSaved: savedIds.has(item.id),
-          isFollowingBusiness:
-            Boolean(item.businessId) && followedIds.has(item.businessId as string),
-        }),
-      ),
+      items: items.map((item) => ({
+        ...mapCustomerCampaign(item),
+        isFollowingBusiness:
+          Boolean(item.businessId) && followedIds.has(item.businessId as string),
+      })),
       total,
       page: Math.max(Number(page) || 1, 1),
       pageSize: take,
     };
-  }
-
-  async savedOffers(user: AuthenticatedUser, page?: number, pageSize?: number) {
-    const profile = await this.scope.getProfile(user);
-    const { take, skip } = pageParams(page, pageSize);
-
-    const [rows, total] = await Promise.all([
-      this.prisma.savedOffer.findMany({
-        where: { customerId: profile.id },
-        orderBy: { createdAt: 'desc' },
-        take,
-        skip,
-        include: {
-          promotionalItem: {
-            include: { business: true, brand: true, coupon: true, offerDetail: true },
-          },
-        },
-      }),
-      this.prisma.savedOffer.count({ where: { customerId: profile.id } }),
-    ]);
-
-    return {
-      items: rows.map((row) =>
-        mapCustomerItem(row.promotionalItem, {
-          savedAt: row.createdAt,
-          isSaved: true,
-        }),
-      ),
-      total,
-      page: Math.max(Number(page) || 1, 1),
-      pageSize: take,
-    };
-  }
-
-  async getOfferState(user: AuthenticatedUser, promotionalItemId: string) {
-    const profile = await this.scope.getProfile(user);
-    const [saved, item] = await Promise.all([
-      this.prisma.savedOffer.findUnique({
-        where: {
-          customerId_promotionalItemId: {
-            customerId: profile.id,
-            promotionalItemId,
-          },
-        },
-        select: { createdAt: true },
-      }),
-      this.prisma.promotionalItem.findUnique({
-        where: { id: promotionalItemId },
-        select: { businessId: true },
-      }),
-    ]);
-
-    let followingBusiness = false;
-    if (item?.businessId) {
-      const follow = await this.prisma.customerBusinessFollow.findUnique({
-        where: {
-          customerId_businessId: {
-            customerId: profile.id,
-            businessId: item.businessId,
-          },
-        },
-        select: { id: true },
-      });
-      followingBusiness = Boolean(follow);
-    }
-
-    return {
-      saved: Boolean(saved),
-      savedAt: saved?.createdAt ?? null,
-      followingBusiness,
-    };
-  }
-
-  async saveOffer(user: AuthenticatedUser, promotionalItemId: string) {
-    const profile = await this.scope.getProfile(user);
-    const item = await this.prisma.promotionalItem.findFirst({
-      where: { id: promotionalItemId, status: 'approved', archivedAt: null },
-      select: { id: true },
-    });
-    if (!item) throw new NotFoundException('Offer not found or not available');
-
-    const existing = await this.prisma.savedOffer.findUnique({
-      where: {
-        customerId_promotionalItemId: {
-          customerId: profile.id,
-          promotionalItemId,
-        },
-      },
-    });
-    if (existing) return { saved: true, savedAt: existing.createdAt };
-
-    const saved = await this.prisma.savedOffer.create({
-      data: { customerId: profile.id, promotionalItemId },
-    });
-
-    await this.audit.record({
-      actor: user,
-      action: 'CUSTOMER_OFFER_SAVED',
-      entityType: 'SavedOffer',
-      entityId: saved.id,
-      metadata: { promotionalItemId },
-    });
-
-    return { saved: true, savedAt: saved.createdAt };
-  }
-
-  async unsaveOffer(user: AuthenticatedUser, promotionalItemId: string) {
-    const profile = await this.scope.getProfile(user);
-    await this.prisma.savedOffer.deleteMany({
-      where: { customerId: profile.id, promotionalItemId },
-    });
-    return { saved: false };
   }
 
   async follows(user: AuthenticatedUser) {
@@ -566,10 +390,8 @@ export class CustomerService {
         in: [
           TRACKING_EVENT_TYPE.QR_SCAN,
           TRACKING_EVENT_TYPE.IMPRESSION,
-          TRACKING_EVENT_TYPE.OFFER_VIEW,
+          TRACKING_EVENT_TYPE.CAMPAIGN_VIEW,
           TRACKING_EVENT_TYPE.CLICK,
-          TRACKING_EVENT_TYPE.SAVE,
-          TRACKING_EVENT_TYPE.REDEMPTION,
         ],
       },
     };
@@ -584,7 +406,6 @@ export class CustomerService {
           id: true,
           eventType: true,
           occurredAt: true,
-          promotionalItemId: true,
           businessId: true,
           qrCodeId: true,
           campaignId: true,
@@ -594,15 +415,19 @@ export class CustomerService {
       this.prisma.trackingEvent.count({ where }),
     ]);
 
-    const itemIds = [...new Set(events.map((e) => e.promotionalItemId).filter(Boolean))] as string[];
-    const businessIds = [...new Set(events.map((e) => e.businessId).filter(Boolean))] as string[];
+    const campaignIds = [
+      ...new Set(events.map((e) => e.campaignId).filter(Boolean)),
+    ] as string[];
+    const businessIds = [
+      ...new Set(events.map((e) => e.businessId).filter(Boolean)),
+    ] as string[];
     const qrIds = [...new Set(events.map((e) => e.qrCodeId).filter(Boolean))] as string[];
 
-    const [items, businesses, qrs] = await Promise.all([
-      itemIds.length
-        ? this.prisma.promotionalItem.findMany({
-            where: { id: { in: itemIds } },
-            select: { id: true, title: true, itemType: true },
+    const [campaigns, businesses, qrs] = await Promise.all([
+      campaignIds.length
+        ? this.prisma.campaign.findMany({
+            where: { id: { in: campaignIds } },
+            select: { id: true, title: true, contentType: true },
           })
         : [],
       businessIds.length
@@ -619,7 +444,7 @@ export class CustomerService {
         : [],
     ]);
 
-    const itemMap = new Map(items.map((i) => [i.id, i]));
+    const campaignMap = new Map(campaigns.map((i) => [i.id, i]));
     const businessMap = new Map(businesses.map((b) => [b.id, b]));
     const qrMap = new Map(qrs.map((q) => [q.id, q]));
 
@@ -629,14 +454,13 @@ export class CustomerService {
         id: event.id,
         eventType: event.eventType,
         occurredAt: event.occurredAt,
-        offer: event.promotionalItemId
-          ? itemMap.get(event.promotionalItemId) ?? null
+        campaign: event.campaignId
+          ? campaignMap.get(event.campaignId) ?? null
           : null,
         business: event.businessId
           ? businessMap.get(event.businessId) ?? null
           : null,
         qrCode: event.qrCodeId ? qrMap.get(event.qrCodeId) ?? null : null,
-        campaignId: event.campaignId,
         groupId: event.groupId,
       })),
       total,

@@ -50,7 +50,7 @@ export default function AdminCustomersPage() {
                                 <div style={{ display: 'flex', gap: '1rem', fontSize: '0.75rem', color: '#64748b', flexWrap: 'wrap' }}>
                                     <span>{row.counts.savedOffers} saved</span>
                                     <span>{row.counts.businessFollows} follows</span>
-                                    <span>{row.counts.redemptions} redemptions</span>
+
                                     <span style={{ fontWeight: 800, color: row.status === 'active' ? '#15803d' : '#b91c1c' }}>{row.status}</span>
                                 </div>
                             </div>
@@ -115,22 +115,7 @@ export default function AdminCustomersPage() {
                                 Delete account
                             </button>
                         </div>
-                        <h3 style={{ fontSize: '0.9rem' }}>Redemptions</h3>
-                        {detail.redemptions?.length ? detail.redemptions.map((r: any) => (
-                            <div key={r.id} style={{ fontSize: '0.78rem', color: '#475569', display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
-                                <span>{r.code} · {r.status}</span>
-                                <button
-                                    className="db-btn db-btn-ghost"
-                                    style={{ fontSize: '0.7rem' }}
-                                    onClick={async () => {
-                                        await adminCustomerApi.voidRedemption(r.id, 'Admin void')
-                                        setDetail(await adminCustomerApi.get(detail.id))
-                                    }}
-                                >
-                                    Void
-                                </button>
-                            </div>
-                        )) : <p style={{ fontSize: '0.8rem', color: '#64748b' }}>None</p>}
+
                     </div>
                 </div>
             )}

@@ -44,7 +44,6 @@ export class AdminCustomersService {
           user: { select: { id: true, email: true, name: true } },
           _count: {
             select: {
-              savedOffers: true,
               businessFollows: true,
               groupFollows: true,
             },
@@ -53,21 +52,6 @@ export class AdminCustomersService {
       }),
       this.prisma.customerProfile.count({ where }),
     ]);
-
-    const ids = customers.map((row) => row.id);
-    const redemptionCounts = ids.length
-      ? await this.prisma.couponRedemption.groupBy({
-          by: ['customerId'],
-          where: {
-            customerId: { in: ids },
-            status: 'recorded',
-          },
-          _count: { _all: true },
-        })
-      : [];
-    const redemptionMap = new Map(
-      redemptionCounts.map((row: any) => [row.customerId, row._count._all]),
-    );
 
     return {
       items: customers.map((row) => ({
@@ -80,10 +64,8 @@ export class AdminCustomersService {
         analyticsOptIn: row.analyticsOptIn,
         marketingOptIn: row.marketingOptIn,
         counts: {
-          savedOffers: row._count.savedOffers,
           businessFollows: row._count.businessFollows,
           groupFollows: row._count.groupFollows,
-          redemptions: redemptionMap.get(row.id) ?? 0,
         },
         createdAt: row.createdAt,
       })),
@@ -101,21 +83,6 @@ export class AdminCustomersService {
           select: { id: true, email: true, name: true, createdAt: true },
         },
         consents: { orderBy: { createdAt: 'desc' }, take: 50 },
-        savedOffers: {
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-          include: {
-            promotionalItem: {
-              select: {
-                id: true,
-                title: true,
-                status: true,
-                endDate: true,
-                businessId: true,
-              },
-            },
-          },
-        },
         businessFollows: {
           orderBy: { createdAt: 'desc' },
           include: { business: { select: { id: true, name: true } } },
@@ -128,13 +95,7 @@ export class AdminCustomersService {
     });
     if (!customer) throw new NotFoundException('Customer not found');
 
-    const redemptions = await this.prisma.couponRedemption.findMany({
-      where: { customerId: id },
-      orderBy: { redeemedAt: 'desc' },
-      take: 100,
-    });
-
-    return { ...customer, redemptions };
+    return customer;
   }
 
   async setStatus(

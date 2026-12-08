@@ -1116,3 +1116,113 @@
         letter-spacing: 2px;
     }
 }
+/* ─── Campaign gallery ─────────────────────────────────────────────────── */
+.campaign-gallery {
+    display: flex;
+    flex-direction: column;
+    background: #0f172a;
+}
+
+.campaign-gallery-main {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #0f172a;
+}
+
+.campaign-gallery-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    animation: gallery-fade 0.35s ease;
+}
+
+@keyframes gallery-fade {
+    from { opacity: 0.45; transform: scale(1.015); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+.campaign-gallery-arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(15, 23, 42, 0.55);
+    backdrop-filter: blur(6px);
+    color: #fff;
+    font-size: 1.5rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.2s ease, transform 0.2s ease;
+    z-index: 2;
+}
+
+.campaign-gallery-arrow:hover {
+    background: rgba(37, 99, 235, 0.9);
+    transform: translateY(-50%) scale(1.06);
+}
+
+.campaign-gallery-arrow.prev { left: 0.75rem; }
+.campaign-gallery-arrow.next { right: 0.75rem; }
+
+.campaign-gallery-counter {
+    position: absolute;
+    right: 0.85rem;
+    bottom: 0.75rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.65);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+}
+
+.campaign-gallery-thumbs {
+    display: flex;
+    gap: 0.45rem;
+    padding: 0.55rem 0.6rem;
+    overflow-x: auto;
+    background: #0b1220;
+    scrollbar-width: thin;
+}
+
+.campaign-gallery-thumb {
+    flex: 0 0 auto;
+    width: 64px;
+    height: 46px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    background: #1e293b;
+    cursor: pointer;
+    opacity: 0.62;
+    transition: opacity 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.campaign-gallery-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.campaign-gallery-thumb:hover {
+    opacity: 0.9;
+    transform: translateY(-1px);
+}
+
+.campaign-gallery-thumb.active {
+    opacity: 1;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+}

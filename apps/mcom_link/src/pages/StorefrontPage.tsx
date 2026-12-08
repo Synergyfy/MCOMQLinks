@@ -6,13 +6,12 @@
 // not re-roll the rotator when going back.
 
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import type { Offer } from '../types'
 import { fallbackOffer } from '../constants/fallbackOffer'
 import StorefrontHeader from '../components/StorefrontHeader'
-import OfferCard from '../components/OfferCard'
+import CampaignCard from '../components/CampaignCard'
 import CTAButton from '../components/CTAButton'
-import FollowGroupButton from '../components/FollowGroupButton'
 import TrustBadge from '../components/TrustBadge'
 import ConsentBanner from '../components/ConsentBanner'
 import SkipLink from '../components/SkipLink'
@@ -40,16 +39,9 @@ export default function StorefrontPage() {
         locationId?: string
         slug?: string
     }>()
-    const { pathname } = useLocation()
     const [searchParams] = useSearchParams()
     const identifier = slug || locationId
-    const contextType: StorefrontContext = pathname.startsWith('/g/')
-        ? 'group'
-        : pathname.startsWith('/c/')
-          ? 'business'
-          : pathname.startsWith('/b/')
-            ? 'brand'
-            : 'high-street'
+    const contextType: StorefrontContext = 'high-street'
 
     const [loading, setLoading] = useState(true)
     const [advancing, setAdvancing] = useState(false)
@@ -215,11 +207,11 @@ export default function StorefrontPage() {
         if (viewedItems.current.has(key)) return
         viewedItems.current.add(key)
         void trackPublicEvent({
-            eventType: 'OFFER_VIEW',
+            eventType: 'CAMPAIGN_VIEW',
             sessionId,
             attributionToken,
             rotatorItemId: offer.rotatorItemId,
-            promotionalItemId: offer.promotionalItemId || offer.id,
+            campaignId: offer.campaignId || offer.id,
         }).catch(() => undefined)
     }, [history, currentIndex, sessionId, attributionToken])
 
@@ -238,13 +230,7 @@ export default function StorefrontPage() {
     }
 
     const exposureType =
-        location?.scope === 'national'
-            ? 'national'
-            : location?.type === 'GROUP'
-              ? 'group'
-              : location?.type === 'BRAND'
-                ? 'national'
-                : 'hyperlocal'
+        location?.scope === 'national' ? 'national' : 'hyperlocal'
     const dotWindowStart = Math.max(0, history.length - 8)
     const canGoBack = currentIndex > 0
     const canAdvance = currentIndex < history.length - 1 || totalEligible > 1
@@ -302,7 +288,7 @@ export default function StorefrontPage() {
                     )}
 
                     <div className={`sf-card-container ${animating ? `animating-${animating}` : ''}`}>
-                        <OfferCard offer={currentOffer} key={`${currentOffer.id}-${currentIndex}`} />
+                        <CampaignCard offer={currentOffer} key={`${currentOffer.id}-${currentIndex}`} />
                     </div>
 
                     <div className="sf-cta-section">
@@ -310,11 +296,6 @@ export default function StorefrontPage() {
                             offer={currentOffer}
                             locationId={location?.id ?? identifier ?? ''}
                         />
-                        {contextType === 'group' && location?.id && (
-                            <div style={{ display: 'flex', justifyContent: 'center', marginTop: '0.75rem' }}>
-                                <FollowGroupButton groupId={location.id} />
-                            </div>
-                        )}
                     </div>
 
                     {(rotator || totalEligible > 0) && (

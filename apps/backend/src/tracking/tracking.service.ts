@@ -14,7 +14,6 @@ import {
 } from '../common/domain.constants';
 import { verifyAttribution } from '../common/signed-attribution';
 import type {
-  CreateLeadInput,
   ItemTrackingContext,
   RecordTrackingInput,
 } from './tracking.types';
@@ -24,7 +23,7 @@ type DbClient = Prisma.TransactionClient | PrismaService;
 export interface RecordTrackingResult {
   id: string;
   trackingEventId: string | null;
-  promotionalItemId: string | null;
+  campaignId: string | null;
   eventType: TrackingEventType;
 }
 
@@ -72,13 +71,13 @@ export class TrackingService {
     if (input.eventKey) {
       const existing = await db.trackingEvent.findUnique({
         where: { eventKey: input.eventKey },
-        select: { id: true, promotionalItemId: true },
+        select: { id: true, campaignId: true },
       });
       if (existing) {
         return {
           id: existing.id,
           trackingEventId: existing.id,
-          promotionalItemId: existing.promotionalItemId,
+          campaignId: existing.campaignId,
           eventType,
         };
       }
@@ -96,10 +95,8 @@ export class TrackingService {
           highStreetId: input.highStreetId ?? null,
           rotatorId: input.rotatorId ?? null,
           rotatorItemId: input.rotatorItemId ?? null,
-          promotionalItemId: input.promotionalItemId ?? null,
           campaignId: input.campaignId ?? null,
           groupId: input.groupId ?? null,
-          brandId: input.brandId ?? null,
           qrCodeId: input.qrCodeId ?? null,
           dynamicLinkId: input.dynamicLinkId ?? null,
           destinationUrl: input.destinationUrl ?? null,
@@ -110,13 +107,13 @@ export class TrackingService {
           consentVersion: input.consentVersion ?? null,
           metadata,
         },
-        select: { id: true, promotionalItemId: true },
+        select: { id: true, campaignId: true },
       });
 
       return {
         id: tracking.id,
         trackingEventId: tracking.id,
-        promotionalItemId: tracking.promotionalItemId,
+        campaignId: tracking.campaignId,
         eventType,
       };
     } catch (error) {
@@ -127,13 +124,13 @@ export class TrackingService {
       ) {
         const existing = await db.trackingEvent.findUnique({
           where: { eventKey: input.eventKey },
-          select: { id: true, promotionalItemId: true },
+          select: { id: true, campaignId: true },
         });
         if (existing) {
           return {
             id: existing.id,
             trackingEventId: existing.id,
-            promotionalItemId: existing.promotionalItemId,
+            campaignId: existing.campaignId,
             eventType,
           };
         }
@@ -153,23 +150,16 @@ export class TrackingService {
     const item = await db.rotatorItem.findUnique({
       where: { id: itemId },
       include: {
-        promotionalItem: {
-          select: {
-            id: true,
-            businessId: true,
-            brandId: true,
-          },
+        campaign: {
+          select: { id: true, businessId: true },
         },
         rotator: {
           select: {
             id: true,
             highStreetId: true,
             groupId: true,
-            brandId: true,
-            campaignId: true,
           },
         },
-        campaign: { select: { id: true } },
       },
     });
 
@@ -177,17 +167,12 @@ export class TrackingService {
 
     return {
       itemId: item.id,
-      businessId:
-        item.businessId ??
-        item.promotionalItem?.businessId ??
-        null,
+      businessId: item.businessId ?? item.campaign?.businessId ?? null,
       highStreetId: item.rotator?.highStreetId ?? null,
       rotatorId: item.rotatorId,
       rotatorItemId: item.id,
-      promotionalItemId: item.promotionalItemId,
-      campaignId: item.campaignId ?? item.rotator?.campaignId ?? null,
+      campaignId: item.campaignId,
       groupId: item.rotator?.groupId ?? null,
-      brandId: item.brandId ?? item.promotionalItem?.brandId ?? null,
     };
   }
 
@@ -257,113 +242,20 @@ export class TrackingService {
       return this.recordItemEvent(input.rotatorItemId, base);
     }
 
-    if (input.promotionalItemId) {
-      const item = await this.prisma.promotionalItem.findUnique({
-        where: { id: input.promotionalItemId },
-        select: { id: true, businessId: true, brandId: true },
+    if (input.campaignId) {
+      const campaign = await this.prisma.campaign.findUnique({
+        where: { id: input.campaignId },
+        select: { id: true, businessId: true },
       });
-      if (item) {
-        base.businessId = base.businessId ?? item.businessId ?? null;
-        base.brandId = base.brandId ?? item.brandId ?? null;
-        base.promotionalItemId = item.id;
+      if (campaign) {
+        base.businessId = base.businessId ?? campaign.businessId ?? null;
+        base.campaignId = campaign.id;
       } else {
-        // Never trust a client-supplied ID as ownership.
-        base.promotionalItemId = null;
+        base.campaignId = null;
       }
     }
 
     return this.record(base);
-  }
-
-  async createLead(
-    input: CreateLeadInput,
-    tx?: Prisma.TransactionClient,
-  ): Promise<{ leadId: string; trackingEventId: string | null }> {
-    if (input.consentState !== CONSENT_STATE.GRANTED) {
-      throw new BadRequestException(
-        'Explicit consent is required to capture a lead',
-      );
-    }
-
-    const run = async (db: Prisma.TransactionClient) => {
-      let context: ItemTrackingContext | null = null;
-      if (input.rotatorItemId) {
-        context = await this.resolveItemContext(input.rotatorItemId, db);
-        if (!context) {
-          throw new BadRequestException('Rotator item not found');
-        }
-      }
-
-      const standaloneItem = input.promotionalItemId
-        ? await db.promotionalItem.findUnique({
-            where: { id: input.promotionalItemId },
-            select: { id: true, businessId: true, brandId: true },
-          })
-        : null;
-
-      const attribution = this.attributionContext(input.attributionToken);
-      const promotionalItemId =
-        context?.promotionalItemId ?? standaloneItem?.id ?? null;
-      const businessId =
-        context?.businessId ??
-        standaloneItem?.businessId ??
-        input.businessId ??
-        null;
-      const brandId =
-        context?.brandId ?? standaloneItem?.brandId ?? null;
-
-      const event = await this.record(
-        {
-          eventType: TRACKING_EVENT_TYPE.LEAD,
-          sessionId: input.sessionId ?? attribution.sessionId ?? null,
-          customerId: input.customerId ?? null,
-          businessId,
-          highStreetId: context?.highStreetId ?? null,
-          rotatorId: context?.rotatorId ?? null,
-          rotatorItemId: context?.rotatorItemId ?? null,
-          promotionalItemId,
-          campaignId: context?.campaignId ?? input.campaignId ?? null,
-          groupId: context?.groupId ?? null,
-          brandId,
-          qrCodeId:
-            attribution.qrCodeId ?? input.qrCodeId ?? null,
-          dynamicLinkId:
-            attribution.dynamicLinkId ?? context?.dynamicLinkId ?? null,
-          device: input.device ?? null,
-          consentState: CONSENT_STATE.GRANTED,
-          consentVersion: input.consentVersion ?? null,
-          metadata: {
-            source: input.source ?? 'CLAIM',
-            ...(input.metadata ?? {}),
-          },
-        },
-        db,
-      );
-
-      const lead = await db.lead.create({
-        data: {
-          businessId,
-          promotionalItemId,
-          campaignId: context?.campaignId ?? input.campaignId ?? null,
-          qrCodeId: attribution.qrCodeId ?? input.qrCodeId ?? null,
-          trackingEventId: event.trackingEventId,
-          customerId: input.customerId ?? null,
-          name: input.name ?? null,
-          email: input.email ?? null,
-          phone: input.phone ?? null,
-          consentState: CONSENT_STATE.GRANTED,
-          consentVersion: input.consentVersion ?? null,
-          source: input.source ?? 'CLAIM',
-          metadata: this.serializeMetadata(input.metadata),
-        },
-        select: { id: true },
-      });
-
-      return { leadId: lead.id, trackingEventId: event.trackingEventId };
-    };
-
-    if (tx) return run(tx);
-    return this.prisma.$transaction(run);
   }
 
   attributionContext(token?: string | null): {

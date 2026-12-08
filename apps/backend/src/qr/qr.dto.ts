@@ -88,10 +88,6 @@ export class QrListQueryDto {
 
   @IsString()
   @IsOptional()
-  brandId?: string;
-
-  @IsString()
-  @IsOptional()
   businessId?: string;
 
   @IsString()
@@ -119,10 +115,6 @@ export class ConversionDto {
   @IsString()
   @IsOptional()
   campaignId?: string;
-
-  @IsString()
-  @IsOptional()
-  promotionalItemId?: string;
 
   @IsString()
   @IsOptional()

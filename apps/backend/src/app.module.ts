@@ -7,7 +7,6 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { PrismaModule } from './prisma/prisma.module';
-import { SupportModule } from './dashboard/support/support.module';
 import { SettingsModule } from './dashboard/settings/settings.module';
 import { StorefrontModule } from './storefront/storefront.module';
 import { AdminModule } from './admin/admin.module';
@@ -21,10 +20,7 @@ import { TrackingModule } from './tracking/tracking.module';
 import { QrModule } from './qr/qr.module';
 import { ReportingModule } from './analytics/reporting.module';
 import { CustomerModule } from './customer/customer.module';
-import { BusinessAuditModule } from './dashboard/audit/business-audit.module';
 import { AdminCustomersModule } from './admin/customers/admin-customers.module';
-import { AdminSupportModule } from './admin/support/admin-support.module';
-import { AdminOperationsModule } from './admin/operations/admin-operations.module';
 import { UploadsModule } from './uploads/uploads.module';
 
 @Module({
@@ -42,7 +38,6 @@ import { UploadsModule } from './uploads/uploads.module';
     NotificationsModule,
     AuthModule,
     DashboardModule,
-    SupportModule,
     SettingsModule,
     StorefrontModule,
     AdminModule,
@@ -53,10 +48,7 @@ import { UploadsModule } from './uploads/uploads.module';
     QrModule,
     ReportingModule,
     CustomerModule,
-    BusinessAuditModule,
     AdminCustomersModule,
-    AdminSupportModule,
-    AdminOperationsModule,
     UploadsModule,
   ],
   controllers: [AppController],

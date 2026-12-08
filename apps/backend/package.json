@@ -21,11 +21,6 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "seed": "prisma db seed",
     "db:report-data-quality": "ts-node prisma/report-data-quality.ts",
-    "db:backfill-phase2": "ts-node prisma/phase2-backfill-rotators.ts",
-    "db:backfill-phase3": "ts-node prisma/phase3-backfill.ts",
-    "db:backfill-phase4": "ts-node prisma/phase4-backfill.ts",
-    "db:backfill-phase5": "ts-node prisma/phase5-backfill.ts",
-    "db:operations-reminders": "ts-node prisma/operations-reminders.ts",
     "db:prune-tracking": "ts-node prisma/prune-tracking.ts",
     "db:cleanup-legacy-agent-users": "ts-node prisma/cleanup-legacy-agent-users.ts"
   },

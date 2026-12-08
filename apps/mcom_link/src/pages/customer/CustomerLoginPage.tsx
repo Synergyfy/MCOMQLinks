@@ -57,8 +57,8 @@ export default function CustomerLoginPage() {
                         <div className="logo" style={{ color: 'white', marginBottom: '2rem' }}>
                             MCOMQ<span style={{ opacity: 0.8 }}>.LINKS</span>
                         </div>
-                        <h2>Your local offers,<br />all in one place.</h2>
-                        <p>Save offers, follow independent businesses and keep your coupons together.</p>
+                        <h2>Your local campaigns,<br />all in one place.</h2>
+                        <p>Follow independent businesses and groups, then discover their latest campaigns.</p>
                     </div>
                     <div style={{ fontSize: '0.85rem', opacity: 0.7 }}>
                         &copy; 2026 MCOMQLINKS International.
@@ -69,7 +69,7 @@ export default function CustomerLoginPage() {
                     <div className="auth-header">
                         <h1>Customer sign in</h1>
                         <p style={{ color: 'var(--auth-text-muted)', fontSize: '0.95rem' }}>
-                            Sign in with your Central Hub consumer account. Browsing offers never requires an account.
+                            Sign in with your Central Hub consumer account. Browsing campaigns never requires an account.
                         </p>
                     </div>
 

@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { CentralGeographyModule } from '../geography/central-geography.module';
 import { McomCentralService } from './central.service';
+import { BusinessLocationSyncService } from './business-location-sync.service';
 import { McomSsoController } from './central.controller';
 import { CentralMediaController } from './central-media.controller';
 
@@ -16,7 +17,7 @@ import { CentralMediaController } from './central-media.controller';
     }),
   ],
   controllers: [McomSsoController, CentralMediaController],
-  providers: [McomCentralService],
-  exports: [McomCentralService],
+  providers: [McomCentralService, BusinessLocationSyncService],
+  exports: [McomCentralService, BusinessLocationSyncService],
 })
 export class McomCentralModule {}

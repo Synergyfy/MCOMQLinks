@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import CustomerLayout from '../../components/CustomerLayout'
-import CustomerOfferCard from '../../components/CustomerOfferCard'
 import { customerApi } from '../../api/customer'
 
 export default function CustomerDashboardPage() {
@@ -23,8 +22,6 @@ export default function CustomerDashboardPage() {
                 <>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem', marginBottom: '1.5rem' }}>
                         {[
-                            ['Saved offers', data.counts.savedOffers, '/account/saved'],
-                            ['Coupons', data.counts.redemptions, '/account/coupons'],
                             ['Followed businesses', data.counts.businessFollows, '/account/businesses'],
                             ['Followed groups', data.counts.groupFollows, '/account/groups'],
                             ['Unread', data.counts.unreadNotifications, '/account/notifications'],
@@ -38,20 +35,12 @@ export default function CustomerDashboardPage() {
 
                     <section style={{ marginBottom: '1.5rem' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-                            <h2 style={{ fontSize: '1.05rem', margin: '0 0 0.75rem' }}>Recently saved</h2>
-                            <Link to="/account/saved" style={{ fontSize: '0.8rem', color: '#2563eb', fontWeight: 700 }}>View all</Link>
+                            <h2 style={{ fontSize: '1.05rem', margin: '0 0 0.75rem' }}>Discover campaigns</h2>
+                            <Link to="/account/discover" style={{ fontSize: '0.8rem', color: '#2563eb', fontWeight: 700 }}>View all</Link>
                         </div>
-                        {data.recentSavedOffers?.length ? (
-                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '0.75rem' }}>
-                                {data.recentSavedOffers.map((offer: any) => (
-                                    <CustomerOfferCard key={offer.id} offer={offer} />
-                                ))}
-                            </div>
-                        ) : (
-                            <p style={{ color: '#64748b', fontSize: '0.85rem' }}>
-                                Nothing saved yet. <Link to="/account/discover">Discover offers</Link>.
-                            </p>
-                        )}
+                        <p style={{ color: '#64748b', fontSize: '0.85rem', margin: 0 }}>
+                            Browse active campaigns from the businesses and groups you follow.
+                        </p>
                     </section>
 
                     <section>

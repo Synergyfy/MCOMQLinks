@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { coreApi } from '../api/core'
 import { isValidHttpUrl } from '../utils/url'
+import ImageCropDialog from './ImageCropDialog'
 
 interface CampaignGalleryEditorProps {
     imageUrls: string[]
@@ -28,6 +29,17 @@ export default function CampaignGalleryEditor({
     const [uploading, setUploading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [urlDraft, setUrlDraft] = useState('')
+
+    // Files are cropped one at a time before any upload happens. Refs hold the
+    // queue because each crop dialog confirm happens across renders.
+    const [cropFile, setCropFile] = useState<File | null>(null)
+    const cropQueueRef = useRef<File[]>([])
+    const croppedFilesRef = useRef<File[]>([])
+    const imageUrlsRef = useRef(imageUrls)
+
+    useEffect(() => {
+        imageUrlsRef.current = imageUrls
+    }, [imageUrls])
 
     const remaining = Math.max(0, maxImages - imageUrls.length)
 
@@ -61,19 +73,56 @@ export default function CampaignGalleryEditor({
             }
         }
 
+        // Crop each image first, then upload the finished set together.
+        cropQueueRef.current = [...selected]
+        croppedFilesRef.current = []
+        setCropFile(cropQueueRef.current.shift() ?? null)
+    }
+
+    const startNextCrop = () => {
+        const next = cropQueueRef.current.shift()
+        if (next) {
+            setCropFile(next)
+            return
+        }
+        setCropFile(null)
+        void uploadCroppedFiles()
+    }
+
+    const uploadCroppedFiles = async () => {
+        const files = croppedFilesRef.current
+        croppedFilesRef.current = []
+        if (!files.length) return
+
         setUploading(true)
+        setError(null)
         try {
             const uploaded: string[] = []
-            for (const file of selected) {
+            for (const file of files) {
                 const result = await coreApi.uploads.image(file)
                 if (result?.url) uploaded.push(result.url)
             }
-            if (uploaded.length) update([...imageUrls, ...uploaded])
+            if (uploaded.length) {
+                const next = [...imageUrlsRef.current, ...uploaded]
+                imageUrlsRef.current = next
+                update(next)
+            }
         } catch (e) {
             setError((e as Error).message || 'Image upload failed. Please try again.')
         } finally {
             setUploading(false)
         }
+    }
+
+    const handleCropConfirm = (file: File) => {
+        croppedFilesRef.current.push(file)
+        startNextCrop()
+    }
+
+    const handleCropCancel = () => {
+        cropQueueRef.current = []
+        croppedFilesRef.current = []
+        setCropFile(null)
     }
 
     const addUrl = () => {
@@ -214,7 +263,7 @@ export default function CampaignGalleryEditor({
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploading || remaining <= 0}
                 >
-                    {uploading ? 'Uploading…' : remaining > 0 ? '+ Upload images' : 'Image limit reached'}
+                    {uploading ? 'Uploading…' : remaining > 0 ? '+ Add & crop images' : 'Image limit reached'}
                 </button>
                 <input
                     className="db-input"
@@ -249,6 +298,13 @@ export default function CampaignGalleryEditor({
             {error && (
                 <p style={{ margin: 0, fontSize: '0.75rem', color: '#b91c1c', fontWeight: 600 }}>{error}</p>
             )}
+
+            <ImageCropDialog
+                file={cropFile}
+                title="Crop campaign image"
+                onCancel={handleCropCancel}
+                onConfirm={handleCropConfirm}
+            />
         </div>
     )
 }

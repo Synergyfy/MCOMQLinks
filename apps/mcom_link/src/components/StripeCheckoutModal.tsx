@@ -598,7 +598,7 @@ export function StripeCheckoutModal({
                             {hasSufficientWalletBalance ? (
                                 <div>
                                     <p style={{ fontSize: '0.85rem', color: '#475569', marginBottom: '1.25rem', lineHeight: 1.5 }}>
-                                        Funds will be debited instantly from your Central MCOM Solutions Wallet. Your membership and rotator slots will activate immediately.
+                                        Funds will be debited instantly from your Central MCOM Solutions Wallet. Your membership and QLink slots will activate immediately.
                                     </p>
                                     <button
                                         type="button"

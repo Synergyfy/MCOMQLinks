@@ -25,7 +25,7 @@ const AccessDenied: React.FC = () => (
         <div style={{ fontSize: '3rem', marginBottom: '1rem' }}>🔒</div>
         <h2 style={{ fontSize: '1.5rem', fontWeight: 900, color: '#0f172a', margin: '0 0 0.5rem' }}>Access Not Active</h2>
         <p style={{ color: '#64748b', fontSize: '0.95rem', lineHeight: '1.6', margin: '0 0 1.5rem' }}>
-            Your Central Hub Solution account doesn't currently have an active MCOM Links package.
+            Your Central Hub Solution account doesn't currently have an active McomQLink package.
             Purchase or renew a plan to activate your campaigns and dashboard.
         </p>
         <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>

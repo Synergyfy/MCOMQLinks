@@ -22,41 +22,44 @@ import { PlanExpiryService } from './plan-expiry.service';
  * by the campaign service.
  */
 export const PLAN_QUOTA_DEFAULTS = {
-  maxCampaigns: 1,
-  highStreetPriority: 1,
-  maxActiveIndependentCampaigns: 0,
+  maxHighStreetCampaigns: 1,
+  maxIndependentCampaigns: 0,
+  maxGroupCampaigns: 0,
   maxImagesPerCampaign: 1,
+  highStreetPriority: 1,
 };
 
 const PLAN_SCHEMA = {
   quotas: [
     {
-      key: 'maxCampaigns',
-      label: 'Campaigns a business can create',
-      type: 'number',
-      min: 1,
-      unlimited: false,
-      description:
-        'Total number of campaigns (High Street and independent) this plan variant allows a business to create.',
-    },
-    {
-      key: 'highStreetPriority',
-      label: 'High Street rotation priority (1–10)',
-      type: 'number',
-      min: 1,
-      max: 10,
-      unlimited: false,
-      description:
-        'Frequency weight in the High Street rotator. 1 is the least frequent and 10 is the most frequent. Every participant still appears fairly.',
-    },
-    {
-      key: 'maxActiveIndependentCampaigns',
-      label: 'Active independent campaigns at a time',
+      key: 'maxHighStreetCampaigns',
+      label: 'High Street campaigns',
       type: 'number',
       min: 0,
+      default: 1,
       unlimited: true,
       description:
-        'How many independent campaigns may be active or scheduled simultaneously. -1 means unlimited.',
+        'Number of High Street campaigns this plan variant allows a business to create. Tick Unlimited for no cap.',
+    },
+    {
+      key: 'maxIndependentCampaigns',
+      label: 'Independent campaigns',
+      type: 'number',
+      min: 0,
+      default: 0,
+      unlimited: true,
+      description:
+        'Number of independent campaigns this plan variant allows a business to create. Tick Unlimited for no cap.',
+    },
+    {
+      key: 'maxGroupCampaigns',
+      label: 'Group campaigns',
+      type: 'number',
+      min: 0,
+      default: 0,
+      unlimited: true,
+      description:
+        'Number of group campaigns this plan variant allows a business to create. Tick Unlimited for no cap.',
     },
     {
       key: 'maxImagesPerCampaign',
@@ -64,9 +67,21 @@ const PLAN_SCHEMA = {
       type: 'number',
       min: 1,
       max: 20,
+      default: 1,
       unlimited: false,
       description:
         'Maximum number of gallery images a campaign created on this plan variant can show.',
+    },
+    {
+      key: 'highStreetPriority',
+      label: 'High Street QLink priority (1–10)',
+      type: 'number',
+      min: 1,
+      max: 10,
+      default: 1,
+      unlimited: false,
+      description:
+        'Frequency weight in the High Street QLink. 1 is the least frequent and 10 is the most frequent. Every participant still appears fairly.',
     },
   ],
   featureFlags: [] as Array<{
@@ -102,9 +117,9 @@ export class PlanService {
   }
 
   /**
-   * Normalises a stored variant configuration into the four enforced quotas.
-   * Legacy keys are mapped so existing plans keep working after the schema
-   * simplification.
+   * Normalises a stored variant configuration into the five enforced quotas.
+   * Legacy keys are mapped so existing plans keep working after the quota
+   * model moved from one combined campaign allowance to per-placement limits.
    */
   normalizeQuotas(configuration: unknown): typeof PLAN_QUOTA_DEFAULTS {
     const config = this.parseJson<PlanVariantConfiguration>(
@@ -118,14 +133,28 @@ export class PlanService {
       const parsed = Number(value);
       return Number.isFinite(parsed) ? parsed : fallback;
     };
+    const countOr = (value: unknown, fallback: number) => {
+      const parsed = numberOr(value, fallback);
+      return parsed === -1 ? -1 : Math.max(0, Math.trunc(parsed));
+    };
 
-    const maxCampaigns = numberOr(
-      quotas.maxCampaigns ?? quotas.maxActiveCampaigns,
-      PLAN_QUOTA_DEFAULTS.maxCampaigns,
+    // Historical plans only had a combined campaign allowance and an active
+    // independent limit. Preserve those limits as closely as possible.
+    const legacyMaxCampaigns = quotas.maxCampaigns;
+    const legacyIndependent =
+      quotas.maxActiveIndependentCampaigns ?? quotas.maxActiveCampaigns;
+
+    const maxHighStreetCampaigns = countOr(
+      quotas.maxHighStreetCampaigns ?? legacyMaxCampaigns,
+      PLAN_QUOTA_DEFAULTS.maxHighStreetCampaigns,
     );
-    const maxActiveIndependentCampaigns = numberOr(
-      quotas.maxActiveIndependentCampaigns ?? quotas.maxActiveCampaigns,
-      PLAN_QUOTA_DEFAULTS.maxActiveIndependentCampaigns,
+    const maxIndependentCampaigns = countOr(
+      quotas.maxIndependentCampaigns ?? legacyIndependent ?? legacyMaxCampaigns,
+      PLAN_QUOTA_DEFAULTS.maxIndependentCampaigns,
+    );
+    const maxGroupCampaigns = countOr(
+      quotas.maxGroupCampaigns,
+      PLAN_QUOTA_DEFAULTS.maxGroupCampaigns,
     );
     const maxImagesPerCampaign = numberOr(
       quotas.maxImagesPerCampaign ?? quotas.maxImagesPerListing,
@@ -137,17 +166,14 @@ export class PlanService {
     );
 
     return {
-      // -1 means unlimited for count quotas.
-      maxCampaigns: maxCampaigns === -1 ? -1 : Math.max(1, Math.trunc(maxCampaigns)),
-      highStreetPriority: Math.min(10, Math.max(1, Math.trunc(priorityRaw))),
-      maxActiveIndependentCampaigns:
-        maxActiveIndependentCampaigns === -1
-          ? -1
-          : Math.max(0, Math.trunc(maxActiveIndependentCampaigns)),
+      maxHighStreetCampaigns,
+      maxIndependentCampaigns,
+      maxGroupCampaigns,
       maxImagesPerCampaign: Math.min(
         20,
         Math.max(1, Math.trunc(maxImagesPerCampaign)),
       ),
+      highStreetPriority: Math.min(10, Math.max(1, Math.trunc(priorityRaw))),
     };
   }
 
@@ -208,6 +234,17 @@ export class PlanService {
     return this.getQuotasForUser(business.userId);
   }
 
+  private normalizeConfiguration(configuration: unknown) {
+    const config = this.parseJson<PlanVariantConfiguration>(
+      configuration as string,
+      { quotas: {}, featureFlags: {} },
+    );
+    return {
+      ...config,
+      quotas: this.normalizeQuotas(config),
+    };
+  }
+
   private serializeVariant(v: any) {
     const activePrice = v.prices?.find((p: any) => p.isActive) || v.prices?.[0];
     return {
@@ -219,10 +256,12 @@ export class PlanService {
       isActive: v.isActive,
       features: this.parseJson(v.features, []),
       limitations: this.parseJson(v.limitations, []),
-      configuration: this.parseJson(v.configuration, {
-        quotas: {},
-        featureFlags: {},
-      }),
+      configuration: this.normalizeConfiguration(
+        this.parseJson(v.configuration, {
+          quotas: {},
+          featureFlags: {},
+        }),
+      ),
       price: activePrice ? Number(activePrice.amount) : 0,
       activePrice: activePrice
         ? {
@@ -281,7 +320,9 @@ export class PlanService {
         : this.parseJson(plan.limitations, []),
       configuration: standardVariant
         ? standardVariant.configuration
-        : this.parseJson(plan.configuration, { quotas: {}, featureFlags: {} }),
+        : this.normalizeConfiguration(
+            this.parseJson(plan.configuration, { quotas: {}, featureFlags: {} }),
+          ),
       variants,
       createdAt: plan.createdAt,
       updatedAt: plan.updatedAt,
@@ -777,23 +818,22 @@ export class PlanService {
           `${variant.tier} images per campaign must be between 1 and 20.`,
         );
       }
-      if (
-        raw.maxCampaigns !== undefined &&
-        Number(raw.maxCampaigns) !== -1 &&
-        Number(raw.maxCampaigns) < 1
-      ) {
-        throw new BadRequestException(
-          `${variant.tier} campaign allowance must be at least 1 (or -1 for unlimited).`,
-        );
-      }
-      if (
-        raw.maxActiveIndependentCampaigns !== undefined &&
-        Number(raw.maxActiveIndependentCampaigns) !== -1 &&
-        Number(raw.maxActiveIndependentCampaigns) < 0
-      ) {
-        throw new BadRequestException(
-          `${variant.tier} active independent campaign allowance must be 0 or more (or -1 for unlimited).`,
-        );
+
+      const countQuotaLabels: Array<[string, string]> = [
+        ['maxHighStreetCampaigns', 'High Street campaign'],
+        ['maxIndependentCampaigns', 'independent campaign'],
+        ['maxGroupCampaigns', 'group campaign'],
+      ];
+      for (const [key, label] of countQuotaLabels) {
+        if (
+          raw[key] !== undefined &&
+          Number(raw[key]) !== -1 &&
+          (!Number.isInteger(Number(raw[key])) || Number(raw[key]) < 0)
+        ) {
+          throw new BadRequestException(
+            `${variant.tier} ${label} allowance must be a whole number of 0 or more (or -1 for unlimited).`,
+          );
+        }
       }
 
       // Defensive: make sure the normaliser did not silently change a bad value.

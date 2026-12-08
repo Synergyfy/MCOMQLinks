@@ -132,7 +132,7 @@ function App() {
 
           <section className="hero-visual">
             <div className="visual-container">
-              <img src={rotatorImg} alt="MCOMQLINKS Rotator System" className="main-image" />
+              <img src={rotatorImg} alt="McomQLink QLink System" className="main-image" />
             </div>
           </section>
         </main>
@@ -221,7 +221,7 @@ function App() {
                   top: '5%',
                   color: 'var(--primary)',
                   letterSpacing: '-0.05em'
-                }}>McomQlinks</div>
+                }}>McomQLink</div>
                 <div className="stat-item" style={{ marginBottom: '2rem' }}>
                   <span className="stat-value">{settings.howItWorksStatValue}</span>
                   <span className="stat-label">{settings.howItWorksStatLabel}</span>

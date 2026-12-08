@@ -60,13 +60,13 @@ const AdminLoginPage: React.FC = () => {
                 <div className="auth-sidebar">
                     <div>
                         <div className="logo" style={{ color: 'white', marginBottom: '2rem' }}>
-                            MCOMQ<span style={{ opacity: 0.8 }}>.LINKS</span>
+                            McomQ<span style={{ opacity: 0.8 }}>Link</span>
                         </div>
                         <h2>Admin <br />Command Center.</h2>
-                        <p>Restricted access for MCOM Links administrators only.</p>
+                        <p>Restricted access for McomQLink administrators only.</p>
                     </div>
                     <div style={{ fontSize: '0.85rem', opacity: 0.7 }}>
-                        &copy; 2026 MCOMQLINKS International.
+                        &copy; 2026 McomQLink International.
                     </div>
                 </div>
 

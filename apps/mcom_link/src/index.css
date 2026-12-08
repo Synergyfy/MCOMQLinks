@@ -62,7 +62,7 @@ button {
   left: 0;
 }
 
-/* Respect reduced-motion preferences for the rotator and transitions. */
+/* Respect reduced-motion preferences for the QLink and transitions. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

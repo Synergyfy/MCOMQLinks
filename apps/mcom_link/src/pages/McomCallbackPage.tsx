@@ -60,7 +60,7 @@ const McomCallbackPage: React.FC = () => {
                 <div className="auth-sidebar">
                     <div>
                         <div className="logo" style={{ color: 'white', marginBottom: '2rem' }}>
-                            MCOMQ<span style={{ opacity: 0.8 }}>.LINKS</span>
+                            McomQ<span style={{ opacity: 0.8 }}>Link</span>
                         </div>
                         <h2>Connecting to<br />Central Hub.</h2>
                     </div>

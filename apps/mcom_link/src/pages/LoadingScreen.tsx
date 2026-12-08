@@ -7,7 +7,7 @@ export default function LoadingScreen() {
         <div className="sf-loading">
             <div className="sf-loading-content">
                 <div className="sf-loading-logo">
-                    MCOMQ<span>.LINKS</span>
+                    McomQ<span>Link</span>
                 </div>
                 <div className="sf-loading-spinner">
                     <div className="sf-spinner-ring"></div>

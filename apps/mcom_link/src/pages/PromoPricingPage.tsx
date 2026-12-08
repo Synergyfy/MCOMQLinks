@@ -34,7 +34,7 @@ const PromoPricingPage: React.FC = () => {
       <div className="content-wrapper">
         <nav className={`navbar ${isMenuOpen ? 'menu-active' : ''}`} id="navbar">
           <div className="logo" onClick={() => window.location.href = '/'}>
-            MCOMQ<span>.LINKS</span>
+            McomQ<span>Link</span>
           </div>
           
           <div className={`nav-links ${isMenuOpen ? 'open' : ''}`}>
@@ -97,7 +97,7 @@ const PromoPricingPage: React.FC = () => {
 
         <footer className="footer">
           <div className="footer-bottom">
-            &copy; 2026 McomQlinks. All rights reserved. Promotional Campaign.
+            &copy; 2026 McomQLink. All rights reserved. Promotional Campaign.
           </div>
         </footer>
       </div>

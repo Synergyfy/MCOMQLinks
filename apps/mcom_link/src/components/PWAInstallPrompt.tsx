@@ -91,12 +91,12 @@ export default function PWAInstallPrompt() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                     <img
                         src="/icon-192x192.png"
-                        alt="MCOM Links"
+                        alt="McomQLink"
                         style={{ width: '48px', height: '48px', borderRadius: '12px', flexShrink: 0 }}
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontWeight: 800, fontSize: '1rem', color: '#0a0a0a', lineHeight: '1.2' }}>
-                            Install MCOM Links
+                            Install McomQLink
                         </div>
                         <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '0.15rem' }}>
                             Get instant access from your home screen

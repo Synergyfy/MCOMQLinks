@@ -21,9 +21,9 @@ export default defineConfig(({ mode }) => {
         registerType: 'autoUpdate',
         includeAssets: ['vite.svg', 'icon-192x192.png', 'icon-512x512.png'],
         manifest: {
-          name: 'MCOM Links — Smart Local Marketing',
-          short_name: 'MCOM Links',
-          description: 'Manage your high-street offers, track scans, and grow your business with automated rotator marketing.',
+          name: 'McomQLink — Smart Local Marketing',
+          short_name: 'McomQLink',
+          description: 'Manage your high-street offers, track scans, and grow your business with automated QLink marketing.',
           theme_color: '#2563eb',
           background_color: '#f0f4ff',
           display: 'standalone',

@@ -8,6 +8,7 @@ export interface SchemaDescriptor {
     unlimited?: boolean
     min?: number
     max?: number
+    default?: number
     description?: string
 }
 

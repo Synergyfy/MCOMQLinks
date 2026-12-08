@@ -91,7 +91,7 @@ export default function QrResolverPage() {
                 <header className="sf-header">
                     <div className="sf-header-inner">
                         <div className="sf-logo">
-                            MCOMQ<span>.LINKS</span>
+                            McomQ<span>Link</span>
                         </div>
                     </div>
                 </header>
@@ -116,7 +116,7 @@ export default function QrResolverPage() {
                                 <h1 className="sf-offer-headline">{state.title}</h1>
                                 <p className="sf-offer-description">{state.message}</p>
                                 <a href="/" className="sf-cta-button" style={{ marginTop: '1rem', display: 'inline-flex' }}>
-                                    <span className="sf-cta-label">Back to MCOMQLINKS</span>
+                                    <span className="sf-cta-label">Back to McomQLink</span>
                                     <span className="sf-cta-arrow">→</span>
                                 </a>
                             </>

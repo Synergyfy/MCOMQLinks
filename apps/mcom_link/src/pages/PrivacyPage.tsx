@@ -11,7 +11,7 @@ export default function PrivacyPage() {
                 <header className="sf-header">
                     <div className="sf-header-inner">
                         <Link to="/" className="sf-logo" style={{ textDecoration: 'none' }}>
-                            MCOMQ<span>.LINKS</span>
+                            McomQ<span>Link</span>
                         </Link>
                         <Link to="/" style={{ fontSize: '0.8rem', color: '#2563eb', fontWeight: 700 }}>
                             Back
@@ -19,9 +19,9 @@ export default function PrivacyPage() {
                     </div>
                 </header>
                 <main id="main-content" className="sf-main">
-                    <h1 style={{ fontSize: '1.5rem', fontWeight: 900 }}>Privacy at MCOMLinks</h1>
+                    <h1 style={{ fontSize: '1.5rem', fontWeight: 900 }}>Privacy at McomQLink</h1>
                     <p style={{ color: '#475569', lineHeight: 1.65 }}>
-                        You can browse every public rotator, campaign and offer without creating an account.
+                        You can browse every public QLink, campaign and offer without creating an account.
                         Optional customer accounts add saved offers, follows, coupons and activity history.
                     </p>
                     <h2 style={{ fontSize: '1.05rem' }}>What we collect</h2>

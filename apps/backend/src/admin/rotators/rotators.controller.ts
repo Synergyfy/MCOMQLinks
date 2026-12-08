@@ -28,7 +28,7 @@ import {
   UpdateRotatorItemDto,
 } from './dto/rotator.dto';
 
-@ApiTags('Admin: High Streets and Rotators')
+@ApiTags('Admin: High Streets and QLinks')
 @ApiBearerAuth()
 @Controller('admin')
 @UseGuards(JwtAuthGuard, RolesGuard)

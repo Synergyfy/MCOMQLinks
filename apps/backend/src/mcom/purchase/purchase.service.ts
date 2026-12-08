@@ -534,6 +534,15 @@ export class PurchaseService {
       membership.isActive &&
       (!membership.expiresAt || new Date(membership.expiresAt) > new Date());
 
+    const parsedVariantConfiguration = parseJson(variant?.configuration, {
+      quotas: {},
+      featureFlags: {},
+    });
+    const normalizedVariantConfiguration = {
+      ...parsedVariantConfiguration,
+      quotas: this.planService.normalizeQuotas(parsedVariantConfiguration),
+    };
+
     const formattedVariant = variant
       ? {
           id: variant.id,
@@ -544,10 +553,7 @@ export class PurchaseService {
           isActive: variant.isActive,
           features: parseJson(variant.features, []),
           limitations: parseJson(variant.limitations, []),
-          configuration: parseJson(variant.configuration, {
-            quotas: {},
-            featureFlags: {},
-          }),
+          configuration: normalizedVariantConfiguration,
           plan: variant.plan,
           price: membership.price ? Number(membership.price.amount) : 0,
           activePrice: membership.price,

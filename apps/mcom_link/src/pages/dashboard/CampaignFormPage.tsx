@@ -90,16 +90,25 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
     const maxImages = adminMode
         ? 20
         : Math.max(1, Number(quotas.maxImagesPerCampaign ?? 3))
-
     const [business, setBusiness] = useState<BusinessMe | null>(null)
     const [adminBusinesses, setAdminBusinesses] = useState<BusinessMe[]>([])
     const [businessId, setBusinessId] = useState('')
     const [campaign, setCampaign] = useState<Campaign | null>(null)
     const [eligible, setEligible] = useState<Campaign[]>([])
+    const [usageCount, setUsageCount] = useState(0)
     const [form, setForm] = useState<FormState>(emptyForm)
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
+
+    const planCampaignLimit =
+        typeof quotas.maxCampaigns === 'number' ? quotas.maxCampaigns : null
+    const creationBlocked =
+        !adminMode &&
+        !isEdit &&
+        planCampaignLimit !== null &&
+        planCampaignLimit !== -1 &&
+        usageCount >= planCampaignLimit
 
     const applyCampaignRow = (row: Campaign) => {
         setCampaign(row)
@@ -160,6 +169,11 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                     ])
                     setBusiness(me)
                     setEligible(campaignRows.collectionEligible)
+                    setUsageCount(
+                        campaignRows.campaigns.filter(
+                            (row) => row.status !== 'cancelled',
+                        ).length,
+                    )
 
                     if (id) {
                         const row = await coreApi.campaigns.get(id)
@@ -395,6 +409,29 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
             <Layout title={isEdit ? 'Edit campaign' : 'New campaign'}>
                 <div className="db-card" style={{ textAlign: 'center', color: '#64748b' }}>
                     Loading campaign form…
+                </div>
+            </Layout>
+        )
+    }
+
+    if (creationBlocked) {
+        return (
+            <Layout title="New campaign">
+                <div className="db-card" style={{ textAlign: 'center', padding: '2.5rem' }}>
+                    <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>🔒</div>
+                    <h2 style={{ margin: '0 0 0.5rem' }}>Campaign limit reached</h2>
+                    <p style={{ color: '#64748b', marginBottom: '1rem', lineHeight: 1.6 }}>
+                        Your plan allows {planCampaignLimit} campaigns and you have used{' '}
+                        {usageCount}. Cancel a campaign or upgrade your plan to create another one.
+                    </p>
+                    <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', flexWrap: 'wrap' }}>
+                        <Link to="/dashboard/campaigns" className="db-btn db-btn-primary" style={{ textDecoration: 'none' }}>
+                            View campaigns
+                        </Link>
+                        <Link to="/dashboard/billing" className="db-btn db-btn-ghost" style={{ textDecoration: 'none' }}>
+                            Upgrade plan
+                        </Link>
+                    </div>
                 </div>
             </Layout>
         )

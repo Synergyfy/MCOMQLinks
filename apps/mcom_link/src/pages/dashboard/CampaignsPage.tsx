@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DashboardLayout from '../../components/DashboardLayout'
 import StatusBadge from '../../components/StatusBadge'
+import { useMembership } from '../../context/MembershipContext'
 import { coreApi } from '../../api/core'
 import { apiAssetUrl } from '../../api/tracking'
 import type { Campaign } from '../../types'
@@ -24,6 +25,7 @@ interface CampaignShareData {
 }
 
 export default function CampaignsPage() {
+    const { quotas } = useMembership()
     const [campaigns, setCampaigns] = useState<Campaign[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
@@ -62,6 +64,27 @@ export default function CampaignsPage() {
         }),
         [campaigns],
     )
+
+    const allowance = useMemo(() => {
+        // Match the backend: cancelled campaigns do not consume the allowance.
+        const used = campaigns.filter((row) => row.status !== 'cancelled').length
+        const configured = quotas.maxCampaigns
+        const unlimited = configured === -1
+        const max =
+            typeof configured === 'number' && configured >= 0
+                ? configured
+                : null
+        const remaining =
+            max === null ? null : Math.max(0, max - used)
+        return {
+            used,
+            max,
+            unlimited,
+            remaining,
+            hasLimit: max !== null && !unlimited,
+            canCreate: max === null || unlimited || used < max,
+        }
+    }, [campaigns, quotas.maxCampaigns])
 
     const cancelCampaign = async (campaign: Campaign) => {
         if (!window.confirm(`Cancel "${campaign.name}"?`)) return
@@ -146,19 +169,99 @@ export default function CampaignsPage() {
                             public link and trackable QR code.
                         </p>
                     </div>
-                    <Link
-                        to="/dashboard/campaigns/new"
-                        className="db-btn db-btn-primary db-btn-sm"
-                        style={{ alignSelf: 'flex-start', textDecoration: 'none' }}
-                    >
-                        + New campaign
-                    </Link>
+                    {allowance.canCreate ? (
+                        <Link
+                            to="/dashboard/campaigns/new"
+                            className="db-btn db-btn-primary db-btn-sm"
+                            style={{ alignSelf: 'flex-start', textDecoration: 'none' }}
+                        >
+                            + New campaign
+                        </Link>
+                    ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.4rem' }}>
+                            <button
+                                type="button"
+                                className="db-btn db-btn-primary db-btn-sm"
+                                disabled
+                                title={`Your plan allows ${allowance.max} campaigns and you have used all of them.`}
+                                style={{ opacity: 0.55, cursor: 'not-allowed', alignSelf: 'flex-start' }}
+                            >
+                                🔒 Campaign limit reached
+                            </button>
+                            <Link
+                                to="/dashboard/billing"
+                                style={{ fontSize: '0.72rem', fontWeight: 800, color: '#2563eb', textDecoration: 'none' }}
+                            >
+                                Upgrade plan →
+                            </Link>
+                        </div>
+                    )}
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '1rem' }}>
                     <span className="db-badge db-badge-pending">{stats.pending} pending</span>
                     <span className="db-badge db-badge-approved">{stats.active} active</span>
                     <span className="db-badge db-badge-draft">{stats.independent} independent</span>
                 </div>
+
+                {(allowance.max !== null || allowance.unlimited) && (
+                    <div
+                        style={{
+                            marginTop: '1rem',
+                            padding: '0.85rem 1rem',
+                            borderRadius: '0.85rem',
+                            border: allowance.canCreate ? '1px solid #dbeafe' : '1px solid #fecaca',
+                            background: allowance.canCreate ? '#eff6ff' : '#fef2f2',
+                        }}
+                    >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'baseline', flexWrap: 'wrap' }}>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: allowance.canCreate ? '#1e40af' : '#991b1b' }}>
+                                Campaign allowance
+                            </div>
+                            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: allowance.canCreate ? '#1d4ed8' : '#b91c1c' }}>
+                                {allowance.unlimited
+                                    ? `${allowance.used} created · Unlimited`
+                                    : allowance.used > (allowance.max ?? 0)
+                                      ? `${allowance.used} of ${allowance.max} used · ${allowance.used - (allowance.max ?? 0)} over limit`
+                                      : allowance.remaining && allowance.remaining > 0
+                                        ? `${allowance.used} of ${allowance.max} used · ${allowance.remaining} left`
+                                        : `${allowance.used} of ${allowance.max} used · Limit reached`}
+                            </div>
+                        </div>
+
+                        {!allowance.unlimited && allowance.max && allowance.max > 0 && (
+                            <div
+                                role="progressbar"
+                                aria-valuemin={0}
+                                aria-valuemax={allowance.max}
+                                aria-valuenow={Math.min(allowance.used, allowance.max)}
+                                aria-label="Campaign allowance used"
+                                style={{
+                                    marginTop: '0.55rem',
+                                    height: 8,
+                                    borderRadius: 999,
+                                    background: allowance.canCreate ? '#dbeafe' : '#fee2e2',
+                                    overflow: 'hidden',
+                                }}
+                            >
+                                <div
+                                    style={{
+                                        width: `${Math.min(100, (allowance.used / allowance.max) * 100)}%`,
+                                        height: '100%',
+                                        borderRadius: 999,
+                                        background: allowance.canCreate ? '#2563eb' : '#dc2626',
+                                        transition: 'width 0.25s ease',
+                                    }}
+                                />
+                            </div>
+                        )}
+
+                        {!allowance.canCreate && (
+                            <p style={{ margin: '0.55rem 0 0', fontSize: '0.76rem', color: '#991b1b', lineHeight: 1.5 }}>
+                                You have used every campaign allowed on your current plan. Cancel a campaign or upgrade your plan to create another one.
+                            </p>
+                        )}
+                    </div>
+                )}
             </div>
 
             {error && (
@@ -183,13 +286,24 @@ export default function CampaignsPage() {
                     <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>
                         Create a product, service, coupon or offer campaign in a few steps.
                     </p>
-                    <Link
-                        to="/dashboard/campaigns/new"
-                        className="db-btn db-btn-primary"
-                        style={{ textDecoration: 'none' }}
-                    >
-                        Create campaign
-                    </Link>
+                    {allowance.canCreate ? (
+                        <Link
+                            to="/dashboard/campaigns/new"
+                            className="db-btn db-btn-primary"
+                            style={{ textDecoration: 'none' }}
+                        >
+                            Create campaign
+                        </Link>
+                    ) : (
+                        <div style={{ display: 'grid', gap: '0.5rem', justifyItems: 'center' }}>
+                            <button className="db-btn db-btn-primary" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }}>
+                                🔒 Campaign limit reached
+                            </button>
+                            <Link to="/dashboard/billing" style={{ fontSize: '0.78rem', fontWeight: 800, color: '#2563eb', textDecoration: 'none' }}>
+                                Upgrade plan →
+                            </Link>
+                        </div>
+                    )}
                 </div>
             ) : (
                 <div style={{ display: 'grid', gap: '1rem' }}>

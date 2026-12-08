@@ -1596,6 +1596,13 @@ export class CampaignsService {
             status: true,
             subscriptionStatus: true,
             planExpiresAt: true,
+            user: {
+              select: {
+                membership: {
+                  select: { isActive: true, expiresAt: true },
+                },
+              },
+            },
           },
         },
         highStreet: { select: { id: true, name: true, slug: true } },
@@ -1620,6 +1627,13 @@ export class CampaignsService {
             status: true,
             subscriptionStatus: true,
             planExpiresAt: true,
+            user: {
+              select: {
+                membership: {
+                  select: { isActive: true, expiresAt: true },
+                },
+              },
+            },
           },
         },
         steps: { orderBy: { position: 'asc' } },
@@ -1636,6 +1650,13 @@ export class CampaignsService {
                     status: true,
                     subscriptionStatus: true,
                     planExpiresAt: true,
+                    user: {
+                      select: {
+                        membership: {
+                          select: { isActive: true, expiresAt: true },
+                        },
+                      },
+                    },
                   },
                 },
                 steps: { orderBy: { position: 'asc' } },
@@ -1677,6 +1698,12 @@ export class CampaignsService {
       status: string;
       subscriptionStatus: string;
       planExpiresAt: Date | null;
+      user?: {
+        membership?: {
+          isActive: boolean;
+          expiresAt: Date | null;
+        } | null;
+      } | null;
     } | null;
   }) {
     const now = new Date();
@@ -1695,7 +1722,18 @@ export class CampaignsService {
       if (campaign.business.subscriptionStatus !== 'active') return false;
       if (
         campaign.business.planExpiresAt &&
-        campaign.business.planExpiresAt < now
+        campaign.business.planExpiresAt <= now
+      ) {
+        return false;
+      }
+      // The membership row is the source of truth for paid access. If it is
+      // cancelled or expired, hide the campaign even if the profile snapshot
+      // still says active.
+      const membership = campaign.business.user?.membership;
+      if (
+        membership &&
+        (!membership.isActive ||
+          (membership.expiresAt && membership.expiresAt <= now))
       ) {
         return false;
       }
@@ -1775,6 +1813,48 @@ export class CampaignsService {
       );
     }
     return unique;
+  }
+
+  /**
+   * A business may only author campaigns while its plan is live. This mirrors
+   * the public visibility rule: no payment = no visibility, and no new work.
+   */
+  private async assertBusinessHasActivePlan(businessId: string) {
+    const business = await this.prisma.businessProfile.findUnique({
+      where: { id: businessId },
+      select: {
+        status: true,
+        subscriptionStatus: true,
+        planExpiresAt: true,
+        userId: true,
+      },
+    });
+    if (!business) throw new NotFoundException('Business not found');
+
+    const now = new Date();
+    const membership = await this.prisma.membership.findUnique({
+      where: { userId: business.userId },
+      select: { isActive: true, expiresAt: true },
+    });
+    const membershipActive =
+      !membership ||
+      (membership.isActive &&
+        (!membership.expiresAt || membership.expiresAt > now));
+
+    const active =
+      business.status === 'active' &&
+      business.subscriptionStatus === 'active' &&
+      (!business.planExpiresAt || business.planExpiresAt > now) &&
+      membershipActive;
+
+    if (!active) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          'Your plan is not active. Renew or upgrade your plan to create campaigns.',
+        code: 'SUBSCRIPTION_EXPIRED',
+      });
+    }
   }
 
   private async assertCampaignAllowance(
@@ -1876,6 +1956,8 @@ export class CampaignsService {
       select: { id: true, highStreetId: true },
     });
     if (!business) throw new NotFoundException('Business not found');
+
+    await this.assertBusinessHasActivePlan(businessId);
 
     const quotas = await this.plans.getQuotasForBusiness(businessId);
     await this.assertCampaignAllowance(businessId, quotas.maxCampaigns);

@@ -84,7 +84,13 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
     const isEdit = Boolean(id)
     const Layout = adminMode ? AdminLayout : DashboardLayout
     const backPath = adminMode ? '/admin/campaigns' : '/dashboard/campaigns'
-    const { quotas } = useMembership()
+    const {
+        quotas,
+        isActive: membershipActive,
+        isExpired: membershipExpired,
+        loading: membershipLoading,
+        ready: membershipReady,
+    } = useMembership()
     // Admins can create campaigns for any business, so use a generous client
     // limit; the server still enforces the owner's actual plan allowance.
     const maxImages = adminMode
@@ -103,12 +109,17 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
 
     const planCampaignLimit =
         typeof quotas.maxCampaigns === 'number' ? quotas.maxCampaigns : null
+    const planActive =
+        !membershipReady || membershipLoading
+            ? true
+            : membershipActive && !membershipExpired
     const creationBlocked =
         !adminMode &&
         !isEdit &&
-        planCampaignLimit !== null &&
-        planCampaignLimit !== -1 &&
-        usageCount >= planCampaignLimit
+        (!planActive ||
+            (planCampaignLimit !== null &&
+                planCampaignLimit !== -1 &&
+                usageCount >= planCampaignLimit))
 
     const applyCampaignRow = (row: Campaign) => {
         setCampaign(row)
@@ -429,10 +440,13 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
             <Layout title="New campaign">
                 <div className="db-card" style={{ textAlign: 'center', padding: '2.5rem' }}>
                     <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>🔒</div>
-                    <h2 style={{ margin: '0 0 0.5rem' }}>Campaign limit reached</h2>
+                    <h2 style={{ margin: '0 0 0.5rem' }}>
+                        {planActive ? 'Campaign limit reached' : 'Plan expired'}
+                    </h2>
                     <p style={{ color: '#64748b', marginBottom: '1rem', lineHeight: 1.6 }}>
-                        Your plan allows {planCampaignLimit} campaigns and you have used{' '}
-                        {usageCount}. Cancel a campaign or upgrade your plan to create another one.
+                        {planActive
+                            ? `Your plan allows ${planCampaignLimit} campaigns and you have used ${usageCount}. Cancel a campaign or upgrade your plan to create another one.`
+                            : 'Your plan has expired, so campaign creation is locked and your campaigns are hidden from public links and the High Street rotator. Renew your plan to continue.'}
                     </p>
                     <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', flexWrap: 'wrap' }}>
                         <Link to="/dashboard/campaigns" className="db-btn db-btn-primary" style={{ textDecoration: 'none' }}>

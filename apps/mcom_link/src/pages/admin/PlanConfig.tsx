@@ -616,10 +616,6 @@ export default function PlanConfig() {
                                             <input type="checkbox" checked={form.isActive} onChange={e => updateForm({ isActive: e.target.checked })} />
                                             Active (Visible on Platform)
                                         </label>
-                                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem', fontWeight: 800, cursor: 'pointer' }}>
-                                            <input type="checkbox" checked={form.isDefault} onChange={e => updateForm({ isDefault: e.target.checked })} />
-                                            Default (Fallback Plan)
-                                        </label>
                                     </div>
                                 </div>
                             ) : (

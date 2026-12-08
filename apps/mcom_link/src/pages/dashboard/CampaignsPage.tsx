@@ -25,7 +25,13 @@ interface CampaignShareData {
 }
 
 export default function CampaignsPage() {
-    const { quotas } = useMembership()
+    const {
+        quotas,
+        isActive: membershipActive,
+        isExpired: membershipExpired,
+        loading: membershipLoading,
+        ready: membershipReady,
+    } = useMembership()
     const [campaigns, setCampaigns] = useState<Campaign[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
@@ -76,15 +82,29 @@ export default function CampaignsPage() {
                 : null
         const remaining =
             max === null ? null : Math.max(0, max - used)
+        // Until the membership lookup settles, do not briefly lock the button.
+        const planActive =
+            !membershipReady || membershipLoading
+                ? true
+                : membershipActive && !membershipExpired
         return {
             used,
             max,
             unlimited,
             remaining,
             hasLimit: max !== null && !unlimited,
-            canCreate: max === null || unlimited || used < max,
+            planActive,
+            canCreate:
+                planActive && (max === null || unlimited || used < max),
         }
-    }, [campaigns, quotas.maxCampaigns])
+    }, [
+        campaigns,
+        quotas.maxCampaigns,
+        membershipActive,
+        membershipExpired,
+        membershipLoading,
+        membershipReady,
+    ])
 
     const cancelCampaign = async (campaign: Campaign) => {
         if (!window.confirm(`Cancel "${campaign.name}"?`)) return
@@ -183,10 +203,16 @@ export default function CampaignsPage() {
                                 type="button"
                                 className="db-btn db-btn-primary db-btn-sm"
                                 disabled
-                                title={`Your plan allows ${allowance.max} campaigns and you have used all of them.`}
+                                title={
+                                    allowance.planActive
+                                        ? `Your plan allows ${allowance.max} campaigns and you have used all of them.`
+                                        : 'Your plan has expired. Renew it to create campaigns.'
+                                }
                                 style={{ opacity: 0.55, cursor: 'not-allowed', alignSelf: 'flex-start' }}
                             >
-                                🔒 Campaign limit reached
+                                {allowance.planActive
+                                    ? '🔒 Campaign limit reached'
+                                    : '🔒 Plan expired — renew to create'}
                             </button>
                             <Link
                                 to="/dashboard/billing"
@@ -257,7 +283,9 @@ export default function CampaignsPage() {
 
                         {!allowance.canCreate && (
                             <p style={{ margin: '0.55rem 0 0', fontSize: '0.76rem', color: '#991b1b', lineHeight: 1.5 }}>
-                                You have used every campaign allowed on your current plan. Cancel a campaign or upgrade your plan to create another one.
+                                {allowance.planActive
+                                    ? 'You have used every campaign allowed on your current plan. Cancel a campaign or upgrade your plan to create another one.'
+                                    : 'Your plan has expired, so campaign creation is locked and your campaigns are hidden from public links and the High Street rotator. Renew your plan to continue.'}
                             </p>
                         )}
                     </div>

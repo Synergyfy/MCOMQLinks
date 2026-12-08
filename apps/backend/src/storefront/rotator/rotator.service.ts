@@ -537,8 +537,14 @@ export class RotatorService {
             status: business.status,
             subscriptionStatus: business.subscriptionStatus,
             planExpiresAt: business.planExpiresAt,
-            membershipActive: business.subscriptionStatus === 'active',
-            membershipExpiresAt: business.planExpiresAt,
+            membershipActive:
+              business.subscriptionStatus === 'active' &&
+              (!membership ||
+                (membership.isActive &&
+                  (!membership.expiresAt ||
+                    new Date(membership.expiresAt) > new Date()))),
+            membershipExpiresAt:
+              membership?.expiresAt ?? business.planExpiresAt,
             priorityBoost: false,
           }
         : null,
@@ -563,9 +569,11 @@ export class RotatorService {
             ) &&
             (!item.business ||
               (item.business.status === 'active' &&
-                item.business.subscriptionStatus === 'active' &&
+                item.business.membershipActive &&
                 (!item.business.planExpiresAt ||
-                  item.business.planExpiresAt >= now))),
+                  item.business.planExpiresAt >= now) &&
+                (!item.business.membershipExpiresAt ||
+                  item.business.membershipExpiresAt >= now))),
         ),
       ),
     );

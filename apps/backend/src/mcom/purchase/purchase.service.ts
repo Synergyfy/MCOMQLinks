@@ -469,10 +469,11 @@ export class PurchaseService {
       membership?.isActive &&
       (!membership.expiresAt || new Date(membership.expiresAt) > new Date());
 
-    // A locally recorded BusinessProfile entitlement is also authoritative. This
-    // covers purchases confirmed through the Central Hub webhook, where the
-    // membership row may not exist yet or may still hold an older expiry.
-    if (!membership || !membershipCurrentlyActive) {
+    // A locally recorded BusinessProfile entitlement is authoritative only when
+    // there is no membership row at all (for example legacy Central grants).
+    // An existing membership that is cancelled or expired must stay expired;
+    // otherwise a stale active profile would revive access after the end date.
+    if (!membership) {
       const profile = await this.prisma.businessProfile.findUnique({
         where: { userId },
       });
@@ -486,36 +487,26 @@ export class PurchaseService {
         const fallbackExpiry =
           profile.planExpiresAt || new Date(Date.now() + 90 * 86400000);
         return {
-          id: membership?.id || profile.id,
+          id: profile.id,
           userId,
           status: 'ACTIVE',
           isActive: true,
-          isTrial: membership?.isTrial ?? false,
-          startDate: membership?.startDate || new Date(),
+          isTrial: false,
+          startDate: new Date(),
           expiresAt: fallbackExpiry,
           endDate: fallbackExpiry,
-          tier: membership?.planVariant?.tierLevel?.name || 'STANDARD',
-          tierLabel:
-            membership?.planVariant?.tierLevel?.name === 'PRO_PLUS'
-              ? 'Pro+'
-              : membership?.planVariant?.tierLevel?.name === 'PRO'
-                ? 'Pro'
-                : 'Standard',
-          planName:
-            membership?.planVariant?.plan?.name ||
-            profile.plan ||
-            'Active Plan',
+          tier: 'STANDARD',
+          tierLabel: 'Standard',
+          planName: profile.plan || 'Active Plan',
           displayName: profile.plan || 'Active Plan',
-          planVariantId: membership?.planVariantId,
-          planVariant: membership?.planVariant ?? null,
-          plan: membership?.planVariant?.plan ?? null,
-          configuration: membership?.planVariant
-            ? this.parsePlanConfiguration(membership.planVariant.configuration)
-            : { quotas: {}, featureFlags: {} },
+          planVariantId: undefined,
+          planVariant: null,
+          plan: null,
+          configuration: { quotas: {}, featureFlags: {} },
           payments: [],
         };
       }
-      if (!membership) return null;
+      return null;
     }
 
     const payments = await this.prisma.membershipPayment.findMany({

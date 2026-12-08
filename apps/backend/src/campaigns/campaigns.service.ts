@@ -172,8 +172,14 @@ export class CampaignsService {
       ctaLabel: dto.ctaLabel ?? undefined,
       ctaType: dto.ctaType ?? undefined,
       offerType: dto.offerType ?? undefined,
-      price: dto.price ?? undefined,
-      originalPrice: dto.originalPrice ?? undefined,
+      price:
+        campaign.contentType === CAMPAIGN_CONTENT_TYPE.COUPON
+          ? undefined
+          : dto.price ?? undefined,
+      originalPrice:
+        campaign.contentType === CAMPAIGN_CONTENT_TYPE.OFFER
+          ? dto.originalPrice ?? undefined
+          : undefined,
       externalCouponCode:
         dto.externalCouponCode !== undefined
           ? this.normalizeCouponCode(dto.externalCouponCode)
@@ -1135,8 +1141,14 @@ export class CampaignsService {
       ctaLabel: dto.ctaLabel ?? undefined,
       ctaType: dto.ctaType ?? undefined,
       offerType: dto.offerType ?? undefined,
-      price: dto.price ?? undefined,
-      originalPrice: dto.originalPrice ?? undefined,
+      price:
+        campaign.contentType === CAMPAIGN_CONTENT_TYPE.COUPON
+          ? undefined
+          : dto.price ?? undefined,
+      originalPrice:
+        campaign.contentType === CAMPAIGN_CONTENT_TYPE.OFFER
+          ? dto.originalPrice ?? undefined
+          : undefined,
       externalCouponCode:
         dto.externalCouponCode !== undefined
           ? this.normalizeCouponCode(dto.externalCouponCode)
@@ -2046,8 +2058,13 @@ export class CampaignsService {
       duration: dto.duration,
       externalCouponCode: undefined as string | undefined,
       offerType: dto.offerType,
-      price: dto.price,
-      originalPrice: dto.originalPrice,
+      // Coupons do not carry a price. Offers keep the promotional and original
+      // price pair; product/service campaigns keep their single price.
+      price: dto.contentType === CAMPAIGN_CONTENT_TYPE.COUPON ? undefined : dto.price,
+      originalPrice:
+        dto.contentType === CAMPAIGN_CONTENT_TYPE.OFFER
+          ? dto.originalPrice
+          : undefined,
       terms: dto.terms,
       validityNotes: dto.validityNotes,
     };

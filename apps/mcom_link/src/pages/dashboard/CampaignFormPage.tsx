@@ -257,6 +257,10 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                 contentType === 'COUPON'
                     ? current.externalCouponCode
                     : '',
+            // Coupons carry no pricing; offers use promo + original price.
+            price: contentType === 'COUPON' ? '' : current.price,
+            originalPrice:
+                contentType === 'COUPON' ? '' : current.originalPrice,
         }))
     }
 
@@ -323,10 +327,16 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                     ? form.externalCouponCode.trim() || undefined
                     : undefined,
             offerType: isExternal ? form.offerType : undefined,
-            price: form.price ? Number(form.price) : undefined,
-            originalPrice: form.originalPrice
-                ? Number(form.originalPrice)
-                : undefined,
+            // Coupons are value-free; offers carry both the promo and original
+            // price. Product/service campaigns keep their single price.
+            price:
+                form.contentType !== 'COUPON' && form.price
+                    ? Number(form.price)
+                    : undefined,
+            originalPrice:
+                form.contentType === 'OFFER' && form.originalPrice
+                    ? Number(form.originalPrice)
+                    : undefined,
             terms: form.terms || undefined,
             validityNotes: form.validityNotes || undefined,
             instructions: form.steps.filter((step) => step.title.trim()),
@@ -650,11 +660,9 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                                             </select>
                                         )}
                                     </label>
-                                    <label className="db-form-group">
-                                        <span className="db-label">
-                                            {isService ? 'Duration' : 'Price (£)'}
-                                        </span>
-                                        {isService ? (
+                                    {isService ? (
+                                        <label className="db-form-group">
+                                            <span className="db-label">Duration</span>
                                             <input
                                                 className="db-input"
                                                 value={form.duration}
@@ -667,7 +675,10 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                                                 }
                                                 placeholder="45 minutes"
                                             />
-                                        ) : (
+                                        </label>
+                                    ) : isProduct ? (
+                                        <label className="db-form-group">
+                                            <span className="db-label">Price (£)</span>
                                             <input
                                                 className="db-input"
                                                 type="number"
@@ -682,8 +693,8 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                                                 }
                                                 placeholder="0.00"
                                             />
-                                        )}
-                                    </label>
+                                        </label>
+                                    ) : null}
                                 </div>
 
                                 {isService && (
@@ -771,41 +782,43 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
 
                                 {isExternal && (
                                     <>
-                                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                                            <label className="db-form-group">
-                                                <span className="db-label">Promotional price (£)</span>
-                                                <input
-                                                    className="db-input"
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    value={form.price}
-                                                    onChange={(e) =>
-                                                        setForm({
-                                                            ...form,
-                                                            price: e.target.value,
-                                                        })
-                                                    }
-                                                />
-                                            </label>
-                                            <label className="db-form-group">
-                                                <span className="db-label">Original price (£)</span>
-                                                <input
-                                                    className="db-input"
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    value={form.originalPrice}
-                                                    onChange={(e) =>
-                                                        setForm({
-                                                            ...form,
-                                                            originalPrice:
-                                                                e.target.value,
-                                                        })
-                                                    }
-                                                />
-                                            </label>
-                                        </div>
+                                        {form.contentType === 'OFFER' && (
+                                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                                                <label className="db-form-group">
+                                                    <span className="db-label">Promotional price (£)</span>
+                                                    <input
+                                                        className="db-input"
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        value={form.price}
+                                                        onChange={(e) =>
+                                                            setForm({
+                                                                ...form,
+                                                                price: e.target.value,
+                                                            })
+                                                        }
+                                                    />
+                                                </label>
+                                                <label className="db-form-group">
+                                                    <span className="db-label">Original price (£)</span>
+                                                    <input
+                                                        className="db-input"
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        value={form.originalPrice}
+                                                        onChange={(e) =>
+                                                            setForm({
+                                                                ...form,
+                                                                originalPrice:
+                                                                    e.target.value,
+                                                            })
+                                                        }
+                                                    />
+                                                </label>
+                                            </div>
+                                        )}
                                         {form.contentType === 'COUPON' && (
                                             <label className="db-form-group">
                                                 <span className="db-label">Coupon code (optional)</span>

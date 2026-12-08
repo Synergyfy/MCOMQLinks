@@ -114,7 +114,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
             <aside className={`db-sidebar ${isSidebarOpen ? 'open' : ''}`}>
                 <div className="db-sidebar-header">
                     <Link to="/" className="db-logo" style={{ textDecoration: 'none', color: 'inherit' }}>
-                        MCOMQ<span>.LINKS</span>
+                        McomQ<span>Link</span>
                     </Link>
                     {/* Close button inside sidebar for mobile */}
                     <button
@@ -268,7 +268,7 @@ export default function DashboardLayout({ children, title }: DashboardLayoutProp
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#991b1b', fontSize: '0.875rem', fontWeight: 600 }}>
                             <span style={{ fontSize: '1.2rem' }}>⚠️</span>
                             <span>
-                                <strong>Subscription Expired:</strong> Your plan has lapsed and offers are paused from rotation. Renew your package to restore visibility.
+                                <strong>Subscription Expired:</strong> Your plan has lapsed and offers are paused from your QLink. Renew your package to restore visibility.
                             </span>
                         </div>
                         <Link

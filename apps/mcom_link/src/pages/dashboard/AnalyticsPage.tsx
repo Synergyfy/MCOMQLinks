@@ -19,7 +19,7 @@ function isoDate(daysAgo: number): string {
 }
 
 const BREAKDOWN_LABELS: Record<string, string> = {
-    rotator: 'Rotator',
+    rotator: 'QLink',
     campaign: 'Campaign',
     qrCode: 'QR code',
 }

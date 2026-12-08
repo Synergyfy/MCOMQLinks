@@ -78,7 +78,7 @@ export default function DashboardHome() {
     return (
         <DashboardLayout title="Dashboard Overview">
             <div className="db-card" style={{ marginBottom: '1.5rem' }}>
-                <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 900 }}>Welcome to MCOMLinks</h1>
+                <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 900 }}>Welcome to McomQLink</h1>
                 <p style={{ margin: '0.4rem 0 0', color: '#64748b', fontSize: '0.9rem', maxWidth: 760 }}>
                     Your campaign hub for reaching customers through 247GBS. Create product, service,
                     coupon and offer campaigns, publish them to your High Street or as an independent
@@ -138,8 +138,8 @@ export default function DashboardHome() {
                             <strong style={{ textAlign: 'right' }}>{stats.highStreet?.name ?? 'Not linked'}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem' }}>
-                            <span style={{ color: '#64748b' }}>Rotator</span>
-                            <strong style={{ textAlign: 'right' }}>{stats.rotator ? `${stats.rotator.name} (${stats.rotator.status})` : 'Not configured'}</strong>
+                            <span style={{ color: '#64748b' }}>QLink</span>
+                            <strong style={{ textAlign: 'right' }}>{stats.rotator ? `${stats.rotator.name.replace(/rotator/gi, 'QLink')} (${stats.rotator.status})` : 'Not configured'}</strong>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                             <span style={{ color: '#64748b' }}>Groups</span><strong>{stats.groupCount}</strong>

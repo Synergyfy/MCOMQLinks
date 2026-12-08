@@ -165,8 +165,8 @@ export class RotatorsService {
           : linkedBusinessCount === 0
             ? 'No businesses are linked to this High Street yet.'
             : includedItemCount === 0
-              ? 'No campaigns have been added to this rotator yet.'
-              : 'The campaigns currently in this rotator are not eligible. Check their approval status, dates and business subscription.';
+              ? 'No campaigns have been added to this QLink yet.'
+              : 'The campaigns currently in this QLink are not eligible. Check their approval status, dates and business subscription.';
 
     return {
       ...highStreet,
@@ -197,7 +197,7 @@ export class RotatorsService {
     });
     if (existingRotator) {
       throw new ConflictException(
-        'This High Street has already been added and already has a rotator',
+        'This High Street has already been added and already has a QLink',
       );
     }
 
@@ -219,11 +219,13 @@ export class RotatorsService {
     const rotator = await this.prisma.rotator.create({
       data: {
         slug: rotatorSlug,
-        name: `${highStreet.name} Rotator`,
+        name: `${highStreet.name} QLink`,
         rotatorType: ROTATOR_TYPE.HIGH_STREET,
         highStreetId: highStreet.id,
         status: ROTATOR_STATUS.DRAFT,
-        strategy: ROTATION_STRATEGIES.SEQUENTIAL,
+        // Weighted round-robin applies each business's subscription priority
+        // while still guaranteeing every participant appears.
+        strategy: ROTATION_STRATEGIES.SPLIT,
         createdById: user.id,
       },
     });
@@ -271,11 +273,13 @@ export class RotatorsService {
     const rotator = await this.prisma.rotator.create({
       data: {
         slug: rotatorSlug,
-        name: `${highStreet.name} Rotator`,
+        name: `${highStreet.name} QLink`,
         rotatorType: ROTATOR_TYPE.HIGH_STREET,
         highStreetId,
         status: ROTATOR_STATUS.DRAFT,
-        strategy: ROTATION_STRATEGIES.SEQUENTIAL,
+        // Weighted round-robin applies each business's subscription priority
+        // while still guaranteeing every participant appears.
+        strategy: ROTATION_STRATEGIES.SPLIT,
         createdById: user.id,
       },
     });
@@ -378,7 +382,7 @@ export class RotatorsService {
         },
       },
     });
-    if (!rotator) throw new NotFoundException('Rotator not found');
+    if (!rotator) throw new NotFoundException('QLink not found');
     return rotator;
   }
 
@@ -388,7 +392,7 @@ export class RotatorsService {
     dto: UpdateRotatorDto,
   ) {
     const before = await this.prisma.rotator.findUnique({ where: { id } });
-    if (!before) throw new NotFoundException('Rotator not found');
+    if (!before) throw new NotFoundException('QLink not found');
 
     const updated = await this.prisma.rotator.update({
       where: { id },
@@ -509,9 +513,9 @@ export class RotatorsService {
       where: { id: rotatorId },
       include: { highStreet: true },
     });
-    if (!rotator) throw new NotFoundException('Rotator not found');
+    if (!rotator) throw new NotFoundException('QLink not found');
     if (rotator.rotatorType !== ROTATOR_TYPE.HIGH_STREET) {
-      throw new BadRequestException('Only High Street rotators are supported');
+      throw new BadRequestException('Only High Street QLinks are supported');
     }
 
     const ids = Array.from(new Set(inputs.map((input) => input.campaignId)));
@@ -622,7 +626,7 @@ export class RotatorsService {
       where: { id: itemId, rotatorId },
       include: CAMPAIGN_ITEM_INCLUDE,
     });
-    if (!item) throw new NotFoundException('Rotator item not found');
+    if (!item) throw new NotFoundException('QLink item not found');
 
     const updated = await this.prisma.rotatorItem.update({
       where: { id: itemId },
@@ -671,7 +675,7 @@ export class RotatorsService {
     const item = await this.prisma.rotatorItem.findFirst({
       where: { id: itemId, rotatorId },
     });
-    if (!item) throw new NotFoundException('Rotator item not found');
+    if (!item) throw new NotFoundException('QLink item not found');
 
     await this.prisma.rotatorItem.delete({ where: { id: itemId } });
     await this.audit.record({
@@ -728,13 +732,13 @@ export class RotatorsService {
     const rotator = await this.requireRotatorWithHighStreet(rotatorId);
     if (rotator.highStreet?.status === 'archived') {
       throw new BadRequestException(
-        'This High Street is archived and its rotator cannot be activated',
+        'This High Street is archived and its QLink cannot be activated',
       );
     }
     const eligible = await this.countEligibleItems(rotatorId);
     if (eligible === 0) {
       throw new BadRequestException(
-        'Add at least one eligible campaign before activating this rotator',
+        'Add at least one eligible campaign before activating this QLink',
       );
     }
 
@@ -764,7 +768,7 @@ export class RotatorsService {
   async pauseRotator(user: AuthenticatedUser, rotatorId: string, reason?: string) {
     const rotator = await this.requireRotatorWithHighStreet(rotatorId);
     if (rotator.status !== ROTATOR_STATUS.ACTIVE) {
-      throw new BadRequestException('Only an active rotator can be paused');
+      throw new BadRequestException('Only an active QLink can be paused');
     }
     const updated = await this.prisma.rotator.update({
       where: { id: rotatorId },
@@ -789,12 +793,12 @@ export class RotatorsService {
   async resumeRotator(user: AuthenticatedUser, rotatorId: string) {
     const rotator = await this.requireRotatorWithHighStreet(rotatorId);
     if (rotator.status !== ROTATOR_STATUS.PAUSED) {
-      throw new BadRequestException('Only a paused rotator can be resumed');
+      throw new BadRequestException('Only a paused QLink can be resumed');
     }
     const eligible = await this.countEligibleItems(rotatorId);
     if (eligible === 0) {
       throw new BadRequestException(
-        'This rotator has no eligible campaigns and cannot be resumed',
+        'This QLink has no eligible campaigns and cannot be resumed',
       );
     }
     const updated = await this.prisma.rotator.update({
@@ -840,7 +844,7 @@ export class RotatorsService {
       where: { id: rotatorId },
       include: { highStreet: true },
     });
-    if (!rotator) throw new NotFoundException('Rotator not found');
+    if (!rotator) throw new NotFoundException('QLink not found');
     return rotator;
   }
 

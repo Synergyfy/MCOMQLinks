@@ -231,6 +231,9 @@ export default function StorefrontPage() {
 
     const exposureType =
         location?.scope === 'national' ? 'national' : 'hyperlocal'
+    const qlinkName = rotator?.name
+        ? rotator.name.replace(/rotator/gi, 'QLink')
+        : 'High Street QLink'
     const dotWindowStart = Math.max(0, history.length - 8)
     const canGoBack = currentIndex > 0
     const canAdvance = currentIndex < history.length - 1 || totalEligible > 1
@@ -240,7 +243,7 @@ export default function StorefrontPage() {
             <SkipLink />
             <div className="sf-wrapper">
                 <StorefrontHeader
-                    locationName={location?.name ?? 'MCOMLINKS'}
+                    locationName={location?.name ?? 'McomQLink'}
                     campaignName={location?.campaignName ?? 'Local Discovery'}
                     exposureType={exposureType}
                 />
@@ -308,7 +311,7 @@ export default function StorefrontPage() {
                                 marginTop: '0.75rem',
                             }}
                         >
-                            {rotator?.name ?? 'High Street Rotator'}
+                            {qlinkName}
                             {totalEligible > 0
                                 ? ` · ${totalEligible} participating offer${totalEligible === 1 ? '' : 's'}`
                                 : ''}

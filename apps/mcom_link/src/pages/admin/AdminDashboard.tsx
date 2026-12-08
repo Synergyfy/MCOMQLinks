@@ -44,10 +44,10 @@ export default function AdminDashboard() {
 
     const cards = [
         { label: 'Registered businesses', value: stats?.totalBusinesses ?? 0, hint: `${stats?.activeBusinesses ?? 0} active` },
-        { label: 'Businesses with campaigns', value: stats?.businessesWithCampaigns ?? 0, hint: 'Businesses ready for rotation' },
-        { label: 'Active High Street rotators', value: stats?.activeHighStreetRotators ?? 0, hint: 'Live customer experiences' },
-        { label: 'Active group rotators', value: stats?.activeGroupRotators ?? 0, hint: 'Group campaigns (coming soon)' },
-        { label: 'Active High Street campaigns', value: stats?.activeHighStreetCampaigns ?? 0, hint: 'In the High Street rotator' },
+        { label: 'Businesses with campaigns', value: stats?.businessesWithCampaigns ?? 0, hint: 'Businesses ready for their QLink' },
+        { label: 'Active High Street QLinks', value: stats?.activeHighStreetRotators ?? 0, hint: 'Live customer experiences' },
+        { label: 'Active group QLinks', value: stats?.activeGroupRotators ?? 0, hint: 'Group campaigns (coming soon)' },
+        { label: 'Active High Street campaigns', value: stats?.activeHighStreetCampaigns ?? 0, hint: 'In the High Street QLink' },
         { label: 'Active independent campaigns', value: stats?.activeIndependentCampaigns ?? 0, hint: 'Public independent pages' },
         { label: 'Pending campaigns', value: stats?.pendingCampaigns ?? 0, hint: 'Awaiting review' },
         { label: 'Pending approvals', value: stats?.pendingApprovals ?? 0, hint: 'Content decisions' },
@@ -105,14 +105,8 @@ export default function AdminDashboard() {
                 <div className="db-card">
                     <h2 className="db-card-title" style={{ marginBottom: '0.75rem' }}>Operations</h2>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        <Link to="/admin/approvals" className="db-btn db-btn-ghost" style={{ justifyContent: 'space-between', textDecoration: 'none' }}>
-                            <span>Content approvals</span><strong>{stats?.pendingApprovals ?? 0}</strong>
-                        </Link>
                         <Link to="/admin/campaigns" className="db-btn db-btn-ghost" style={{ justifyContent: 'space-between', textDecoration: 'none' }}>
                             <span>Pending campaigns</span><strong>{stats?.pendingCampaigns ?? 0}</strong>
-                        </Link>
-                        <Link to="/admin/rotators" className="db-btn db-btn-ghost" style={{ justifyContent: 'space-between', textDecoration: 'none' }}>
-                            <span>High Street rotators</span><strong>{stats?.activeHighStreetRotators ?? 0}</strong>
                         </Link>
                         <Link to="/admin/campaigns" className="db-btn db-btn-ghost" style={{ justifyContent: 'space-between', textDecoration: 'none' }}>
                             <span>Campaigns</span><strong>{(stats?.activeHighStreetCampaigns ?? 0) + (stats?.activeIndependentCampaigns ?? 0)}</strong>

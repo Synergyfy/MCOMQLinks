@@ -15,7 +15,7 @@ export default function CustomerDashboardPage() {
     }, [])
 
     return (
-        <CustomerLayout title="My MCOMLinks">
+        <CustomerLayout title="My McomQLink">
             {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
             {!data && !error && <p style={{ color: '#64748b' }}>Loading your account…</p>}
             {data && (

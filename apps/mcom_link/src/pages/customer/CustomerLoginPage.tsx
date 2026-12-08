@@ -55,13 +55,13 @@ export default function CustomerLoginPage() {
                 <div className="auth-sidebar">
                     <div>
                         <div className="logo" style={{ color: 'white', marginBottom: '2rem' }}>
-                            MCOMQ<span style={{ opacity: 0.8 }}>.LINKS</span>
+                            McomQ<span style={{ opacity: 0.8 }}>Link</span>
                         </div>
                         <h2>Your local campaigns,<br />all in one place.</h2>
                         <p>Follow independent businesses and groups, then discover their latest campaigns.</p>
                     </div>
                     <div style={{ fontSize: '0.85rem', opacity: 0.7 }}>
-                        &copy; 2026 MCOMQLINKS International.
+                        &copy; 2026 McomQLink International.
                     </div>
                 </div>
 

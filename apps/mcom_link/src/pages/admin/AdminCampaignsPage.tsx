@@ -7,7 +7,9 @@ import {
     adminApi,
     type CampaignLocationDetail,
     type CampaignLocationTree,
+    type RotatorPreviewResult,
 } from '../../api/core'
+import { apiAssetUrl } from '../../api/tracking'
 import type { Campaign } from '../../types'
 
 function formatDate(value?: string | null) {
@@ -89,6 +91,10 @@ export default function AdminCampaignsPage() {
     const [modalLoading, setModalLoading] = useState(false)
     const [previewCampaign, setPreviewCampaign] = useState<Campaign | null>(null)
     const [previewLoading, setPreviewLoading] = useState(false)
+    const [rotatorPreview, setRotatorPreview] = useState<RotatorPreviewResult | null>(null)
+    const [rotatorPreviewOpen, setRotatorPreviewOpen] = useState(false)
+    const [rotatorPreviewLoading, setRotatorPreviewLoading] = useState(false)
+    const [shareLoading, setShareLoading] = useState(false)
     const [notes, setNotes] = useState('')
     const [saving, setSaving] = useState(false)
 
@@ -265,6 +271,83 @@ export default function AdminCampaignsPage() {
     const closePreview = () => {
         setPreviewCampaign(null)
         setPreviewLoading(false)
+    }
+
+    const copyHighStreetLink = async () => {
+        if (!detail) return
+        try {
+            await navigator.clipboard.writeText(
+                `${window.location.origin}/h/${detail.highStreet.slug}`,
+            )
+            setNotice('High Street link copied.')
+        } catch (e) {
+            setError((e as Error).message)
+        }
+    }
+
+    const downloadHighStreetQr = async () => {
+        if (!detail) return
+        setShareLoading(true)
+        setError(null)
+        try {
+            const share = await adminApi.campaigns.highStreetShare(
+                detail.highStreet.id,
+            )
+            if (!share.qr?.artworkPngPath) {
+                throw new Error(
+                    share.message ?? 'QR code is not ready for this High Street yet.',
+                )
+            }
+            const response = await fetch(
+                apiAssetUrl(share.qr.artworkPngPath),
+            )
+            if (!response.ok) {
+                throw new Error('Could not download the QR artwork.')
+            }
+            const blob = await response.blob()
+            const objectUrl = URL.createObjectURL(blob)
+            const anchor = document.createElement('a')
+            anchor.href = objectUrl
+            anchor.download = `${detail.highStreet.slug}-qr.png`
+            document.body.appendChild(anchor)
+            anchor.click()
+            anchor.remove()
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+            setNotice('High Street QR code downloaded.')
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setShareLoading(false)
+        }
+    }
+
+    const openRotatorPreview = async () => {
+        if (!detail) return
+        if (!detail.rotator?.id) {
+            setError('This High Street does not have a QLink yet.')
+            return
+        }
+        setError(null)
+        setRotatorPreviewOpen(true)
+        setRotatorPreviewLoading(true)
+        setRotatorPreview(null)
+        try {
+            const data = await adminApi.campaigns.previewHighStreetRotator(
+                detail.rotator.id,
+                12,
+            )
+            setRotatorPreview(data)
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setRotatorPreviewLoading(false)
+        }
+    }
+
+    const closeRotatorPreview = () => {
+        setRotatorPreviewOpen(false)
+        setRotatorPreviewLoading(false)
+        setRotatorPreview(null)
     }
 
     const decide = async (action: 'approve' | 'reject' | 'requestChanges') => {
@@ -578,7 +661,42 @@ export default function AdminCampaignsPage() {
                                                 <span className="db-badge db-badge-approved">{detail.counts.active} live</span>
                                                 <span className="db-badge db-badge-pending">{detail.counts.pending} awaiting approval</span>
                                                 <StatusBadge status={detail.highStreet.status} />
+                                                {detail.rotator && (
+                                                    <span className="db-badge db-badge-draft">
+                                                        {detail.rotator.strategy} QLink
+                                                    </span>
+                                                )}
                                             </div>
+                                        </div>
+                                        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignSelf: 'flex-start' }}>
+                                            <button
+                                                className="db-btn db-btn-primary db-btn-sm"
+                                                onClick={() => void openRotatorPreview()}
+                                            >
+                                                Preview QLink
+                                            </button>
+                                            <button
+                                                className="db-btn db-btn-ghost db-btn-sm"
+                                                onClick={() => void copyHighStreetLink()}
+                                            >
+                                                Copy link
+                                            </button>
+                                            <button
+                                                className="db-btn db-btn-ghost db-btn-sm"
+                                                disabled={shareLoading}
+                                                onClick={() => void downloadHighStreetQr()}
+                                            >
+                                                {shareLoading ? 'Preparing QR…' : 'Download QR'}
+                                            </button>
+                                            <Link
+                                                to={`/h/${detail.highStreet.slug}`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="db-btn db-btn-ghost db-btn-sm"
+                                                style={{ textDecoration: 'none' }}
+                                            >
+                                                Open live
+                                            </Link>
                                         </div>
                                     </div>
                                 </div>
@@ -587,7 +705,7 @@ export default function AdminCampaignsPage() {
                                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
                                         <div>
                                             <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 900 }}>Active campaigns</h3>
-                                            <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.78rem' }}>Currently live or scheduled in this High Street rotator.</p>
+                                            <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.78rem' }}>Currently live or scheduled in this High Street QLink.</p>
                                         </div>
                                         <CountCircle value={detail.active.length} />
                                     </div>
@@ -900,6 +1018,206 @@ export default function AdminCampaignsPage() {
                                         </div>
                                     )}
                                 </>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {rotatorPreviewOpen && detail && (
+                <div className="db-modal-overlay" onClick={closeRotatorPreview}>
+                    <div
+                        className="db-modal"
+                        style={{ maxWidth: 760 }}
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="db-modal-header">
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 900 }}>
+                                    High Street QLink preview
+                                </h2>
+                                <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.78rem' }}>
+                                    {detail.highStreet.name}
+                                    {detail.rotator ? ` · ${detail.rotator.strategy} strategy` : ''}
+                                </p>
+                            </div>
+                            <button className="db-btn db-btn-ghost" onClick={closeRotatorPreview}>
+                                ✕
+                            </button>
+                        </div>
+                        <div className="db-modal-content" style={{ display: 'grid', gap: '0.75rem' }}>
+                            {rotatorPreviewLoading ? (
+                                <p style={{ margin: 0, color: '#64748b', fontSize: '0.85rem' }}>
+                                    Loading QLink preview…
+                                </p>
+                            ) : rotatorPreview ? (
+                                <>
+                                    <div
+                                        style={{
+                                            padding: '0.75rem 0.85rem',
+                                            borderRadius: '0.65rem',
+                                            border:
+                                                ['split', 'random'].includes(rotatorPreview.strategy)
+                                                    ? '1px solid #bbf7d0'
+                                                    : '1px solid #fde68a',
+                                            background:
+                                                ['split', 'random'].includes(rotatorPreview.strategy)
+                                                    ? '#f0fdf4'
+                                                    : '#fffbeb',
+                                            color:
+                                                ['split', 'random'].includes(rotatorPreview.strategy)
+                                                    ? '#166534'
+                                                    : '#92400e',
+                                            fontSize: '0.78rem',
+                                            lineHeight: 1.5,
+                                        }}
+                                    >
+                                        <strong>
+                                            {['split', 'random'].includes(rotatorPreview.strategy)
+                                                ? 'Weighted QLink active.'
+                                                : 'This QLink is not using a weighted strategy.'}
+                                        </strong>{' '}
+                                        {['split', 'random'].includes(rotatorPreview.strategy)
+                                            ? 'The sequence below uses each business’s current subscription priority (1–10) as its QLink weight, so higher-priority plans appear more often.'
+                                            : 'Priority weights are shown below, but sequential and scarcity strategies only control order. Use Split or Random to apply subscription priority to frequency.'}
+                                    </div>
+
+                                    {!rotatorPreview.items.length ? (
+                                        <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.84rem' }}>
+                                            No eligible campaigns are currently in this QLink.
+                                        </p>
+                                    ) : (
+                                        <div style={{ display: 'grid', gap: '0.55rem' }}>
+                                            {rotatorPreview.items.map((item, index) => {
+                                                const priority = item.planPriority ?? item.effectiveWeight
+                                                const weightPercent = Math.min(
+                                                    100,
+                                                    Math.max(0, (item.effectiveWeight / 10) * 100),
+                                                )
+                                                return (
+                                                    <div
+                                                        key={`${item.rotatorItemId}-${index}`}
+                                                        style={{
+                                                            display: 'flex',
+                                                            gap: '0.65rem',
+                                                            alignItems: 'center',
+                                                            padding: '0.6rem 0.7rem',
+                                                            border: '1px solid #e2e8f0',
+                                                            borderRadius: '0.7rem',
+                                                            background: '#fff',
+                                                        }}
+                                                    >
+                                                        <span
+                                                            style={{
+                                                                width: 26,
+                                                                height: 26,
+                                                                borderRadius: 999,
+                                                                background: '#eff6ff',
+                                                                color: '#1d4ed8',
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                fontSize: '0.7rem',
+                                                                fontWeight: 900,
+                                                                flexShrink: 0,
+                                                            }}
+                                                        >
+                                                            {index + 1}
+                                                        </span>
+                                                        {item.imageUrl || item.imageUrls?.[0] ? (
+                                                            <img
+                                                                src={item.imageUrls?.[0] || item.imageUrl || ''}
+                                                                alt={item.title}
+                                                                style={{
+                                                                    width: 54,
+                                                                    height: 42,
+                                                                    objectFit: 'cover',
+                                                                    borderRadius: '0.4rem',
+                                                                    flexShrink: 0,
+                                                                }}
+                                                            />
+                                                        ) : (
+                                                            <div
+                                                                style={{
+                                                                    width: 54,
+                                                                    height: 42,
+                                                                    borderRadius: '0.4rem',
+                                                                    background: '#f1f5f9',
+                                                                    flexShrink: 0,
+                                                                }}
+                                                            />
+                                                        )}
+                                                        <div style={{ flex: 1, minWidth: 180 }}>
+                                                            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                                                                <span
+                                                                    style={{
+                                                                        fontSize: '0.6rem',
+                                                                        fontWeight: 900,
+                                                                        color: '#2563eb',
+                                                                        background: '#eff6ff',
+                                                                        padding: '0.1rem 0.35rem',
+                                                                        borderRadius: '0.28rem',
+                                                                    }}
+                                                                >
+                                                                    {item.contentType}
+                                                                </span>
+                                                                <span style={{ fontSize: '0.82rem', fontWeight: 850 }}>
+                                                                    {item.title}
+                                                                </span>
+                                                            </div>
+                                                            <div style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                                                {item.businessName}
+                                                            </div>
+                                                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.3rem' }}>
+                                                                <span
+                                                                    style={{
+                                                                        fontSize: '0.66rem',
+                                                                        fontWeight: 800,
+                                                                        color: '#475569',
+                                                                    }}
+                                                                >
+                                                                    Priority {priority}/10
+                                                                </span>
+                                                                <span
+                                                                    style={{
+                                                                        fontSize: '0.66rem',
+                                                                        fontWeight: 700,
+                                                                        color: '#94a3b8',
+                                                                    }}
+                                                                >
+                                                                    weight {item.effectiveWeight}
+                                                                </span>
+                                                                <span
+                                                                    style={{
+                                                                        flex: 1,
+                                                                        minWidth: 60,
+                                                                        height: 6,
+                                                                        borderRadius: 999,
+                                                                        background: '#e2e8f0',
+                                                                        overflow: 'hidden',
+                                                                    }}
+                                                                >
+                                                                    <span
+                                                                        style={{
+                                                                            display: 'block',
+                                                                            width: `${weightPercent}%`,
+                                                                            height: '100%',
+                                                                            background: '#2563eb',
+                                                                        }}
+                                                                    />
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                )
+                                            })}
+                                        </div>
+                                    )}
+                                </>
+                            ) : (
+                                <p style={{ margin: 0, color: '#94a3b8', fontSize: '0.84rem' }}>
+                                    Preview could not be loaded.
+                                </p>
                             )}
                         </div>
                     </div>

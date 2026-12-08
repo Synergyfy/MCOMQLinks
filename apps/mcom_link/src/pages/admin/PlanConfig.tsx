@@ -46,7 +46,7 @@ const emptyVariant = (schema: PlanSchema | null, defaultPrice = 0): VariantFormS
     const quotas: Record<string, number | boolean> = {}
     const featureFlags: Record<string, boolean> = {}
     schema?.quotas.forEach(q => {
-        quotas[q.key] = q.type === 'boolean' ? false : (q.min ?? 0)
+        quotas[q.key] = q.type === 'boolean' ? false : (q.default ?? q.min ?? 0)
     })
     schema?.featureFlags.forEach(f => { featureFlags[f.key] = false })
     return {
@@ -700,7 +700,10 @@ export default function PlanConfig() {
                                         <div>
                                             <label style={labelCls}>Enforced Numeric Quotas ({activeVariantTab})</label>
                                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                                                {(schema?.quotas || []).filter(q => q.type === 'number').map(q => (
+                                                {(schema?.quotas || []).filter(q => q.type === 'number').map(q => {
+                                                    const quotaValue = Number(currentVariant.quotas[q.key] ?? 0)
+                                                    const isUnlimited = Boolean(q.unlimited) && quotaValue === -1
+                                                    return (
                                                     <div key={q.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.75rem 1rem', border: '1px solid #f1f5f9', borderRadius: '0.75rem' }}>
                                                         <div style={{ minWidth: 0, paddingRight: '0.75rem' }}>
                                                             <div style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0f172a' }}>{q.label}</div>
@@ -709,30 +712,44 @@ export default function PlanConfig() {
                                                                 <div style={{ fontSize: '0.68rem', color: '#94a3b8', lineHeight: 1.35, marginTop: '0.2rem' }}>{q.description}</div>
                                                             )}
                                                         </div>
-                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
+                                                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.25rem' }}>
                                                             <input
                                                                 type="number"
-                                                                min={q.min ?? (q.unlimited ? -1 : 0)}
+                                                                min={q.min ?? 0}
                                                                 max={q.max}
-                                                                value={Number(currentVariant.quotas[q.key] ?? 0)}
+                                                                disabled={isUnlimited}
+                                                                placeholder={isUnlimited ? '∞' : undefined}
+                                                                value={isUnlimited ? '' : quotaValue}
                                                                 onChange={e => {
                                                                     let value = Number(e.target.value) || 0
                                                                     if (q.min !== undefined) value = Math.max(q.min, value)
                                                                     if (q.max !== undefined) value = Math.min(q.max, value)
                                                                     updateVariant(activeVariantTab, { quotas: { ...currentVariant.quotas, [q.key]: value } })
                                                                 }}
-                                                                style={{ width: '80px', padding: '0.4rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 800 }}
+                                                                style={{ width: '80px', padding: '0.4rem', borderRadius: '0.5rem', border: '1px solid #e2e8f0', textAlign: 'center', fontWeight: 800, opacity: isUnlimited ? 0.6 : 1, background: isUnlimited ? '#f8fafc' : '#fff' }}
                                                             />
-                                                            <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>
-                                                                {q.unlimited
-                                                                    ? '(-1 = ∞)'
-                                                                    : q.min !== undefined && q.max !== undefined
-                                                                      ? `${q.min}–${q.max}`
-                                                                      : ''}
-                                                            </span>
+                                                            {q.unlimited ? (
+                                                                <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.65rem', color: isUnlimited ? '#1d4ed8' : '#64748b', fontWeight: 800, cursor: 'pointer' }}>
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        checked={isUnlimited}
+                                                                        onChange={e => {
+                                                                            const nextValue = e.target.checked ? -1 : (q.default ?? q.min ?? 0)
+                                                                            updateVariant(activeVariantTab, { quotas: { ...currentVariant.quotas, [q.key]: nextValue } })
+                                                                        }}
+                                                                        style={{ width: '14px', height: '14px', cursor: 'pointer' }}
+                                                                    />
+                                                                    ∞ Unlimited
+                                                                </label>
+                                                            ) : q.min !== undefined && q.max !== undefined ? (
+                                                                <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>
+                                                                    {q.min}–{q.max}
+                                                                </span>
+                                                            ) : null}
                                                         </div>
                                                     </div>
-                                                ))}
+                                                    )
+                                                })}
                                             </div>
                                         </div>
 

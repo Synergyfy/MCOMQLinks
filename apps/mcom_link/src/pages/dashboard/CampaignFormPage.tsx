@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
 import DashboardLayout from '../../components/DashboardLayout'
 import CampaignGalleryEditor from '../../components/CampaignGalleryEditor'
@@ -78,10 +78,57 @@ const CONTENT_TYPES: Array<{ value: CampaignContentType; label: string }> = [
     { value: 'COLLECTION', label: 'Collection' },
 ]
 
+const CONTENT_TYPE_EXPLANATIONS: Record<
+    CampaignContentType,
+    { title: string; body: string }
+> = {
+    PRODUCT: {
+        title: 'Product campaign',
+        body: 'Showcase a physical product with images, pricing and a clear call to action so customers can browse and buy.',
+    },
+    SERVICE: {
+        title: 'Service campaign',
+        body: 'Promote a service customers can book, call about or enquire about, with the details they need before getting in touch.',
+    },
+    COUPON: {
+        title: 'Coupon campaign',
+        body: 'Offer a redeemable code or in-store deal. Add the coupon code and redemption instructions so customers know exactly how to claim it.',
+    },
+    OFFER: {
+        title: 'Offer campaign',
+        body: 'Highlight a discount, fixed price, bundle or promotion. Show the offer price next to the original price so the saving is clear.',
+    },
+    COLLECTION: {
+        title: 'Collection campaign',
+        body: 'Curate existing campaigns into one shareable page with its own link and QR code. Customers browse the selected campaigns one at a time in a slider.',
+    },
+}
+
+const PLACEMENT_QUOTA_KEYS: Record<CampaignPlacement, string> = {
+    HIGH_STREET: 'maxHighStreetCampaigns',
+    INDEPENDENT: 'maxIndependentCampaigns',
+    GROUP: 'maxGroupCampaigns',
+}
+
+const PLACEMENT_LABELS: Record<CampaignPlacement, string> = {
+    HIGH_STREET: 'High Street',
+    INDEPENDENT: 'independent',
+    GROUP: 'group',
+}
+
 export default function CampaignFormPage({ adminMode = false }: { adminMode?: boolean }) {
     const { id } = useParams<{ id: string }>()
     const navigate = useNavigate()
+    const [searchParams] = useSearchParams()
     const isEdit = Boolean(id)
+    const requestedPlacement = searchParams.get('placement')
+    const forcedPlacement: CampaignPlacement | null =
+        !adminMode &&
+        !isEdit &&
+        (requestedPlacement === 'HIGH_STREET' ||
+            requestedPlacement === 'INDEPENDENT')
+            ? requestedPlacement
+            : null
     const Layout = adminMode ? AdminLayout : DashboardLayout
     const backPath = adminMode ? '/admin/campaigns' : '/dashboard/campaigns'
     const {
@@ -101,25 +148,26 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
     const [businessId, setBusinessId] = useState('')
     const [campaign, setCampaign] = useState<Campaign | null>(null)
     const [eligible, setEligible] = useState<Campaign[]>([])
-    const [usageCount, setUsageCount] = useState(0)
-    const [form, setForm] = useState<FormState>(emptyForm)
+    const [collectionDetails, setCollectionDetails] = useState<Record<string, Campaign>>({})
+    const [usageByPlacement, setUsageByPlacement] = useState<Record<string, number>>({
+        HIGH_STREET: 0,
+        INDEPENDENT: 0,
+        GROUP: 0,
+    })
+    const [form, setForm] = useState<FormState>(() =>
+        forcedPlacement
+            ? { ...emptyForm, placement: forcedPlacement }
+            : emptyForm,
+    )
     const [loading, setLoading] = useState(true)
     const [saving, setSaving] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
-    const planCampaignLimit =
-        typeof quotas.maxCampaigns === 'number' ? quotas.maxCampaigns : null
     const planActive =
         !membershipReady || membershipLoading
             ? true
             : membershipActive && !membershipExpired
-    const creationBlocked =
-        !adminMode &&
-        !isEdit &&
-        (!planActive ||
-            (planCampaignLimit !== null &&
-                planCampaignLimit !== -1 &&
-                usageCount >= planCampaignLimit))
+    const creationBlocked = !adminMode && !isEdit && !planActive
 
     const applyCampaignRow = (row: Campaign) => {
         setCampaign(row)
@@ -180,11 +228,18 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                     ])
                     setBusiness(me)
                     setEligible(campaignRows.collectionEligible)
-                    setUsageCount(
-                        campaignRows.campaigns.filter(
-                            (row) => row.status !== 'cancelled',
-                        ).length,
-                    )
+                    const counts: Record<string, number> = {
+                        HIGH_STREET: 0,
+                        INDEPENDENT: 0,
+                        GROUP: 0,
+                    }
+                    campaignRows.campaigns.forEach((row) => {
+                        if (row.status === 'cancelled') return
+                        if (counts[row.placement] !== undefined) {
+                            counts[row.placement] += 1
+                        }
+                    })
+                    setUsageByPlacement(counts)
 
                     if (id) {
                         const row = await coreApi.campaigns.get(id)
@@ -240,15 +295,82 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
         (campaign.placement === 'HIGH_STREET' &&
             ['active', 'scheduled'].includes(campaign.status))
 
+    // Each placement has its own enforced allowance. Collections always count
+    // as independent campaigns, matching the backend.
+    const effectivePlacement: CampaignPlacement = isCollection
+        ? 'INDEPENDENT'
+        : form.placement
+    const placementQuotaKey = PLACEMENT_QUOTA_KEYS[effectivePlacement]
+    const configuredPlacementLimit = quotas[placementQuotaKey]
+    const placementLimit =
+        typeof configuredPlacementLimit === 'number'
+            ? configuredPlacementLimit
+            : null
+    const placementUsed = usageByPlacement[effectivePlacement] ?? 0
+    const placementQuotaBlocked =
+        !adminMode &&
+        !isEdit &&
+        planActive &&
+        placementLimit !== null &&
+        placementLimit !== -1 &&
+        placementUsed >= placementLimit
+    const placementLabel = PLACEMENT_LABELS[effectivePlacement]
+
     const collectionCampaigns = useMemo(() => {
         return form.includedCampaignIds
-            .map((campaignId) =>
-                eligible.find((row) => row.id === campaignId),
-            )
+            .map((campaignId) => {
+                const detail = collectionDetails[campaignId]
+                if (detail) return detail
+                return eligible.find((row) => row.id === campaignId)
+            })
             .filter((row): row is Campaign => Boolean(row))
-    }, [eligible, form.includedCampaignIds])
+    }, [collectionDetails, eligible, form.includedCampaignIds])
+
+    // The collection list endpoint can be leaner than the full campaign record.
+    // When a selected campaign has no image in that payload, fetch its full
+    // record so the preview can show the image it was created with.
+    useEffect(() => {
+        if (!isCollection) return
+        const missingImageIds = form.includedCampaignIds.filter((campaignId) => {
+            const row = eligible.find((item) => item.id === campaignId)
+            return (
+                !row ||
+                (!row.imageUrl &&
+                    !(row.imageUrls && row.imageUrls.length))
+            )
+        })
+        if (!missingImageIds.length) return
+
+        let cancelled = false
+        Promise.all(
+            missingImageIds.map((campaignId) =>
+                coreApi.campaigns
+                    .get(campaignId)
+                    .catch(() => null),
+            ),
+        ).then((rows) => {
+            if (cancelled) return
+            setCollectionDetails((current) => {
+                const next = { ...current }
+                rows.forEach((row) => {
+                    if (row) next[row.id] = row
+                })
+                return next
+            })
+        })
+        return () => {
+            cancelled = true
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isCollection, form.includedCampaignIds, eligible])
 
     const changeContentType = (contentType: CampaignContentType) => {
+        if (forcedPlacement === 'HIGH_STREET' && contentType === 'COLLECTION') {
+            setError(
+                'Collections are independent campaigns. Start from the Independent tab to create one.',
+            )
+            return
+        }
         setForm((current) => ({
             ...current,
             contentType,
@@ -276,6 +398,7 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
     }
 
     const changePlacement = (placement: CampaignPlacement) => {
+        if (forcedPlacement) return
         setForm((current) => ({
             ...current,
             placement,
@@ -365,6 +488,12 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
             setError('Choose the business that owns this campaign')
             return
         }
+        if (placementQuotaBlocked) {
+            setError(
+                `Your plan allows ${placementLimit} ${placementLabel} campaign${placementLimit === 1 ? '' : 's'} and you have used all of them. Cancel a campaign or upgrade your plan to create another one.`,
+            )
+            return
+        }
         if (!form.name.trim()) {
             setError('A campaign name is required')
             return
@@ -440,13 +569,9 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
             <Layout title="New campaign">
                 <div className="db-card" style={{ textAlign: 'center', padding: '2.5rem' }}>
                     <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>🔒</div>
-                    <h2 style={{ margin: '0 0 0.5rem' }}>
-                        {planActive ? 'Campaign limit reached' : 'Plan expired'}
-                    </h2>
+                    <h2 style={{ margin: '0 0 0.5rem' }}>Plan expired</h2>
                     <p style={{ color: '#64748b', marginBottom: '1rem', lineHeight: 1.6 }}>
-                        {planActive
-                            ? `Your plan allows ${planCampaignLimit} campaigns and you have used ${usageCount}. Cancel a campaign or upgrade your plan to create another one.`
-                            : 'Your plan has expired, so campaign creation is locked and your campaigns are hidden from public links and the High Street rotator. Renew your plan to continue.'}
+                        Your plan has expired, so campaign creation is locked and your campaigns are hidden from public links and the High Street QLink. Renew your plan to continue.
                     </p>
                     <div style={{ display: 'flex', gap: '0.6rem', justifyContent: 'center', flexWrap: 'wrap' }}>
                         <Link to="/dashboard/campaigns" className="db-btn db-btn-primary" style={{ textDecoration: 'none' }}>
@@ -497,7 +622,7 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                         <h2 className="db-card-title" style={{ margin: 0 }}>Campaign setup</h2>
                         <p className="db-help" style={{ margin: '0.35rem 0 0' }}>
                             Choose the campaign type and where it should appear. High Street
-                            campaigns publish immediately into the High Street rotator.
+                            campaigns publish immediately into the High Street QLink.
                             Independent campaigns are reviewed by admin first, then you manage
                             their public link and QR code yourself. A collection is always an
                             independent campaign.
@@ -543,12 +668,41 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                                     }
                                     disabled={Boolean(id)}
                                 >
-                                    {CONTENT_TYPES.map((type) => (
-                                        <option key={type.value} value={type.value}>
-                                            {type.label}
-                                        </option>
-                                    ))}
+                                    {CONTENT_TYPES.map((type) => {
+                                        const disabled =
+                                            forcedPlacement === 'HIGH_STREET' &&
+                                            type.value === 'COLLECTION'
+                                        return (
+                                            <option
+                                                key={type.value}
+                                                value={type.value}
+                                                disabled={disabled}
+                                            >
+                                                {type.label}
+                                                {disabled ? ' (independent only)' : ''}
+                                            </option>
+                                        )
+                                    })}
                                 </select>
+                                <span
+                                    className="db-help"
+                                    style={{
+                                        display: 'block',
+                                        marginTop: '0.55rem',
+                                        padding: '0.7rem 0.85rem',
+                                        borderRadius: '0.6rem',
+                                        border: '1px solid #e2e8f0',
+                                        background: '#f8fafc',
+                                        color: '#475569',
+                                        fontWeight: 600,
+                                        lineHeight: 1.5,
+                                    }}
+                                >
+                                    <strong style={{ color: '#0f172a' }}>
+                                        {CONTENT_TYPE_EXPLANATIONS[form.contentType].title}:
+                                    </strong>{' '}
+                                    {CONTENT_TYPE_EXPLANATIONS[form.contentType].body}
+                                </span>
                             </label>
                             <label className="db-form-group">
                                 <span className="db-label">Where it belongs *</span>
@@ -560,19 +714,74 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                                             e.target.value as CampaignPlacement,
                                         )
                                     }
-                                    disabled={Boolean(id) || isCollection}
+                                    disabled={Boolean(id) || isCollection || Boolean(forcedPlacement)}
                                 >
                                     <option value="HIGH_STREET">High Street</option>
                                     <option value="INDEPENDENT">Independent</option>
                                     <option value="GROUP" disabled>Groups (coming soon)</option>
                                 </select>
-                                <span className="db-help">
-                                    {isCollection
-                                        ? 'Collections are always independent and get their own link and QR code.'
-                                        : form.placement === 'INDEPENDENT'
-                                          ? 'Admin approves it, then you manage its public link and QR code yourself.'
-                                          : 'Published into your High Street rotator immediately.'}
-                                </span>
+                                {forcedPlacement ? (
+                                    <span
+                                        className="db-help"
+                                        style={{
+                                            display: 'block',
+                                            marginTop: '0.55rem',
+                                            padding: '0.7rem 0.85rem',
+                                            borderRadius: '0.6rem',
+                                            border:
+                                                forcedPlacement === 'HIGH_STREET'
+                                                    ? '1px solid #bfdbfe'
+                                                    : '1px solid #ddd6fe',
+                                            background:
+                                                forcedPlacement === 'HIGH_STREET'
+                                                    ? '#eff6ff'
+                                                    : '#f5f3ff',
+                                            color:
+                                                forcedPlacement === 'HIGH_STREET'
+                                                    ? '#1e40af'
+                                                    : '#5b21b6',
+                                            fontWeight: 600,
+                                            lineHeight: 1.5,
+                                        }}
+                                    >
+                                        <strong>
+                                            {forcedPlacement === 'HIGH_STREET'
+                                                ? 'High Street campaign:'
+                                                : 'Independent campaign:'}
+                                        </strong>{' '}
+                                        {forcedPlacement === 'HIGH_STREET'
+                                            ? 'High Street campaigns are published immediately into your High Street QLink, so local shoppers browsing that High Street can discover them. The placement is fixed because you started from the High Street tab.'
+                                            : 'Independent campaigns get their own public link and QR code after admin approval, and do not appear in the High Street QLink. The placement is fixed because you started from the Independent tab.'}
+                                    </span>
+                                ) : (
+                                    <span className="db-help">
+                                        {isCollection
+                                            ? 'Collections are always independent and get their own link and QR code.'
+                                            : form.placement === 'INDEPENDENT'
+                                              ? 'Admin approves it, then you manage its public link and QR code yourself.'
+                                              : 'Published into your High Street QLink immediately.'}
+                                    </span>
+                                )}
+                                {!adminMode && !isEdit && placementLimit !== null && (
+                                    <span
+                                        className="db-help"
+                                        style={{
+                                            display: 'block',
+                                            marginTop: '0.35rem',
+                                            fontWeight: 700,
+                                            color: placementQuotaBlocked ? '#b91c1c' : '#475569',
+                                        }}
+                                    >
+                                        {placementLabel.charAt(0).toUpperCase() + placementLabel.slice(1)} allowance:{' '}
+                                        {placementUsed} of{' '}
+                                        {placementLimit === -1 ? 'Unlimited' : placementLimit} used
+                                        {placementQuotaBlocked
+                                            ? forcedPlacement
+                                                ? ' — limit reached. Upgrade your plan to create another.'
+                                                : ' — limit reached. Choose another placement or upgrade your plan.'
+                                            : ''}
+                                    </span>
+                                )}
                             </label>
                         </div>
                         <label className="db-form-group" style={{ marginTop: '1rem' }}>
@@ -1054,7 +1263,7 @@ export default function CampaignFormPage({ adminMode = false }: { adminMode?: bo
                         </Link>
                         <button
                             className="db-btn db-btn-primary"
-                            disabled={saving}
+                            disabled={saving || placementQuotaBlocked}
                             onClick={() => void save()}
                         >
                             {saving

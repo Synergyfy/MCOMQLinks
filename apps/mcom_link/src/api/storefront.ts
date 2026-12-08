@@ -169,7 +169,7 @@ export async function fetchPublicCollection(slug: string): Promise<{
 }
 
 /**
- * Maps the public rotator item to the existing storefront card/CTA shape.
+ * Maps the public QLink item to the existing storefront card/CTA shape.
  */
 export function toStorefrontOffer(
     item: PublicRotatorItem,
@@ -226,7 +226,7 @@ export function campaignToOffer(campaign: Campaign): Offer {
     return {
         id: campaign.id,
         businessId: campaign.businessId,
-        businessName: campaign.business?.name ?? 'MCOMLINKS',
+        businessName: campaign.business?.name ?? 'McomQLink',
         businessLogoUrl: campaign.business?.logoUrl ?? null,
         headline: campaign.title,
         description:

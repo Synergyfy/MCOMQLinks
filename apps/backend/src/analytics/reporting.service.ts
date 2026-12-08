@@ -129,7 +129,7 @@ export class ReportingService {
         ),
       },
       definitions: {
-        impressions: 'Rendered rotator deliveries, not people',
+        impressions: 'Rendered QLink deliveries, not people',
         views: 'Campaign detail views',
         clicks: 'CTA clicks',
         leads: 'Consented lead records',
@@ -540,7 +540,9 @@ export class ReportingService {
         where: { id: { in: ids } },
         select: { id: true, name: true },
       });
-      rows.forEach((row) => labels.set(row.id, row.name));
+      rows.forEach((row) =>
+        labels.set(row.id, row.name?.replace(/rotator/gi, 'QLink') ?? row.name),
+      );
     } else if (dimension === 'qrCode') {
       const rows = await this.prisma.qRCode.findMany({
         where: { id: { in: ids } },

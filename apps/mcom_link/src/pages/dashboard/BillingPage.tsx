@@ -234,7 +234,7 @@ export default function BillingPage() {
                     }}>
                         <span style={{ fontSize: '2.2rem' }}>⚠️</span>
                         <div style={{ fontSize: '0.95rem', color: '#991b1b', lineHeight: 1.5 }}>
-                            <b>Your high-street campaign rotation is paused!</b> Your previous membership period has concluded. Extend your duration tier to restore rotator visibility across storefronts.
+                            <b>Your high-street campaign QLink is paused!</b> Your previous membership period has concluded. Extend your duration tier to restore QLink visibility across storefronts.
                         </div>
                     </div>
                 )}
@@ -250,21 +250,29 @@ export default function BillingPage() {
                         </span>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.25rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.25rem' }}>
                         <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
-                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Campaigns Allowed</div>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>High Street Campaigns</div>
                             <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#2563eb', margin: '0.4rem 0' }}>
-                                {quotas.maxCampaigns === -1 ? 'Unlimited' : (quotas.maxCampaigns ?? 1)}
+                                {quotas.maxHighStreetCampaigns === -1 ? 'Unlimited' : (quotas.maxHighStreetCampaigns ?? 1)}
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Total campaigns you can create</div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>High Street campaigns you can create</div>
                         </div>
 
                         <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
-                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Active Independent</div>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Independent Campaigns</div>
                             <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#8b5cf6', margin: '0.4rem 0' }}>
-                                {quotas.maxActiveIndependentCampaigns === -1 ? 'Unlimited' : (quotas.maxActiveIndependentCampaigns ?? 0)}
+                                {quotas.maxIndependentCampaigns === -1 ? 'Unlimited' : (quotas.maxIndependentCampaigns ?? 0)}
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Independent campaigns live at once</div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Independent campaigns you can create</div>
+                        </div>
+
+                        <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Group Campaigns</div>
+                            <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#0ea5e9', margin: '0.4rem 0' }}>
+                                {quotas.maxGroupCampaigns === -1 ? 'Unlimited' : (quotas.maxGroupCampaigns ?? 0)}
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Group campaigns you can create</div>
                         </div>
 
                         <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
@@ -272,7 +280,7 @@ export default function BillingPage() {
                             <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#10b981', margin: '0.4rem 0' }}>
                                 {quotas.highStreetPriority ?? 1}<span style={{ fontSize: '1rem', color: '#94a3b8' }}> / 10</span>
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Rotation frequency, fair to every plan</div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>QLink frequency, fair to every plan</div>
                         </div>
 
                         <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
@@ -468,7 +476,7 @@ export default function BillingPage() {
                                     const isCurrent = currentPlan?.id === p.id && currentTierName === selectedTier
                                     const features = (variant?.features && variant.features.length > 0)
                                         ? variant.features
-                                        : (p.features && p.features.length > 0 ? p.features : ['Storefront listing on MCOMQLinks'])
+                                        : (p.features && p.features.length > 0 ? p.features : ['Storefront listing on McomQLink'])
 
                                     return (
                                         <div key={p.id} style={{

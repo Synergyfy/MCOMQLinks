@@ -29,7 +29,7 @@ export default function CustomerActivityPage() {
                     {data.items.map((row: any) => (
                         <div key={row.id} className="db-card" style={{ padding: '0.8rem', display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}>
                             <div>
-                                <strong style={{ fontSize: '0.85rem' }}>{row.campaign?.title || row.business?.name || 'MCOMLinks'}</strong>
+                                <strong style={{ fontSize: '0.85rem' }}>{row.campaign?.title || row.business?.name || 'McomQLink'}</strong>
                                 <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
                                     {row.eventType.replaceAll('_', ' ').toLowerCase()}
                                     {row.qrCode ? ` · ${row.qrCode.label}` : ''}

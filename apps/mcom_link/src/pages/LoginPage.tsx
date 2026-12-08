@@ -33,13 +33,13 @@ const LoginPage: React.FC = () => {
                 <div className="auth-sidebar">
                     <div>
                         <div className="logo" style={{ color: 'white', marginBottom: '2rem' }}>
-                            MCOMQ<span style={{ opacity: 0.8 }}>.LINKS</span>
+                            McomQ<span style={{ opacity: 0.8 }}>Link</span>
                         </div>
                         <h2>Revitalizing <br />Local Commerce.</h2>
-                        <p>The "set-and-forget" marketing machine for high-street sequential offer rotation.</p>
+                        <p>The "set-and-forget" marketing machine for high-street sequential offer delivery.</p>
                     </div>
                     <div style={{ fontSize: '0.85rem', opacity: 0.7 }}>
-                        &copy; 2026 MCOMQLINKS International.
+                        &copy; 2026 McomQLink International.
                     </div>
                 </div>
 
@@ -47,7 +47,7 @@ const LoginPage: React.FC = () => {
                     <div className="auth-header">
                         <h1>Sign In</h1>
                         <p style={{ color: 'var(--auth-text-muted)', fontSize: '0.95rem' }}>
-                            Sign in with your Central Hub Solution account to access MCOM Links.
+                            Sign in with your Central Hub Solution account to access McomQLink.
                         </p>
                     </div>
 

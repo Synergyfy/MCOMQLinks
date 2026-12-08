@@ -42,7 +42,7 @@ export default function CustomerLayout({
             <aside className={`db-sidebar ${open ? 'open' : ''}`}>
                 <div className="db-sidebar-header">
                     <Link to="/" className="db-logo" style={{ textDecoration: 'none', color: 'inherit' }}>
-                        MCOMQ<span>.LINKS</span>
+                        McomQ<span>Link</span>
                     </Link>
                     <button
                         className="db-menu-toggle"

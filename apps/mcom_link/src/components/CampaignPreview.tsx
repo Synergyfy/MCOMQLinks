@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { Campaign } from '../types'
 import CampaignGallery from './CampaignGallery'
 
@@ -35,6 +36,33 @@ export default function CampaignPreview({
     const description = draft.description.trim()
     const price = draft.price ? Number(draft.price) : null
 
+    const [slideIndex, setSlideIndex] = useState(0)
+
+    useEffect(() => {
+        setSlideIndex((current) => {
+            if (includedCampaigns.length === 0) return 0
+            return Math.min(current, includedCampaigns.length - 1)
+        })
+    }, [includedCampaigns.length])
+
+    const activeCampaign = includedCampaigns[slideIndex]
+    const activeCampaignImage =
+        activeCampaign?.imageUrls?.[0] || activeCampaign?.imageUrl || null
+    const showCollectionControls = includedCampaigns.length > 1
+    const goToPrevious = () =>
+        setSlideIndex((current) =>
+            includedCampaigns.length === 0
+                ? 0
+                : (current - 1 + includedCampaigns.length) %
+                  includedCampaigns.length,
+        )
+    const goToNext = () =>
+        setSlideIndex((current) =>
+            includedCampaigns.length === 0
+                ? 0
+                : (current + 1) % includedCampaigns.length,
+        )
+
     return (
         <div>
             <div
@@ -69,16 +97,38 @@ export default function CampaignPreview({
             </div>
 
             {isCollection ? (
-                <div className="sf-offer-card" style={{ padding: '1rem' }}>
+                <div className="sf-offer-card">
+                    {draft.imageUrl || (draft.imageUrls && draft.imageUrls.length) ? (
+                        <CampaignGallery
+                            images={draft.imageUrls}
+                            imageUrl={draft.imageUrl}
+                            alt={headline}
+                            eager
+                        />
+                    ) : (
+                        <div
+                            style={{
+                                width: '100%',
+                                aspectRatio: '16/9',
+                                background: '#f1f5f9',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: '#94a3b8',
+                                fontWeight: 700,
+                            }}
+                        >
+                            Collection banner
+                        </div>
+                    )}
                     <div className="sf-offer-content">
                         <div className="sf-business-name">{businessName || 'Your business'}</div>
                         <h2 className="sf-offer-headline" style={{ fontSize: '1.3rem' }}>{headline}</h2>
                         <p className="sf-offer-description">
                             {description || 'Your collection description will appear here.'}
                         </p>
-                    </div>
-                    <div style={{ display: 'grid', gap: '0.6rem', marginTop: '0.9rem' }}>
-                        {includedCampaigns.length === 0 ? (
+                    <div style={{ marginTop: '0.9rem' }}>
+                        {includedCampaigns.length === 0 || !activeCampaign ? (
                             <div
                                 style={{
                                     padding: '1rem',
@@ -92,37 +142,166 @@ export default function CampaignPreview({
                                 Select past campaigns to add them to this collection.
                             </div>
                         ) : (
-                            includedCampaigns.map((campaign) => (
+                            <>
                                 <div
-                                    key={campaign.id}
+                                    key={activeCampaign.id}
                                     style={{
-                                        display: 'grid',
-                                        gridTemplateColumns: '70px 1fr',
-                                        gap: '0.6rem',
-                                        alignItems: 'center',
                                         border: '1px solid #e2e8f0',
-                                        borderRadius: '0.6rem',
-                                        padding: '0.5rem',
+                                        borderRadius: '0.75rem',
+                                        overflow: 'hidden',
+                                        background: '#fff',
                                     }}
                                 >
-                                    {campaign.imageUrl ? (
+                                    {activeCampaignImage ? (
                                         <img
-                                            src={campaign.imageUrl}
-                                            alt={campaign.title}
-                                            style={{ width: '70px', height: '52px', objectFit: 'cover', borderRadius: '0.4rem' }}
+                                            src={activeCampaignImage}
+                                            alt={activeCampaign.title}
+                                            style={{
+                                                width: '100%',
+                                                aspectRatio: '16/9',
+                                                objectFit: 'cover',
+                                                display: 'block',
+                                            }}
                                         />
                                     ) : (
-                                        <div style={{ width: '70px', height: '52px', background: '#f1f5f9', borderRadius: '0.4rem' }} />
-                                    )}
-                                    <div style={{ minWidth: 0 }}>
-                                        <div style={{ fontSize: '0.82rem', fontWeight: 800 }}>{campaign.title}</div>
-                                        <div style={{ fontSize: '0.72rem', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                            {campaign.contentType}
+                                        <div
+                                            style={{
+                                                width: '100%',
+                                                aspectRatio: '16/9',
+                                                background: '#f1f5f9',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                                color: '#94a3b8',
+                                                fontSize: '0.75rem',
+                                                fontWeight: 700,
+                                            }}
+                                        >
+                                            No campaign image configured
                                         </div>
+                                    )}
+                                    <div style={{ padding: '0.75rem' }}>
+                                        <div
+                                            style={{
+                                                fontSize: '0.65rem',
+                                                fontWeight: 800,
+                                                color: '#7c3aed',
+                                                textTransform: 'uppercase',
+                                                letterSpacing: '0.04em',
+                                            }}
+                                        >
+                                            {activeCampaign.contentType}
+                                        </div>
+                                        <div
+                                            style={{
+                                                marginTop: '0.2rem',
+                                                fontSize: '0.92rem',
+                                                fontWeight: 800,
+                                                color: '#0f172a',
+                                            }}
+                                        >
+                                            {activeCampaign.title}
+                                        </div>
+                                        {activeCampaign.shortDescription && (
+                                            <p
+                                                style={{
+                                                    margin: '0.3rem 0 0',
+                                                    fontSize: '0.78rem',
+                                                    color: '#64748b',
+                                                    lineHeight: 1.45,
+                                                }}
+                                            >
+                                                {activeCampaign.shortDescription}
+                                            </p>
+                                        )}
                                     </div>
                                 </div>
-                            ))
+
+                                <div
+                                    style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        gap: '0.6rem',
+                                        marginTop: '0.7rem',
+                                    }}
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={goToPrevious}
+                                        disabled={!showCollectionControls}
+                                        aria-label="Previous campaign"
+                                        style={{
+                                            width: 30,
+                                            height: 30,
+                                            borderRadius: '50%',
+                                            border: '1px solid #e2e8f0',
+                                            background: '#fff',
+                                            color: '#334155',
+                                            fontWeight: 900,
+                                            cursor: showCollectionControls ? 'pointer' : 'not-allowed',
+                                            opacity: showCollectionControls ? 1 : 0.35,
+                                        }}
+                                    >
+                                        ‹
+                                    </button>
+                                    <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                                        {includedCampaigns.map((campaign, index) => (
+                                            <button
+                                                key={campaign.id}
+                                                type="button"
+                                                onClick={() => setSlideIndex(index)}
+                                                aria-label={`Show ${campaign.title}`}
+                                                aria-current={index === slideIndex ? 'true' : undefined}
+                                                style={{
+                                                    width: 8,
+                                                    height: 8,
+                                                    padding: 0,
+                                                    borderRadius: '50%',
+                                                    border: 'none',
+                                                    background:
+                                                        index === slideIndex
+                                                            ? '#2563eb'
+                                                            : '#cbd5e1',
+                                                    cursor: 'pointer',
+                                                }}
+                                            />
+                                        ))}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={goToNext}
+                                        disabled={!showCollectionControls}
+                                        aria-label="Next campaign"
+                                        style={{
+                                            width: 30,
+                                            height: 30,
+                                            borderRadius: '50%',
+                                            border: '1px solid #e2e8f0',
+                                            background: '#fff',
+                                            color: '#334155',
+                                            fontWeight: 900,
+                                            cursor: showCollectionControls ? 'pointer' : 'not-allowed',
+                                            opacity: showCollectionControls ? 1 : 0.35,
+                                        }}
+                                    >
+                                        ›
+                                    </button>
+                                </div>
+                                <div
+                                    style={{
+                                        marginTop: '0.35rem',
+                                        textAlign: 'center',
+                                        fontSize: '0.7rem',
+                                        fontWeight: 700,
+                                        color: '#94a3b8',
+                                    }}
+                                >
+                                    {slideIndex + 1} of {includedCampaigns.length}
+                                </div>
+                            </>
                         )}
+                    </div>
                     </div>
                 </div>
             ) : (

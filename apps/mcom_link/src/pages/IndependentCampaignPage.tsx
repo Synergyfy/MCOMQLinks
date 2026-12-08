@@ -63,7 +63,7 @@ export default function IndependentCampaignPage() {
                 <SkipLink />
                 <div className="sf-wrapper">
                     <StorefrontHeader
-                        locationName={header.business?.name ?? 'MCOMLINKS'}
+                        locationName={header.business?.name ?? 'McomQLink'}
                         campaignName={header.name}
                         exposureType="hyperlocal"
                     />
@@ -85,7 +85,7 @@ export default function IndependentCampaignPage() {
             <SkipLink />
             <div className="sf-wrapper">
                 <StorefrontHeader
-                    locationName={header.business?.name ?? 'MCOMLINKS'}
+                    locationName={header.business?.name ?? 'McomQLink'}
                     campaignName={header.name}
                     exposureType="hyperlocal"
                 />

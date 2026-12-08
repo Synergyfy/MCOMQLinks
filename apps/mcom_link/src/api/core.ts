@@ -86,9 +86,59 @@ export interface CampaignLocationDetail {
         status: string
         isActive: boolean
     }
+    rotator?: {
+        id: string
+        name: string
+        slug: string
+        strategy: string
+        status: string
+    } | null
     active: Campaign[]
     pending: Campaign[]
     counts: { active: number; pending: number }
+}
+
+export interface HighStreetSharePayload {
+    link: string
+    placement: string
+    ready: boolean
+    message: string | null
+    publicCode: string | null
+    qrId: string | null
+    qr: {
+        id: string
+        publicCode: string
+        publicUrl: string
+        artworkPath: string
+        artworkPngPath: string
+        status: string
+        scanCount: number
+        lastScanAt: string | null
+    } | null
+}
+
+export interface RotatorPreviewItem {
+    rotatorItemId: string
+    campaignId: string
+    campaignSlug: string
+    businessId: string | null
+    businessName: string
+    businessLogoUrl?: string | null
+    contentType: string
+    title: string
+    description: string
+    category?: string | null
+    duration?: string | null
+    imageUrl?: string | null
+    imageUrls?: string[]
+    externalCouponCode?: string | null
+    planPriority: number | null
+    effectiveWeight: number
+}
+
+export interface RotatorPreviewResult {
+    strategy: string
+    items: RotatorPreviewItem[]
 }
 
 export const coreApi = {
@@ -171,12 +221,6 @@ export const adminApi = {
         update: (id: string, data: Record<string, unknown>) =>
             api.patch<BusinessMe>(`/admin/businesses/${id}`, data),
     },
-    approvals: {
-        list: (status?: string) =>
-            api.get<Array<Record<string, unknown>>>(
-                `/admin/approvals${status ? `?status=${status}` : ''}`,
-            ),
-    },
     campaigns: {
         list: (filters: Record<string, string | undefined> = {}) => {
             const params = new URLSearchParams()
@@ -199,6 +243,15 @@ export const adminApi = {
         locationDetail: (highStreetId: string) =>
             api.get<CampaignLocationDetail>(
                 `/admin/campaigns/locations/${encodeURIComponent(highStreetId)}`,
+            ),
+        highStreetShare: (highStreetId: string) =>
+            api.get<HighStreetSharePayload>(
+                `/admin/campaigns/locations/${encodeURIComponent(highStreetId)}/share`,
+            ),
+        previewHighStreetRotator: (rotatorId: string, count = 12) =>
+            api.post<RotatorPreviewResult>(
+                `/admin/rotators/${encodeURIComponent(rotatorId)}/preview`,
+                { count },
             ),
         bulkApprove: (data: {
             highStreetId: string
@@ -240,34 +293,5 @@ export const adminApi = {
             api.get<{ campaigns: Array<Record<string, unknown>> }>(
                 `/admin/high-streets/${id}/eligible-content`,
             ),
-    },
-    rotators: {
-        get: (id: string) =>
-            api.get<Record<string, unknown>>(`/admin/rotators/${id}`),
-        update: (id: string, data: Record<string, unknown>) =>
-            api.patch(`/admin/rotators/${id}`, data),
-        addItem: (id: string, campaignId: string) =>
-            api.post(`/admin/rotators/${id}/items`, { campaignId }),
-        addItems: (id: string, campaignIds: string[]) =>
-            api.post(`/admin/rotators/${id}/items/bulk`, { campaignIds }),
-        updateItem: (
-            id: string,
-            itemId: string,
-            data: Record<string, unknown>,
-        ) => api.patch(`/admin/rotators/${id}/items/${itemId}`, data),
-        removeItem: (id: string, itemId: string) =>
-            api.delete(`/admin/rotators/${id}/items/${itemId}`),
-        reorderItems: (id: string, items: Array<{ id: string; position: number }>) =>
-            api.post(`/admin/rotators/${id}/items/reorder`, { items }),
-        activate: (id: string) =>
-            api.post(`/admin/rotators/${id}/activate`, {}),
-        pause: (id: string, reason?: string) =>
-            api.post(`/admin/rotators/${id}/pause`, { reason }),
-        resume: (id: string) =>
-            api.post(`/admin/rotators/${id}/resume`, {}),
-        close: (id: string) =>
-            api.post(`/admin/rotators/${id}/close`, {}),
-        preview: (id: string, count = 8) =>
-            api.post(`/admin/rotators/${id}/preview`, { count }),
     },
 }

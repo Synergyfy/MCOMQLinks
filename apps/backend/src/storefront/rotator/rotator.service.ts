@@ -258,9 +258,9 @@ export class RotatorService {
     context: RotatorTrackingContext = {},
   ) {
     const definition = await this.getDefinition(slug);
-    if (!definition) throw new BadRequestException('Rotator not found');
+    if (!definition) throw new BadRequestException('QLink not found');
     const item = definition.items.find((row) => row.id === itemId);
-    if (!item) throw new BadRequestException('Rotator item not found');
+    if (!item) throw new BadRequestException('QLink item not found');
 
     return this.tracking.record({
       eventType: this.normalizeAction(type),
@@ -337,13 +337,18 @@ export class RotatorService {
         highStreet: true,
       },
     });
-    if (!rotator) throw new BadRequestException('Rotator not found');
+    if (!rotator) throw new BadRequestException('QLink not found');
 
     const definition = this.toDefinitionFromRotator(rotator);
     const eligible = this.eligibleItems(definition);
     const strategy = options.strategy ?? definition.rotator?.strategy ?? 'sequential';
     const count = Math.min(Math.max(options.count ?? 8, 1), 25);
-    const results: PublicRotatorItem[] = [];
+    const results: Array<
+      PublicRotatorItem & {
+        planPriority: number | null;
+        effectiveWeight: number;
+      }
+    > = [];
     let pointer = definition.rotator?.pointer ?? 0;
     let lastItemId = definition.rotator?.lastItemId ?? null;
 
@@ -353,7 +358,11 @@ export class RotatorService {
         lastItemId,
       });
       if (!selection) break;
-      results.push(this.toPublicItem(selection.item));
+      results.push({
+        ...this.toPublicItem(selection.item),
+        planPriority: selection.item.planPriority ?? null,
+        effectiveWeight: selection.item.effectiveWeight,
+      });
       pointer = selection.nextPointer;
       lastItemId = selection.nextLastItemId;
     }
@@ -366,7 +375,7 @@ export class RotatorService {
       where: { id: rotatorId },
       include: { highStreet: true },
     });
-    if (!rotator) throw new BadRequestException('Rotator not found');
+    if (!rotator) throw new BadRequestException('QLink not found');
     return this.resolveFallback(this.toDefinitionFromRotator(rotator));
   }
 

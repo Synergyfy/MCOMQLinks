@@ -42,7 +42,7 @@ export interface Offer {
     billingStatus?: 'active' | 'suspended' | 'pending'
     googleMapsLocation?: string
     isActive?: boolean
-    // Phase 2 High Street rotator context.
+    // Phase 2 High Street QLink context.
     highStreetId?: string
     highStreetSlug?: string
     rotatorItemId?: string
@@ -125,15 +125,19 @@ export type PlanTierLevelName = 'STANDARD' | 'PRO' | 'PRO_PLUS'
 
 export interface PlanVariantConfiguration {
     quotas: {
-        /** Total campaigns the business can create. -1 = unlimited. */
-        maxCampaigns?: number;
-        /** High Street rotator frequency weight (1 least – 10 most). */
+        /** High Street campaigns the business can create. -1 = unlimited. */
+        maxHighStreetCampaigns?: number;
+        /** Independent campaigns the business can create. -1 = unlimited. */
+        maxIndependentCampaigns?: number;
+        /** Group campaigns the business can create. -1 = unlimited. */
+        maxGroupCampaigns?: number;
+        /** High Street QLink frequency weight (1 least – 10 most). */
         highStreetPriority?: number;
-        /** Active independent campaigns allowed at the same time. -1 = unlimited. */
-        maxActiveIndependentCampaigns?: number;
         /** Maximum images in a campaign gallery. */
         maxImagesPerCampaign?: number;
         // Legacy keys retained when reading historical configured plans.
+        maxCampaigns?: number;
+        maxActiveIndependentCampaigns?: number;
         maxActiveCampaigns?: number;
         maxImagesPerListing?: number;
         [key: string]: any;

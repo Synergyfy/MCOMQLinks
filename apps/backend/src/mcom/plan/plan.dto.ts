@@ -28,15 +28,19 @@ export enum PlanTier {
 
 export interface PlanVariantConfiguration {
   quotas: {
-    /** Total campaigns the business can create. -1 for unlimited. */
-    maxCampaigns?: number;
-    /** High Street rotator frequency weight, 1 (least) to 10 (most). */
-    highStreetPriority?: number;
-    /** Simultaneously active independent campaigns. -1 for unlimited. */
-    maxActiveIndependentCampaigns?: number;
+    /** High Street campaigns the business can create. -1 for unlimited. */
+    maxHighStreetCampaigns?: number;
+    /** Independent campaigns the business can create. -1 for unlimited. */
+    maxIndependentCampaigns?: number;
+    /** Group campaigns the business can create. -1 for unlimited. */
+    maxGroupCampaigns?: number;
     /** Maximum gallery images on each campaign. */
     maxImagesPerCampaign?: number;
+    /** High Street rotator frequency weight, 1 (least) to 10 (most). */
+    highStreetPriority?: number;
     // Legacy keys retained for reading historical records.
+    maxCampaigns?: number;
+    maxActiveIndependentCampaigns?: number;
     maxActiveCampaigns?: number;
     maxImagesPerListing?: number;
     [key: string]: any;
@@ -70,8 +74,14 @@ export class VariantConfigDto {
 
   @ApiPropertyOptional({
     example: {
-      quotas: { maxActiveCampaigns: 5, maxOffers: 20 },
-      featureFlags: { priorityBoost: true, advancedAnalytics: true },
+      quotas: {
+        maxHighStreetCampaigns: 5,
+        maxIndependentCampaigns: 2,
+        maxGroupCampaigns: 1,
+        maxImagesPerCampaign: 5,
+        highStreetPriority: 5,
+      },
+      featureFlags: { advancedAnalytics: true },
     },
   })
   @IsObject()

@@ -68,10 +68,11 @@ async function seedPlans() {
 
   const configuration = JSON.stringify({
     quotas: {
-      maxCampaigns: 10,
-      highStreetPriority: 5,
-      maxActiveIndependentCampaigns: 3,
+      maxHighStreetCampaigns: 5,
+      maxIndependentCampaigns: 3,
+      maxGroupCampaigns: 1,
       maxImagesPerCampaign: 5,
+      highStreetPriority: 5,
     },
     featureFlags: {},
   });
@@ -89,7 +90,7 @@ async function seedPlans() {
     create: {
       name: 'Hyper-local',
       slug: 'hyper-local',
-      description: 'Get your business into the local High Street rotator.',
+      description: 'Get your business into the local High Street QLink.',
       tagline: 'Start showing your campaigns locally',
       bestFor: 'Independent local businesses',
       isFree: false,
@@ -193,7 +194,7 @@ async function main() {
   const rotator = await prisma.rotator.create({
     data: {
       slug: 'peckham-high-street-rotator',
-      name: 'Peckham High Street Rotator',
+      name: 'Peckham High Street QLink',
       rotatorType: 'HIGH_STREET',
       highStreetId: highStreet.id,
       status: 'active',

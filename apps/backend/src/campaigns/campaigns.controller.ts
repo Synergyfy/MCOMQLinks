@@ -73,6 +73,14 @@ export class AdminCampaignsController {
     return this.campaigns.getHighStreetLocationDetail(highStreetId);
   }
 
+  @Get('locations/:highStreetId/share')
+  highStreetShare(
+    @GetUser() user: AuthenticatedUser,
+    @Param('highStreetId') highStreetId: string,
+  ) {
+    return this.campaigns.getHighStreetShare(user, highStreetId);
+  }
+
   @Post('bulk-approve')
   bulkApprove(
     @GetUser() user: AuthenticatedUser,

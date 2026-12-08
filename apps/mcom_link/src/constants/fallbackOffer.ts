@@ -2,9 +2,9 @@ import type { Offer } from '../types'
 
 export const fallbackOffer: Offer = {
     id: 'fallback-branded',
-    businessName: 'MCOMQ.LINKS',
+    businessName: 'McomQLink',
     headline: '🎉 Discover Local Deals Near You',
-    description: 'Your local high street is full of amazing offers with MCOMQ. Scan again soon to see what\'s new and save money at your favourite shops!',
+    description: 'Your local high street is full of amazing offers with McomQLink. Scan again soon to see what\'s new and save money at your favourite shops!',
     mediaType: 'image',
     imageUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=600&h=400&fit=crop',
     ctaType: 'redirect',

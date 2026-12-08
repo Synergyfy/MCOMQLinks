@@ -20,7 +20,7 @@ function isoDate(daysAgo: number): string {
 }
 
 const BREAKDOWN_LABELS: Record<string, string> = {
-    rotator: 'Rotator',
+    rotator: 'QLink',
     business: 'Business',
     highStreet: 'High Street',
     campaign: 'Campaign',
@@ -113,7 +113,12 @@ export default function AdminAnalyticsPage() {
                     highStreets: map(streets),
                     businesses: rows(businesses).map((row: any) => ({ id: row.id, name: row.name })),
                     campaigns: map(campaigns),
-                    rotators: map(rotators),
+                    rotators: map(rotators).map(
+                        (row: { id: string; name: string }) => ({
+                            ...row,
+                            name: row.name.replace(/rotator/gi, 'QLink'),
+                        }),
+                    ),
                 })
             })
             .catch(() => undefined)
@@ -263,7 +268,7 @@ export default function AdminAnalyticsPage() {
                     <ScopeSelect label="High Street" value={scope.highStreetId} onChange={(highStreetId) => setScope({ ...scope, highStreetId })} options={options.highStreets} />
                     <ScopeSelect label="Business" value={scope.businessId} onChange={(businessId) => setScope({ ...scope, businessId })} options={options.businesses} />
                     <ScopeSelect label="Campaign" value={scope.campaignId} onChange={(campaignId) => setScope({ ...scope, campaignId })} options={options.campaigns} />
-                    <ScopeSelect label="Rotator" value={scope.rotatorId} onChange={(rotatorId) => setScope({ ...scope, rotatorId })} options={options.rotators} />
+                    <ScopeSelect label="QLink" value={scope.rotatorId} onChange={(rotatorId) => setScope({ ...scope, rotatorId })} options={options.rotators} />
                 </div>
             </div>
 

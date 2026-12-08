@@ -186,7 +186,7 @@ export class TrackingService {
   ): Promise<RecordTrackingResult> {
     const context = await this.resolveItemContext(itemId, tx ?? this.prisma);
     if (!context) {
-      throw new BadRequestException('Rotator item not found');
+      throw new BadRequestException('QLink item not found');
     }
     return this.record(
       {

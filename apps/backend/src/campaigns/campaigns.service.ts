@@ -352,7 +352,7 @@ export class CampaignsService {
     if (campaign.placement === CAMPAIGN_PLACEMENT.HIGH_STREET) {
       if (!campaign.highStreet) {
         throw new BadRequestException(
-          'This campaign is not attached to a High Street rotator yet',
+          'This campaign is not attached to a High Street QLink yet',
         );
       }
       const link = `/h/${campaign.highStreet.slug}`;
@@ -405,7 +405,7 @@ export class CampaignsService {
     const highStreet = campaign.highStreet;
     if (!highStreet) {
       throw new BadRequestException(
-        'This campaign is not attached to a High Street rotator yet',
+        'This campaign is not attached to a High Street QLink yet',
       );
     }
     const existing = await this.prisma.qRCode.findFirst({
@@ -461,6 +461,7 @@ export class CampaignsService {
         title: true,
         contentType: true,
         imageUrl: true,
+        imageUrls: true,
         shortDescription: true,
         startDate: true,
         endDate: true,
@@ -677,9 +678,22 @@ export class CampaignsService {
         postcode: true,
         status: true,
         isActive: true,
+        rotators: {
+          where: { rotatorType: ROTATOR_TYPE.HIGH_STREET },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            strategy: true,
+            status: true,
+          },
+        },
       },
     });
     if (!highStreet) throw new NotFoundException('High Street not found');
+    const { rotators, ...highStreetDetails } = highStreet;
 
     const campaigns = await this.prisma.campaign.findMany({
       where: {
@@ -713,11 +727,31 @@ export class CampaignsService {
       );
 
     return {
-      highStreet,
+      highStreet: highStreetDetails,
+      rotator: rotators[0] ?? null,
       active,
       pending,
       counts: { active: active.length, pending: pending.length },
     };
+  }
+
+  async getHighStreetShare(
+    user: AuthenticatedUser,
+    highStreetId: string,
+  ) {
+    const highStreet = await this.prisma.highStreet.findUnique({
+      where: { id: highStreetId },
+      select: { id: true, name: true, slug: true, status: true },
+    });
+    if (!highStreet) throw new NotFoundException('High Street not found');
+
+    const qr = await this.ensureHighStreetQr({ highStreet }, user);
+    return this.campaignSharePayload(
+      { placement: CAMPAIGN_PLACEMENT.HIGH_STREET },
+      `/h/${highStreet.slug}`,
+      qr,
+      true,
+    );
   }
 
   async bulkApproveHighStreetCampaigns(
@@ -854,7 +888,7 @@ export class CampaignsService {
       rotator = await this.prisma.rotator.create({
         data: {
           slug,
-          name: `${highStreet.name} Rotator`,
+          name: `${highStreet.name} QLink`,
           rotatorType: ROTATOR_TYPE.HIGH_STREET,
           highStreetId: highStreet.id,
           status: ROTATOR_STATUS.ACTIVE,
@@ -879,7 +913,7 @@ export class CampaignsService {
         rotator.status === ROTATOR_STATUS.CLOSED
       ) {
         throw new BadRequestException(
-          `The rotator for "${highStreet.name}" is ${rotator.status}. Resume it before approving campaigns.`,
+          `The QLink for "${highStreet.name}" is ${rotator.status}. Resume it before approving campaigns.`,
         );
       }
       rotator = await this.prisma.rotator.update({
@@ -1295,7 +1329,7 @@ export class CampaignsService {
     }
 
     const quotas = await this.plans.getQuotasForBusiness(campaign.businessId);
-    await this.assertIndependentLimitForCampaign(campaign, quotas);
+    await this.assertCampaignAllowanceForCampaign(campaign, quotas);
 
     const now = new Date();
     const scheduled =
@@ -1480,7 +1514,7 @@ export class CampaignsService {
       );
     }
     const quotas = await this.plans.getQuotasForBusiness(campaign.businessId);
-    await this.assertIndependentLimitForCampaign(campaign, quotas);
+    await this.assertCampaignAllowanceForCampaign(campaign, quotas);
     const now = new Date();
     const nextStatus =
       campaign.startDate && campaign.startDate > now
@@ -1857,67 +1891,83 @@ export class CampaignsService {
     }
   }
 
-  private async assertCampaignAllowance(
-    businessId: string,
-    maxCampaigns: number,
-  ) {
-    if (maxCampaigns === -1) return;
-
-    const used = await this.prisma.campaign.count({
-      where: {
-        businessId,
-        status: { not: CAMPAIGN_STATUS.CANCELLED },
-      },
-    });
-    if (used >= maxCampaigns) {
-      throw new ForbiddenException({
-        statusCode: 403,
-        message: `Your plan allows ${maxCampaigns} campaign${maxCampaigns === 1 ? '' : 's'} in total and you have already used ${used}. Upgrade your plan to create more.`,
-        code: 'CAMPAIGN_ALLOWANCE_EXCEEDED',
-        quotaKey: 'maxCampaigns',
-        currentCount: used,
-        limit: maxCampaigns,
-      });
+  private campaignQuotaKey(
+    placement: string,
+  ):
+    | 'maxHighStreetCampaigns'
+    | 'maxIndependentCampaigns'
+    | 'maxGroupCampaigns'
+    | null {
+    switch (placement) {
+      case CAMPAIGN_PLACEMENT.HIGH_STREET:
+        return 'maxHighStreetCampaigns';
+      case CAMPAIGN_PLACEMENT.INDEPENDENT:
+        return 'maxIndependentCampaigns';
+      case CAMPAIGN_PLACEMENT.GROUP:
+        return 'maxGroupCampaigns';
+      default:
+        return null;
     }
   }
 
-  private async assertIndependentCampaignAllowance(
+  private campaignPlacementLabel(placement: string): string {
+    switch (placement) {
+      case CAMPAIGN_PLACEMENT.HIGH_STREET:
+        return 'High Street';
+      case CAMPAIGN_PLACEMENT.INDEPENDENT:
+        return 'independent';
+      case CAMPAIGN_PLACEMENT.GROUP:
+        return 'group';
+      default:
+        return 'campaign';
+    }
+  }
+
+  private async assertCampaignAllowance(
     businessId: string,
+    placement: string,
     limit: number,
     excludeCampaignId?: string,
   ) {
     if (limit === -1) return;
+    const quotaKey = this.campaignQuotaKey(placement);
+    if (!quotaKey) return;
+
     const used = await this.prisma.campaign.count({
       where: {
         businessId,
-        placement: CAMPAIGN_PLACEMENT.INDEPENDENT,
-        status: {
-          in: [CAMPAIGN_STATUS.ACTIVE, CAMPAIGN_STATUS.SCHEDULED],
-        },
+        placement,
+        status: { not: CAMPAIGN_STATUS.CANCELLED },
         ...(excludeCampaignId ? { id: { not: excludeCampaignId } } : {}),
       },
     });
     if (used >= limit) {
+      const label = this.campaignPlacementLabel(placement);
       throw new ForbiddenException({
         statusCode: 403,
-        message: `Your plan allows ${limit} active independent campaign${limit === 1 ? '' : 's'} at a time. Pause or complete one before activating another.`,
-        code: 'INDEPENDENT_CAMPAIGN_ALLOWANCE_EXCEEDED',
-        quotaKey: 'maxActiveIndependentCampaigns',
+        message: `Your plan allows ${limit} ${label} campaign${limit === 1 ? '' : 's'} and you have already created ${used}. Cancel one or upgrade your plan to create another.`,
+        code: 'CAMPAIGN_ALLOWANCE_EXCEEDED',
+        quotaKey,
         currentCount: used,
         limit,
       });
     }
   }
 
-  private async assertIndependentLimitForCampaign(
+  private async assertCampaignAllowanceForCampaign(
     campaign: { id: string; businessId: string; placement: string },
-    quotas: { maxActiveIndependentCampaigns: number },
+    quotas: {
+      maxHighStreetCampaigns: number;
+      maxIndependentCampaigns: number;
+      maxGroupCampaigns: number;
+    },
   ) {
-    if (campaign.placement !== CAMPAIGN_PLACEMENT.INDEPENDENT) return;
-    if (quotas.maxActiveIndependentCampaigns === -1) return;
-    await this.assertIndependentCampaignAllowance(
+    const quotaKey = this.campaignQuotaKey(campaign.placement);
+    if (!quotaKey) return;
+    await this.assertCampaignAllowance(
       campaign.businessId,
-      quotas.maxActiveIndependentCampaigns,
+      campaign.placement,
+      quotas[quotaKey],
       campaign.id,
     );
   }
@@ -1960,7 +2010,6 @@ export class CampaignsService {
     await this.assertBusinessHasActivePlan(businessId);
 
     const quotas = await this.plans.getQuotasForBusiness(businessId);
-    await this.assertCampaignAllowance(businessId, quotas.maxCampaigns);
 
     // A collection is a curated list of existing campaigns and always lives
     // independently. Any other campaign type may also be independent: it is
@@ -1971,6 +2020,14 @@ export class CampaignsService {
     const placement = isCollection
       ? CAMPAIGN_PLACEMENT.INDEPENDENT
       : dto.placement;
+    const quotaKey = this.campaignQuotaKey(placement);
+    if (quotaKey) {
+      await this.assertCampaignAllowance(
+        businessId,
+        placement,
+        quotas[quotaKey],
+      );
+    }
     if (
       placement === CAMPAIGN_PLACEMENT.HIGH_STREET &&
       !business.highStreetId
@@ -2296,7 +2353,7 @@ export class CampaignsService {
     }
     if (highStreet.status === 'paused' || highStreet.status === 'closed') {
       throw new BadRequestException(
-        `The High Street "${highStreet.name}" is ${highStreet.status}. Activate it from High Street Rotators before approving this campaign.`,
+        `The High Street "${highStreet.name}" is ${highStreet.status}. Activate it from High Street QLinks before approving this campaign.`,
       );
     }
 
@@ -2329,7 +2386,7 @@ export class CampaignsService {
       rotator = await this.prisma.rotator.create({
         data: {
           slug,
-          name: `${highStreet.name} Rotator`,
+          name: `${highStreet.name} QLink`,
           rotatorType: ROTATOR_TYPE.HIGH_STREET,
           highStreetId: highStreet.id,
           status: ROTATOR_STATUS.ACTIVE,
@@ -2355,7 +2412,7 @@ export class CampaignsService {
         rotator.status === ROTATOR_STATUS.CLOSED
       ) {
         throw new BadRequestException(
-          `The High Street rotator for "${highStreet.name}" is ${rotator.status}. Resume it from High Street Rotators before approving this campaign.`,
+          `The High Street QLink for "${highStreet.name}" is ${rotator.status}. Resume it from High Street QLinks before approving this campaign.`,
         );
       }
       const previousRotatorStatus = rotator.status;

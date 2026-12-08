@@ -110,7 +110,7 @@ const PricingPage: React.FC = () => {
         {/* Navbar */}
         <nav className={`navbar ${isMenuOpen ? 'menu-active' : ''}`} id="navbar">
           <div className="logo" onClick={() => window.location.href = '/'}>
-            MCOMQ<span>.LINKS</span>
+            McomQ<span>Link</span>
           </div>
 
           <div className={`nav-links ${isMenuOpen ? 'open' : ''}`}>
@@ -262,7 +262,7 @@ const PricingPage: React.FC = () => {
                     // Features & Limitations resolution
                     const features = (variant?.features && variant.features.length > 0)
                         ? variant.features
-                        : (plan.features && plan.features.length > 0 ? plan.features : ['Storefront listing on MCOMQLinks']);
+                        : (plan.features && plan.features.length > 0 ? plan.features : ['Storefront listing on McomQLink']);
                     
                     const limitations = (variant?.limitations && variant.limitations.length > 0)
                         ? variant.limitations
@@ -388,14 +388,14 @@ const PricingPage: React.FC = () => {
             </h2>
             <div className="trust-grid">
                 <div className="trust-card">
-                    <p>Customers can instantly recognise MCOMQLinks for a safe and consistent experience.</p>
+                    <p>Customers can instantly recognise McomQLink for a safe and consistent experience.</p>
                 </div>
                 <div className="trust-card">
                     <p>Works day or night, connecting physical and digital experiences seamlessly.</p>
                 </div>
             </div>
             <div className="quote-box">
-                “You can Q anything with an MCOMQLink”
+                “You can Q anything with an McomQLink”
             </div>
         </section>
 
@@ -406,7 +406,7 @@ const PricingPage: React.FC = () => {
                 <h3>Already an MCOM Business Member?</h3>
                 <p>Platinum Pro and Platinum Pro+ members may already have access included.</p>
                 <div className="important-note">
-                    <strong>Important:</strong> Bronze, Silver, and Gold members must still purchase a plan above. Membership is separate from MCOMQLinks access.
+                    <strong>Important:</strong> Bronze, Silver, and Gold members must still purchase a plan above. Membership is separate from McomQLink access.
                 </div>
                 <button className="btn-ghost" style={{ marginTop: '1.5rem' }}>View Membership Options</button>
             </div>
@@ -502,7 +502,7 @@ const PricingPage: React.FC = () => {
         <footer className="footer">
           <div className="footer-grid">
             <div>
-              <div className="logo">MCOMQ<span>.LINKS</span></div>
+              <div className="logo">McomQ<span>Link</span></div>
               <p style={{ color: 'var(--text-muted)', marginTop: '1.5rem', maxWidth: '300px', lineHeight: '1.7', fontSize: '0.9rem' }}>
                 Revitalizing local commerce with automated, sequential digital billboard technology for National, Nearby, and Hyperlocal Mcom Promo Expos.
               </p>
@@ -533,7 +533,7 @@ const PricingPage: React.FC = () => {
             </div>
           </div>
           <div className="footer-bottom">
-            &copy; 2026 McomQlinks. All rights reserved. Built for the future of commerce.
+            &copy; 2026 McomQLink. All rights reserved. Built for the future of commerce.
           </div>
         </footer>
       </div>

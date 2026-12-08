@@ -50,8 +50,6 @@ import AdminCampaignFormPage from './pages/admin/AdminCampaignFormPage.tsx'
 import AdminAnalyticsPage from './pages/admin/AdminAnalyticsPage.tsx'
 import BusinessesPage from './pages/admin/BusinessesPage.tsx'
 import AdminBusinessDetailPage from './pages/admin/AdminBusinessDetailPage.tsx'
-import ApprovalsPage from './pages/admin/ApprovalsPage.tsx'
-import RotatorManager from './pages/admin/RotatorManager.tsx'
 import PlanConfig from './pages/admin/PlanConfig.tsx'
 import AdminCustomersPage from './pages/admin/AdminCustomersPage.tsx'
 import PromoPricingPage from './pages/PromoPricingPage.tsx'
@@ -102,11 +100,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/admin" element={<ProtectedRoute roles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} />
           <Route path="/admin/businesses" element={<ProtectedRoute roles={['ADMIN']}><BusinessesPage /></ProtectedRoute>} />
           <Route path="/admin/businesses/:id" element={<ProtectedRoute roles={['ADMIN']}><AdminBusinessDetailPage /></ProtectedRoute>} />
-          <Route path="/admin/approvals" element={<ProtectedRoute roles={['ADMIN']}><ApprovalsPage /></ProtectedRoute>} />
           <Route path="/admin/campaigns" element={<ProtectedRoute roles={['ADMIN']}><AdminCampaignsPage /></ProtectedRoute>} />
           <Route path="/admin/campaigns/new" element={<ProtectedRoute roles={['ADMIN']}><AdminCampaignFormPage /></ProtectedRoute>} />
           <Route path="/admin/analytics" element={<ProtectedRoute roles={['ADMIN']}><AdminAnalyticsPage /></ProtectedRoute>} />
-          <Route path="/admin/rotators" element={<ProtectedRoute roles={['ADMIN']}><RotatorManager /></ProtectedRoute>} />
           <Route path="/admin/plans" element={<ProtectedRoute roles={['ADMIN']}><PlanConfig /></ProtectedRoute>} />
           <Route path="/admin/customers" element={<ProtectedRoute roles={['ADMIN']}><AdminCustomersPage /></ProtectedRoute>} />
 

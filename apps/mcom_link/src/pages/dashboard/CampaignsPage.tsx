@@ -24,6 +24,18 @@ interface CampaignShareData {
     } | null
 }
 
+type CampaignTab = 'HIGH_STREET' | 'INDEPENDENT' | 'GROUP'
+
+const CAMPAIGN_TABS: Array<{
+    id: CampaignTab
+    label: string
+    locked?: boolean
+}> = [
+    { id: 'HIGH_STREET', label: 'High Street' },
+    { id: 'INDEPENDENT', label: 'Independent' },
+    { id: 'GROUP', label: 'Groups', locked: true },
+]
+
 export default function CampaignsPage() {
     const {
         quotas,
@@ -33,6 +45,7 @@ export default function CampaignsPage() {
         ready: membershipReady,
     } = useMembership()
     const [campaigns, setCampaigns] = useState<Campaign[]>([])
+    const [activeTab, setActiveTab] = useState<CampaignTab>('HIGH_STREET')
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
@@ -58,53 +71,126 @@ export default function CampaignsPage() {
         void load()
     }, [])
 
-    const stats = useMemo(
-        () => ({
-            pending: campaigns.filter(
-                (row) => row.status === 'pending',
-            ).length,
-            active: campaigns.filter((row) => row.status === 'active').length,
-            independent: campaigns.filter(
-                (row) => row.placement === 'INDEPENDENT',
-            ).length,
-        }),
-        [campaigns],
+    const visibleCampaigns = useMemo(
+        () =>
+            activeTab === 'GROUP'
+                ? []
+                : campaigns.filter(
+                      (row) => row.placement === activeTab,
+                  ),
+        [campaigns, activeTab],
     )
 
-    const allowance = useMemo(() => {
-        // Match the backend: cancelled campaigns do not consume the allowance.
-        const used = campaigns.filter((row) => row.status !== 'cancelled').length
-        const configured = quotas.maxCampaigns
-        const unlimited = configured === -1
-        const max =
-            typeof configured === 'number' && configured >= 0
-                ? configured
-                : null
-        const remaining =
-            max === null ? null : Math.max(0, max - used)
+    const tabCounts = useMemo(() => {
+        const counts: Record<CampaignTab, number> = {
+            HIGH_STREET: 0,
+            INDEPENDENT: 0,
+            GROUP: 0,
+        }
+        campaigns.forEach((row) => {
+            if (counts[row.placement as CampaignTab] !== undefined) {
+                counts[row.placement as CampaignTab] += 1
+            }
+        })
+        return counts
+    }, [campaigns])
+
+    const stats = useMemo(
+        () => ({
+            total: visibleCampaigns.length,
+            pending: visibleCampaigns.filter(
+                (row) => row.status === 'pending',
+            ).length,
+            active: visibleCampaigns.filter(
+                (row) => row.status === 'active',
+            ).length,
+        }),
+        [visibleCampaigns],
+    )
+
+    const allowances = useMemo(() => {
+        // Match the backend: cancelled campaigns do not consume a placement's
+        // allowance, and each placement has its own independent quota.
+        const usedByPlacement: Record<string, number> = {
+            HIGH_STREET: 0,
+            INDEPENDENT: 0,
+            GROUP: 0,
+        }
+        campaigns.forEach((row) => {
+            if (row.status === 'cancelled') return
+            if (usedByPlacement[row.placement] !== undefined) {
+                usedByPlacement[row.placement] += 1
+            }
+        })
+
+        const rows = [
+            {
+                placement: 'HIGH_STREET',
+                label: 'High Street',
+                quotaKey: 'maxHighStreetCampaigns',
+                color: '#2563eb',
+            },
+            {
+                placement: 'INDEPENDENT',
+                label: 'Independent',
+                quotaKey: 'maxIndependentCampaigns',
+                color: '#8b5cf6',
+            },
+            {
+                placement: 'GROUP',
+                label: 'Group',
+                quotaKey: 'maxGroupCampaigns',
+                color: '#0ea5e9',
+            },
+        ].map((row) => {
+            const configured = quotas[row.quotaKey]
+            const unlimited = configured === -1
+            const max =
+                typeof configured === 'number' && configured >= 0
+                    ? configured
+                    : null
+            const used = usedByPlacement[row.placement] ?? 0
+            const remaining = max === null ? null : Math.max(0, max - used)
+            return {
+                ...row,
+                used,
+                max,
+                unlimited,
+                remaining,
+                available: unlimited || max === null || used < max,
+            }
+        })
+
+        // Group campaigns are not creatable yet, so only High Street and
+        // Independent decide whether the "New campaign" button is enabled.
+        const creatableRows = rows.filter((row) => row.placement !== 'GROUP')
         // Until the membership lookup settles, do not briefly lock the button.
         const planActive =
             !membershipReady || membershipLoading
                 ? true
                 : membershipActive && !membershipExpired
         return {
-            used,
-            max,
-            unlimited,
-            remaining,
-            hasLimit: max !== null && !unlimited,
+            rows,
             planActive,
             canCreate:
-                planActive && (max === null || unlimited || used < max),
+                planActive && creatableRows.some((row) => row.available),
         }
     }, [
         campaigns,
-        quotas.maxCampaigns,
+        quotas.maxHighStreetCampaigns,
+        quotas.maxIndependentCampaigns,
+        quotas.maxGroupCampaigns,
         membershipActive,
         membershipExpired,
         membershipLoading,
         membershipReady,
     ])
+
+    const activeAllowance = allowances.rows.find(
+        (row) => row.placement === activeTab,
+    )
+    const canCreateActive =
+        allowances.planActive && Boolean(activeAllowance?.available)
 
     const cancelCampaign = async (campaign: Campaign) => {
         if (!window.confirm(`Cancel "${campaign.name}"?`)) return
@@ -131,7 +217,7 @@ export default function CampaignsPage() {
         await navigator.clipboard.writeText(publicLink(campaign))
         setNotice(
             campaign.placement === 'HIGH_STREET'
-                ? 'High Street rotator link copied.'
+                ? 'High Street QLink copied.'
                 : 'Independent campaign link copied.',
         )
     }
@@ -168,6 +254,70 @@ export default function CampaignsPage() {
 
     return (
         <DashboardLayout title="Campaigns">
+            <div
+                role="tablist"
+                aria-label="Campaign placement"
+                style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1rem' }}
+            >
+                {CAMPAIGN_TABS.map((tab) => {
+                    const selected = activeTab === tab.id
+                    const locked = Boolean(tab.locked)
+                    return (
+                        <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={selected}
+                            aria-disabled={locked}
+                            title={locked ? 'Group campaigns are coming soon' : undefined}
+                            onClick={() => {
+                                if (!locked) setActiveTab(tab.id)
+                            }}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.45rem',
+                                padding: '0.6rem 1.25rem',
+                                borderRadius: '0.75rem',
+                                border: selected
+                                    ? '1px solid #2563eb'
+                                    : '1px solid #e2e8f0',
+                                background: selected ? '#2563eb' : '#fff',
+                                color: selected
+                                    ? '#fff'
+                                    : locked
+                                      ? '#94a3b8'
+                                      : '#334155',
+                                fontWeight: 800,
+                                fontSize: '0.85rem',
+                                cursor: locked ? 'not-allowed' : 'pointer',
+                                opacity: locked ? 0.65 : 1,
+                            }}
+                        >
+                            <span>{tab.label}</span>
+                            {locked ? (
+                                <span aria-hidden="true">🔒</span>
+                            ) : (
+                                <span
+                                    style={{
+                                        fontSize: '0.7rem',
+                                        fontWeight: 800,
+                                        padding: '0.1rem 0.45rem',
+                                        borderRadius: '999px',
+                                        background: selected
+                                            ? 'rgba(255,255,255,0.18)'
+                                            : '#f1f5f9',
+                                        color: selected ? '#fff' : '#64748b',
+                                    }}
+                                >
+                                    {tabCounts[tab.id]}
+                                </span>
+                            )}
+                        </button>
+                    )
+                })}
+            </div>
+
             <div className="db-card" style={{ marginBottom: '1.25rem' }}>
                 <div
                     style={{
@@ -184,18 +334,18 @@ export default function CampaignsPage() {
                         </h2>
                         <p style={{ margin: '0.4rem 0 0', color: '#64748b', fontSize: '0.85rem', lineHeight: 1.6 }}>
                             Create product, service, coupon, offer or collection campaigns. High
-                            Street campaigns are published immediately into the High Street rotator.
+                            Street campaigns are published immediately into the High Street QLink.
                             Independent campaigns are reviewed by admin, then you manage their own
                             public link and trackable QR code.
                         </p>
                     </div>
-                    {allowance.canCreate ? (
+                    {canCreateActive ? (
                         <Link
-                            to="/dashboard/campaigns/new"
+                            to={`/dashboard/campaigns/new?placement=${activeTab}`}
                             className="db-btn db-btn-primary db-btn-sm"
                             style={{ alignSelf: 'flex-start', textDecoration: 'none' }}
                         >
-                            + New campaign
+                            + New {activeAllowance?.label} campaign
                         </Link>
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.4rem' }}>
@@ -204,14 +354,14 @@ export default function CampaignsPage() {
                                 className="db-btn db-btn-primary db-btn-sm"
                                 disabled
                                 title={
-                                    allowance.planActive
-                                        ? `Your plan allows ${allowance.max} campaigns and you have used all of them.`
+                                    allowances.planActive
+                                        ? `Your plan has no ${activeAllowance?.label ?? 'campaign'} allowance left.`
                                         : 'Your plan has expired. Renew it to create campaigns.'
                                 }
                                 style={{ opacity: 0.55, cursor: 'not-allowed', alignSelf: 'flex-start' }}
                             >
-                                {allowance.planActive
-                                    ? '🔒 Campaign limit reached'
+                                {allowances.planActive
+                                    ? `🔒 ${activeAllowance?.label ?? 'Campaign'} limit reached`
                                     : '🔒 Plan expired — renew to create'}
                             </button>
                             <Link
@@ -226,70 +376,80 @@ export default function CampaignsPage() {
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '1rem' }}>
                     <span className="db-badge db-badge-pending">{stats.pending} pending</span>
                     <span className="db-badge db-badge-approved">{stats.active} active</span>
-                    <span className="db-badge db-badge-draft">{stats.independent} independent</span>
+                    <span className="db-badge db-badge-draft">{stats.total} total</span>
                 </div>
 
-                {(allowance.max !== null || allowance.unlimited) && (
-                    <div
-                        style={{
-                            marginTop: '1rem',
-                            padding: '0.85rem 1rem',
-                            borderRadius: '0.85rem',
-                            border: allowance.canCreate ? '1px solid #dbeafe' : '1px solid #fecaca',
-                            background: allowance.canCreate ? '#eff6ff' : '#fef2f2',
-                        }}
-                    >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'baseline', flexWrap: 'wrap' }}>
-                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: allowance.canCreate ? '#1e40af' : '#991b1b' }}>
-                                Campaign allowance
-                            </div>
-                            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: allowance.canCreate ? '#1d4ed8' : '#b91c1c' }}>
-                                {allowance.unlimited
-                                    ? `${allowance.used} created · Unlimited`
-                                    : allowance.used > (allowance.max ?? 0)
-                                      ? `${allowance.used} of ${allowance.max} used · ${allowance.used - (allowance.max ?? 0)} over limit`
-                                      : allowance.remaining && allowance.remaining > 0
-                                        ? `${allowance.used} of ${allowance.max} used · ${allowance.remaining} left`
-                                        : `${allowance.used} of ${allowance.max} used · Limit reached`}
-                            </div>
-                        </div>
-
-                        {!allowance.unlimited && allowance.max && allowance.max > 0 && (
-                            <div
-                                role="progressbar"
-                                aria-valuemin={0}
-                                aria-valuemax={allowance.max}
-                                aria-valuenow={Math.min(allowance.used, allowance.max)}
-                                aria-label="Campaign allowance used"
-                                style={{
-                                    marginTop: '0.55rem',
-                                    height: 8,
-                                    borderRadius: 999,
-                                    background: allowance.canCreate ? '#dbeafe' : '#fee2e2',
-                                    overflow: 'hidden',
-                                }}
-                            >
-                                <div
-                                    style={{
-                                        width: `${Math.min(100, (allowance.used / allowance.max) * 100)}%`,
-                                        height: '100%',
-                                        borderRadius: 999,
-                                        background: allowance.canCreate ? '#2563eb' : '#dc2626',
-                                        transition: 'width 0.25s ease',
-                                    }}
-                                />
-                            </div>
-                        )}
-
-                        {!allowance.canCreate && (
-                            <p style={{ margin: '0.55rem 0 0', fontSize: '0.76rem', color: '#991b1b', lineHeight: 1.5 }}>
-                                {allowance.planActive
-                                    ? 'You have used every campaign allowed on your current plan. Cancel a campaign or upgrade your plan to create another one.'
-                                    : 'Your plan has expired, so campaign creation is locked and your campaigns are hidden from public links and the High Street rotator. Renew your plan to continue.'}
-                            </p>
-                        )}
+                <div
+                    style={{
+                        marginTop: '1rem',
+                        padding: '0.85rem 1rem',
+                        borderRadius: '0.85rem',
+                        border: canCreateActive ? '1px solid #dbeafe' : '1px solid #fecaca',
+                        background: canCreateActive ? '#eff6ff' : '#fef2f2',
+                    }}
+                >
+                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: canCreateActive ? '#1e40af' : '#991b1b', marginBottom: '0.65rem' }}>
+                        {activeAllowance?.label ?? 'Campaign'} allowance
                     </div>
-                )}
+                    {activeAllowance && (() => {
+                        const row = activeAllowance
+                        const detail = row.unlimited
+                            ? `${row.used} created · Unlimited`
+                            : row.max === null
+                              ? `${row.used} created`
+                              : row.used > row.max
+                                ? `${row.used} of ${row.max} used · over limit`
+                                : row.remaining && row.remaining > 0
+                                  ? `${row.used} of ${row.max} used · ${row.remaining} left`
+                                  : `${row.used} of ${row.max} used · limit reached`
+                        return (
+                            <div>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'baseline' }}>
+                                    <span style={{ fontSize: '0.8rem', fontWeight: 800, color: row.available ? '#1e40af' : '#991b1b' }}>
+                                        {row.label} campaigns
+                                    </span>
+                                    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: row.available ? '#1d4ed8' : '#b91c1c' }}>
+                                        {detail}
+                                    </span>
+                                </div>
+                                {!row.unlimited && row.max !== null && row.max > 0 && (
+                                    <div
+                                        role="progressbar"
+                                        aria-valuemin={0}
+                                        aria-valuemax={row.max}
+                                        aria-valuenow={Math.min(row.used, row.max)}
+                                        aria-label={`${row.label} campaign allowance used`}
+                                        style={{
+                                            marginTop: '0.4rem',
+                                            height: 8,
+                                            borderRadius: 999,
+                                            background: row.available ? '#dbeafe' : '#fee2e2',
+                                            overflow: 'hidden',
+                                        }}
+                                    >
+                                        <div
+                                            style={{
+                                                width: `${Math.min(100, (row.used / row.max) * 100)}%`,
+                                                height: '100%',
+                                                borderRadius: 999,
+                                                background: row.available ? row.color : '#dc2626',
+                                                transition: 'width 0.25s ease',
+                                            }}
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        )
+                    })()}
+
+                    {!canCreateActive && (
+                        <p style={{ margin: '0.7rem 0 0', fontSize: '0.76rem', color: '#991b1b', lineHeight: 1.5 }}>
+                            {allowances.planActive
+                                ? `You have used all ${activeAllowance?.label ?? ''} campaign allowance on your current plan. Cancel a campaign or upgrade your plan to create another one.`
+                                : 'Your plan has expired, so campaign creation is locked and your campaigns are hidden from public links and the High Street QLink. Renew your plan to continue.'}
+                        </p>
+                    )}
+                </div>
             </div>
 
             {error && (
@@ -307,22 +467,38 @@ export default function CampaignsPage() {
                 <div className="db-card" style={{ textAlign: 'center', color: '#64748b' }}>
                     Loading campaigns…
                 </div>
-            ) : campaigns.length === 0 ? (
+            ) : visibleCampaigns.length === 0 ? (
                 <div className="db-card" style={{ textAlign: 'center', padding: '3rem 2rem' }}>
-                    <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>📣</div>
-                    <h3 style={{ margin: '0 0 0.5rem' }}>No campaigns yet</h3>
+                    <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>
+                        {activeTab === 'HIGH_STREET'
+                            ? '🏬'
+                            : activeTab === 'INDEPENDENT'
+                              ? '📣'
+                              : '🔒'}
+                    </div>
+                    <h3 style={{ margin: '0 0 0.5rem' }}>
+                        {activeTab === 'HIGH_STREET'
+                            ? 'No High Street campaigns yet'
+                            : activeTab === 'INDEPENDENT'
+                              ? 'No independent campaigns yet'
+                              : 'Group campaigns are locked'}
+                    </h3>
                     <p style={{ color: '#64748b', marginBottom: '1.5rem' }}>
-                        Create a product, service, coupon or offer campaign in a few steps.
+                        {activeTab === 'HIGH_STREET'
+                            ? 'Create a High Street campaign to publish it into your High Street QLink.'
+                            : activeTab === 'INDEPENDENT'
+                              ? 'Create an independent campaign, submit it for admin review, then share its own link and QR code.'
+                              : 'Group campaigns are coming soon and will be unlocked in a future update.'}
                     </p>
-                    {allowance.canCreate ? (
+                    {activeTab !== 'GROUP' && canCreateActive ? (
                         <Link
-                            to="/dashboard/campaigns/new"
+                            to={`/dashboard/campaigns/new?placement=${activeTab}`}
                             className="db-btn db-btn-primary"
                             style={{ textDecoration: 'none' }}
                         >
-                            Create campaign
+                            Create {activeAllowance?.label} campaign
                         </Link>
-                    ) : (
+                    ) : activeTab !== 'GROUP' ? (
                         <div style={{ display: 'grid', gap: '0.5rem', justifyItems: 'center' }}>
                             <button className="db-btn db-btn-primary" disabled style={{ opacity: 0.55, cursor: 'not-allowed' }}>
                                 🔒 Campaign limit reached
@@ -331,11 +507,11 @@ export default function CampaignsPage() {
                                 Upgrade plan →
                             </Link>
                         </div>
-                    )}
+                    ) : null}
                 </div>
             ) : (
                 <div style={{ display: 'grid', gap: '1rem' }}>
-                    {campaigns.map((campaign) => (
+                    {visibleCampaigns.map((campaign) => (
                         <div key={campaign.id} className="db-card">
                             <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
                                 <div style={{ flex: '1 1 340px', minWidth: 0 }}>
@@ -400,7 +576,7 @@ export default function CampaignsPage() {
                                                 onClick={() => void copyPublicLink(campaign)}
                                             >
                                                 {campaign.placement === 'HIGH_STREET'
-                                                    ? 'Copy rotator link'
+                                                    ? 'Copy QLink'
                                                     : 'Copy link'}
                                             </button>
                                             <button
@@ -456,7 +632,7 @@ export default function CampaignsPage() {
                                 </h2>
                                 <p style={{ margin: '0.2rem 0 0', color: '#64748b', fontSize: '0.78rem' }}>
                                     {shareCampaign.placement === 'HIGH_STREET'
-                                        ? 'This code opens the High Street rotator that includes your campaign.'
+                                        ? 'This code opens the High Street QLink that includes your campaign.'
                                         : 'This code opens your independent campaign.'}
                                 </p>
                             </div>
@@ -499,7 +675,7 @@ export default function CampaignsPage() {
                                     <div style={{ fontSize: '0.82rem', color: '#475569' }}>
                                         <div style={{ fontWeight: 700, marginBottom: '0.2rem' }}>
                                             {shareCampaign.placement === 'HIGH_STREET'
-                                                ? 'High Street rotator link'
+                                                ? 'High Street QLink link'
                                                 : 'Campaign link'}
                                         </div>
                                         <div style={{ wordBreak: 'break-all', fontFamily: 'monospace', fontSize: '0.76rem' }}>
@@ -527,7 +703,7 @@ export default function CampaignsPage() {
                                                     .then(() =>
                                                         setNotice(
                                                             shareCampaign.placement === 'HIGH_STREET'
-                                                                ? 'High Street rotator link copied.'
+                                                                ? 'High Street QLink copied.'
                                                                 : 'Independent campaign link copied.',
                                                         ),
                                                     )

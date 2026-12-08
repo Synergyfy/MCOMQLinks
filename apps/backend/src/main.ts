@@ -154,7 +154,7 @@ export function configureApp(app: INestApplication) {
   const config = new DocumentBuilder()
     .setTitle('MCOMLINKS API')
     .setDescription(
-      'The MCOMLINKS Backend API for Rotator and Management Platform',
+      'The McomQLink Backend API for QLink and Management Platform',
     )
     .setVersion('1.0')
     .addBearerAuth()

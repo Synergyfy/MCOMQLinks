@@ -65,19 +65,19 @@ export class QuotaGuard implements CanActivate {
         select: { id: true },
       });
 
-      const currentOffersCount = profile
-        ? await this.prisma.promotionalItem.count({
+      const currentCampaignCount = profile
+        ? await this.prisma.campaign.count({
             where: { businessId: profile.id },
           })
         : 0;
 
-      if (currentOffersCount >= limit) {
+      if (currentCampaignCount >= limit) {
         throw new ForbiddenException({
           statusCode: HttpStatus.FORBIDDEN,
-          message: `Offer limit reached for your plan (${currentOffersCount}/${limit}). Upgrade your plan to publish more offers.`,
+          message: `Campaign limit reached for your plan (${currentCampaignCount}/${limit}). Upgrade your plan to publish more campaigns.`,
           code: 'QUOTA_EXCEEDED',
           quotaKey: 'maxOffers',
-          currentCount: currentOffersCount,
+          currentCount: currentCampaignCount,
           limit,
         });
       }

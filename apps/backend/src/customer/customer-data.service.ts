@@ -38,25 +38,11 @@ export class CustomerDataService {
       select: { email: true, name: true, createdAt: true },
     });
 
-    const [consents, saved, businessFollows, groupFollows, redemptions, events] =
+    const [consents, businessFollows, groupFollows, events] =
       await Promise.all([
         this.prisma.customerConsent.findMany({
           where: { customerId: profile.id },
           orderBy: { createdAt: 'asc' },
-        }),
-        this.prisma.savedOffer.findMany({
-          where: { customerId: profile.id },
-          orderBy: { createdAt: 'asc' },
-          include: {
-            promotionalItem: {
-              select: {
-                id: true,
-                title: true,
-                shortDescription: true,
-                itemType: true,
-              },
-            },
-          },
         }),
         this.prisma.customerBusinessFollow.findMany({
           where: { customerId: profile.id },
@@ -68,10 +54,6 @@ export class CustomerDataService {
           orderBy: { createdAt: 'asc' },
           include: { group: { select: { id: true, name: true } } },
         }),
-        this.prisma.couponRedemption.findMany({
-          where: { customerId: profile.id },
-          orderBy: { redeemedAt: 'asc' },
-        }),
         this.prisma.trackingEvent.findMany({
           where: { customerId: profile.id },
           orderBy: { occurredAt: 'asc' },
@@ -79,7 +61,6 @@ export class CustomerDataService {
             id: true,
             eventType: true,
             occurredAt: true,
-            promotionalItemId: true,
             businessId: true,
             qrCodeId: true,
             campaignId: true,
@@ -115,15 +96,6 @@ export class CustomerDataService {
         source: row.source,
         createdAt: row.createdAt,
       })),
-      savedOffers: saved.map((row) => ({
-        savedAt: row.createdAt,
-        offer: {
-          id: row.promotionalItem.id,
-          title: row.promotionalItem.title,
-          description: row.promotionalItem.shortDescription,
-          itemType: row.promotionalItem.itemType,
-        },
-      })),
       follows: {
         businesses: businessFollows.map((row) => ({
           followedAt: row.createdAt,
@@ -134,16 +106,6 @@ export class CustomerDataService {
           group: row.group,
         })),
       },
-      redemptions: redemptions.map((row) => ({
-        id: row.id,
-        couponId: row.couponId,
-        promotionalItemId: row.promotionalItemId,
-        code: row.code,
-        status: row.status,
-        source: row.source,
-        redeemedAt: row.redeemedAt,
-        voidedAt: row.voidedAt,
-      })),
       // Deliberately excludes ipHash, userAgentHash and internal metadata.
       activity: events,
     };
@@ -196,13 +158,8 @@ export class CustomerDataService {
         where: { customerId },
         data: { customerId: null },
       });
-      await tx.couponRedemption.updateMany({
-        where: { customerId },
-        data: { customerId: null, metadata: null },
-      });
-
-      // Cascades SavedOffer, CustomerConsent, follows, CustomerProfile and
-      // notifications through the user relation.
+      // Cascades consents, follows, CustomerProfile and notifications through
+      // the user relation.
       await tx.user.delete({ where: { id: userId } });
     });
 

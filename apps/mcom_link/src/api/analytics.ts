@@ -11,10 +11,8 @@ export interface AnalyticsFilters {
     businessId?: string;
     groupId?: string;
     campaignId?: string;
-    brandId?: string;
     rotatorId?: string;
     qrCodeId?: string;
-    promotionalItemId?: string;
     dimension?: string;
     interval?: string;
 }
@@ -26,10 +24,7 @@ export interface AnalyticsOverview {
     impressions: number;
     views: number;
     clicks: number;
-    saves: number;
     leads: number;
-    redemptions: number;
-    couponRedemptions: number;
     conversions: number;
     conversionValueCents: number;
     uniqueSessions: number;
@@ -46,6 +41,28 @@ export interface AnalyticsFunnel {
     definitions: Record<string, string>;
 }
 
+export interface AnalyticsTimeseriesPoint {
+    date: string;
+    impressions: number;
+    views: number;
+    clicks: number;
+    scans: number;
+}
+
+interface AnalyticsTimeseriesResponse {
+    from?: string;
+    to?: string;
+    interval?: string;
+    points?: AnalyticsTimeseriesPoint[];
+}
+
+function toSeries(
+    value: AnalyticsTimeseriesResponse | AnalyticsTimeseriesPoint[] | null,
+): AnalyticsTimeseriesPoint[] {
+    if (Array.isArray(value)) return value;
+    return value?.points ?? [];
+}
+
 function queryString(filters: Record<string, unknown>): string {
     const params = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
@@ -59,8 +76,11 @@ export function getAdminOverview(filters: AnalyticsFilters = {}) {
     return api.get<AnalyticsOverview>(`/admin/analytics/overview${queryString(filters)}`);
 }
 
-export function getAdminTimeseries(filters: AnalyticsFilters = {}) {
-    return api.get<any[]>(`/admin/analytics/timeseries${queryString(filters)}`);
+export async function getAdminTimeseries(filters: AnalyticsFilters = {}) {
+    const response = await api.get<
+        AnalyticsTimeseriesResponse | AnalyticsTimeseriesPoint[]
+    >(`/admin/analytics/timeseries${queryString(filters)}`);
+    return toSeries(response);
 }
 
 export function getAdminFunnel(filters: AnalyticsFilters = {}) {
@@ -83,8 +103,11 @@ export function getBusinessOverview(filters: AnalyticsFilters = {}) {
     return api.get<AnalyticsOverview>(`/dashboard/analytics/overview${queryString(filters)}`);
 }
 
-export function getBusinessTimeseries(filters: AnalyticsFilters = {}) {
-    return api.get<any[]>(`/dashboard/analytics/timeseries${queryString(filters)}`);
+export async function getBusinessTimeseries(filters: AnalyticsFilters = {}) {
+    const response = await api.get<
+        AnalyticsTimeseriesResponse | AnalyticsTimeseriesPoint[]
+    >(`/dashboard/analytics/timeseries${queryString(filters)}`);
+    return toSeries(response);
 }
 
 export function getBusinessFunnel(filters: AnalyticsFilters = {}) {

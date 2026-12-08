@@ -18,11 +18,9 @@ import { Roles } from '../auth/roles.decorator';
 import { GetUser } from '../auth/get-user.decorator';
 import type { AuthenticatedUser } from '../common/access-control';
 import { CustomerService } from './customer.service';
-import { CustomerCouponsService } from './customer-coupons.service';
 import { CustomerDataService } from './customer-data.service';
 import {
   DeleteCustomerAccountDto,
-  RedeemCouponDto,
   UpdateCustomerConsentDto,
   UpdateCustomerProfileDto,
 } from './customer.dto';
@@ -36,7 +34,6 @@ import {
 export class CustomerController {
   constructor(
     private readonly customer: CustomerService,
-    private readonly coupons: CustomerCouponsService,
     private readonly data: CustomerDataService,
   ) {}
 
@@ -62,7 +59,7 @@ export class CustomerController {
   }
 
   @Get('discover')
-  @ApiOperation({ summary: 'Public offers with saved/followed flags' })
+  @ApiOperation({ summary: 'Public campaigns with follow flags' })
   discover(
     @GetUser() user: AuthenticatedUser,
     @Query('page') page?: string,
@@ -73,43 +70,6 @@ export class CustomerController {
       page ? Number(page) : undefined,
       pageSize ? Number(pageSize) : undefined,
     );
-  }
-
-  @Get('saved-offers')
-  savedOffers(
-    @GetUser() user: AuthenticatedUser,
-    @Query('page') page?: string,
-    @Query('pageSize') pageSize?: string,
-  ) {
-    return this.customer.savedOffers(
-      user,
-      page ? Number(page) : undefined,
-      pageSize ? Number(pageSize) : undefined,
-    );
-  }
-
-  @Get('offers/:promotionalItemId/state')
-  offerState(
-    @GetUser() user: AuthenticatedUser,
-    @Param('promotionalItemId') promotionalItemId: string,
-  ) {
-    return this.customer.getOfferState(user, promotionalItemId);
-  }
-
-  @Post('saved-offers/:promotionalItemId')
-  saveOffer(
-    @GetUser() user: AuthenticatedUser,
-    @Param('promotionalItemId') promotionalItemId: string,
-  ) {
-    return this.customer.saveOffer(user, promotionalItemId);
-  }
-
-  @Delete('saved-offers/:promotionalItemId')
-  unsaveOffer(
-    @GetUser() user: AuthenticatedUser,
-    @Param('promotionalItemId') promotionalItemId: string,
-  ) {
-    return this.customer.unsaveOffer(user, promotionalItemId);
   }
 
   @Get('follows')
@@ -147,26 +107,6 @@ export class CustomerController {
     @Param('groupId') groupId: string,
   ) {
     return this.customer.unfollowGroup(user, groupId);
-  }
-
-  @Get('coupons')
-  wallet(@GetUser() user: AuthenticatedUser) {
-    return this.coupons.getWallet(user);
-  }
-
-  @Post('coupons/:couponId/redeem')
-  @Throttle({ default: { limit: 20, ttl: 60_000, blockDuration: 120_000 } })
-  redeem(
-    @GetUser() user: AuthenticatedUser,
-    @Param('couponId') couponId: string,
-    @Body() dto: RedeemCouponDto,
-  ) {
-    return this.coupons.redeem(user, couponId, dto);
-  }
-
-  @Get('redemptions')
-  redemptions(@GetUser() user: AuthenticatedUser) {
-    return this.coupons.listRedemptions(user);
   }
 
   @Get('activity')

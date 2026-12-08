@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import CustomerLayout from '../../components/CustomerLayout'
-import CustomerOfferCard from '../../components/CustomerOfferCard'
+import CustomerCampaignCard from '../../components/CustomerCampaignCard'
 import { customerApi } from '../../api/customer'
 
 export default function CustomerDiscoverPage() {
@@ -12,13 +12,13 @@ export default function CustomerDiscoverPage() {
     }, [])
 
     return (
-        <CustomerLayout title="Discover offers">
+        <CustomerLayout title="Discover campaigns">
             {error && <p style={{ color: '#b91c1c' }}>{error}</p>}
-            {!data && !error && <p style={{ color: '#64748b' }}>Loading offers…</p>}
+            {!data && !error && <p style={{ color: '#64748b' }}>Loading campaigns…</p>}
             {data && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.9rem' }}>
-                    {data.items.map((offer: any) => (
-                        <CustomerOfferCard key={offer.id} offer={offer} />
+                    {data.items.map((campaign: any) => (
+                        <CustomerCampaignCard key={campaign.id} campaign={campaign} />
                     ))}
                 </div>
             )}

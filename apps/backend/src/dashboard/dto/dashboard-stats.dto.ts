@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-export class LivePromotionDto {
+export class LiveCampaignDto {
   @ApiProperty()
   id: string;
 
@@ -14,13 +14,16 @@ export class LivePromotionDto {
   imageUrl: string | null;
 
   @ApiProperty()
-  itemType: string;
+  contentType: string;
+
+  @ApiProperty()
+  placement: string;
 
   @ApiProperty()
   status: string;
 
-  @ApiProperty()
-  startDate: string;
+  @ApiProperty({ nullable: true })
+  startDate: string | null;
 
   @ApiProperty({ nullable: true })
   endDate: string | null;
@@ -32,7 +35,7 @@ export class LivePromotionDto {
   originalPrice: number | null;
 
   @ApiProperty({ nullable: true })
-  couponCode: string | null;
+  externalCouponCode: string | null;
 }
 
 export class QuickActionDto {
@@ -63,19 +66,16 @@ export class DashboardStatsDto {
   leads: number;
 
   @ApiProperty()
-  redemptions: number;
-
-  @ApiProperty()
   conversions: number;
 
   @ApiProperty()
   conversionValueCents: number;
 
   @ApiProperty()
-  activePromotions: number;
+  activeCampaigns: number;
 
   @ApiProperty()
-  pendingPromotions: number;
+  pendingCampaigns: number;
 
   @ApiProperty()
   groupCount: number;
@@ -98,8 +98,8 @@ export class DashboardStatsDto {
     strategy: string;
   } | null;
 
-  @ApiProperty({ type: LivePromotionDto, nullable: true })
-  livePromotion: LivePromotionDto | null;
+  @ApiProperty({ type: LiveCampaignDto, nullable: true })
+  liveCampaign: LiveCampaignDto | null;
 
   @ApiProperty({ type: [QuickActionDto] })
   quickActions: QuickActionDto[];

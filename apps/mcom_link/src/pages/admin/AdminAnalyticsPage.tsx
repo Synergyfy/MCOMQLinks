@@ -20,35 +20,28 @@ function isoDate(daysAgo: number): string {
 }
 
 const BREAKDOWN_LABELS: Record<string, string> = {
-    item: 'Promotion',
-    rotator: 'Rotator',
+    rotator: 'QLink',
     business: 'Business',
     highStreet: 'High Street',
-    group: 'Group',
     campaign: 'Campaign',
-    brand: 'Brand',
-    qrCode: 'QR code',
 }
 
 const METRICS: Array<{ key: keyof AnalyticsOverview; label: string }> = [
     { key: 'scans', label: 'QR scans' },
     { key: 'impressions', label: 'Impressions' },
-    { key: 'views', label: 'Offer views' },
+    { key: 'views', label: 'Campaign views' },
     { key: 'clicks', label: 'Clicks' },
-    { key: 'saves', label: 'Saves' },
     { key: 'uniqueSessions', label: 'Unique sessions' },
     { key: 'identifiedCustomers', label: 'Signed-in customers' },
     { key: 'returningCustomers', label: 'Returning customers' },
     { key: 'leads', label: 'Leads' },
-    { key: 'redemptions', label: 'Redemptions' },
-    { key: 'couponRedemptions', label: 'Coupon redemptions' },
     { key: 'conversions', label: 'Confirmed sales' },
 ]
 
 export default function AdminAnalyticsPage() {
     const [from, setFrom] = useState(isoDate(30))
     const [to, setTo] = useState(isoDate(0))
-    const [dimension, setDimension] = useState('item')
+    const [dimension, setDimension] = useState('campaign')
     const [overview, setOverview] = useState<AnalyticsOverview | null>(null)
     const [series, setSeries] = useState<any[]>([])
     const [breakdown, setBreakdown] = useState<any>(null)
@@ -61,7 +54,6 @@ export default function AdminAnalyticsPage() {
     const [conversionForm, setConversionForm] = useState({
         businessId: '',
         campaignId: '',
-        qrCodeId: '',
         valueCents: '',
         source: 'MANUAL',
         externalReference: '',
@@ -71,28 +63,19 @@ export default function AdminAnalyticsPage() {
         borough: '',
         highStreetId: '',
         businessId: '',
-        groupId: '',
         campaignId: '',
-        brandId: '',
         rotatorId: '',
-        qrCodeId: '',
     })
     const [options, setOptions] = useState<{
         highStreets: Array<{ id: string; name: string }>
         businesses: Array<{ id: string; name: string }>
-        groups: Array<{ id: string; name: string }>
         campaigns: Array<{ id: string; name: string }>
-        brands: Array<{ id: string; name: string }>
         rotators: Array<{ id: string; name: string }>
-        qrCodes: Array<{ id: string; label: string }>
     }>({
         highStreets: [],
         businesses: [],
-        groups: [],
         campaigns: [],
-        brands: [],
         rotators: [],
-        qrCodes: [],
     })
 
     const filters = useMemo(
@@ -104,11 +87,8 @@ export default function AdminAnalyticsPage() {
             ...(scope.borough ? { borough: scope.borough } : {}),
             ...(scope.highStreetId ? { highStreetId: scope.highStreetId } : {}),
             ...(scope.businessId ? { businessId: scope.businessId } : {}),
-            ...(scope.groupId ? { groupId: scope.groupId } : {}),
             ...(scope.campaignId ? { campaignId: scope.campaignId } : {}),
-            ...(scope.brandId ? { brandId: scope.brandId } : {}),
             ...(scope.rotatorId ? { rotatorId: scope.rotatorId } : {}),
-            ...(scope.qrCodeId ? { qrCodeId: scope.qrCodeId } : {}),
         }),
         [from, to, dimension, scope],
     )
@@ -117,13 +97,10 @@ export default function AdminAnalyticsPage() {
         Promise.all([
             api.get<any>('/admin/high-streets'),
             api.get<any>('/admin/businesses'),
-            api.get<any>('/admin/groups'),
             api.get<any>('/admin/campaigns'),
-            api.get<any>('/admin/brands'),
             api.get<any>('/admin/rotators'),
-            api.get<any>('/admin/qr-codes?limit=100'),
         ])
-            .then(([streets, businesses, groups, campaigns, brands, rotators, qrCodes]) => {
+            .then(([streets, businesses, campaigns, rotators]) => {
                 const rows = (value: any) => (Array.isArray(value) ? value : value?.items ?? [])
                 const map = (value: any) =>
                     rows(value)
@@ -135,11 +112,13 @@ export default function AdminAnalyticsPage() {
                 setOptions({
                     highStreets: map(streets),
                     businesses: rows(businesses).map((row: any) => ({ id: row.id, name: row.name })),
-                    groups: map(groups),
                     campaigns: map(campaigns),
-                    brands: map(brands),
-                    rotators: map(rotators),
-                    qrCodes: rows(qrCodes).map((row: any) => ({ id: row.id, label: row.label })),
+                    rotators: map(rotators).map(
+                        (row: { id: string; name: string }) => ({
+                            ...row,
+                            name: row.name.replace(/rotator/gi, 'QLink'),
+                        }),
+                    ),
                 })
             })
             .catch(() => undefined)
@@ -197,7 +176,6 @@ export default function AdminAnalyticsPage() {
             await api.post('/admin/analytics/conversions', {
                 businessId: conversionForm.businessId || undefined,
                 campaignId: conversionForm.campaignId || undefined,
-                qrCodeId: conversionForm.qrCodeId || undefined,
                 valueCents: conversionForm.valueCents
                     ? Number(conversionForm.valueCents)
                     : undefined,
@@ -208,7 +186,6 @@ export default function AdminAnalyticsPage() {
             setConversionForm({
                 businessId: '',
                 campaignId: '',
-                qrCodeId: '',
                 valueCents: '',
                 source: 'MANUAL',
                 externalReference: '',
@@ -261,7 +238,7 @@ export default function AdminAnalyticsPage() {
                     <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
                         Breakdown
                         <select className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={dimension} onChange={(event) => setDimension(event.target.value)}>
-                            {['item', 'rotator', 'business', 'highStreet', 'group', 'campaign', 'brand', 'qrCode'].map((value) => (
+                            {['rotator', 'business', 'highStreet', 'campaign'].map((value) => (
                                 <option key={value} value={value}>{value}</option>
                             ))}
                         </select>
@@ -290,17 +267,8 @@ export default function AdminAnalyticsPage() {
                     </label>
                     <ScopeSelect label="High Street" value={scope.highStreetId} onChange={(highStreetId) => setScope({ ...scope, highStreetId })} options={options.highStreets} />
                     <ScopeSelect label="Business" value={scope.businessId} onChange={(businessId) => setScope({ ...scope, businessId })} options={options.businesses} />
-                    <ScopeSelect label="Group" value={scope.groupId} onChange={(groupId) => setScope({ ...scope, groupId })} options={options.groups} />
                     <ScopeSelect label="Campaign" value={scope.campaignId} onChange={(campaignId) => setScope({ ...scope, campaignId })} options={options.campaigns} />
-                    <ScopeSelect label="Brand" value={scope.brandId} onChange={(brandId) => setScope({ ...scope, brandId })} options={options.brands} />
-                    <ScopeSelect label="Rotator" value={scope.rotatorId} onChange={(rotatorId) => setScope({ ...scope, rotatorId })} options={options.rotators} />
-                    <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
-                        QR code
-                        <select className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={scope.qrCodeId} onChange={(event) => setScope({ ...scope, qrCodeId: event.target.value })}>
-                            <option value="">All QR codes</option>
-                            {options.qrCodes.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}
-                        </select>
-                    </label>
+                    <ScopeSelect label="QLink" value={scope.rotatorId} onChange={(rotatorId) => setScope({ ...scope, rotatorId })} options={options.rotators} />
                 </div>
             </div>
 
@@ -331,7 +299,7 @@ export default function AdminAnalyticsPage() {
                                 ))}
                             </div>
                             <p style={{ fontSize: '0.7rem', color: '#94a3b8', marginBottom: 0 }}>
-                                Redemptions are recorded coupon uses, not confirmed sales.
+                                Confirmed sales are only counted from explicit conversion records.
                             </p>
                         </div>
                     )}
@@ -473,13 +441,6 @@ export default function AdminAnalyticsPage() {
                                 <select className="db-input" value={conversionForm.campaignId} onChange={(event) => setConversionForm({ ...conversionForm, campaignId: event.target.value })}>
                                     <option value="">No campaign</option>
                                     {options.campaigns.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
-                                </select>
-                            </label>
-                            <label className="db-form-group">
-                                <span className="db-label">QR code (optional)</span>
-                                <select className="db-input" value={conversionForm.qrCodeId} onChange={(event) => setConversionForm({ ...conversionForm, qrCodeId: event.target.value })}>
-                                    <option value="">No QR code</option>
-                                    {options.qrCodes.map((row) => <option key={row.id} value={row.id}>{row.label}</option>)}
                                 </select>
                             </label>
                             <input className="db-input" placeholder="Value in pence" value={conversionForm.valueCents} onChange={(event) => setConversionForm({ ...conversionForm, valueCents: event.target.value })} />

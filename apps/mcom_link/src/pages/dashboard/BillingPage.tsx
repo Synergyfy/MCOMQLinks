@@ -116,7 +116,6 @@ export default function BillingPage() {
     const isMembershipActive = Boolean((membership?.status === 'ACTIVE' || (membership as any)?.isActive) && !isExpired)
     const currentConfig = currentVariant?.configuration || currentPlan?.configuration || (membership as any)?.configuration || { quotas: {}, featureFlags: {} }
     const quotas = currentConfig.quotas || {}
-    const flags = currentConfig.featureFlags || {}
 
     return (
         <DashboardLayout title="Membership & Billing">
@@ -235,7 +234,7 @@ export default function BillingPage() {
                     }}>
                         <span style={{ fontSize: '2.2rem' }}>⚠️</span>
                         <div style={{ fontSize: '0.95rem', color: '#991b1b', lineHeight: 1.5 }}>
-                            <b>Your high-street campaign rotation is paused!</b> Your previous membership period has concluded. Extend your duration tier to restore rotator visibility across storefronts.
+                            <b>Your high-street campaign QLink is paused!</b> Your previous membership period has concluded. Extend your duration tier to restore QLink visibility across storefronts.
                         </div>
                     </div>
                 )}
@@ -251,37 +250,45 @@ export default function BillingPage() {
                         </span>
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1.25rem' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.25rem' }}>
                         <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
-                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Storefront Listings</div>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>High Street Campaigns</div>
                             <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#2563eb', margin: '0.4rem 0' }}>
-                                {quotas.maxListings === -1 ? 'Unlimited' : (quotas.maxListings ?? 1)}
+                                {quotas.maxHighStreetCampaigns === -1 ? 'Unlimited' : (quotas.maxHighStreetCampaigns ?? 1)}
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Live storefront billboard slots</div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>High Street campaigns you can create</div>
                         </div>
 
                         <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
-                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Active Offers</div>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Independent Campaigns</div>
                             <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#8b5cf6', margin: '0.4rem 0' }}>
-                                {quotas.maxOffers === -1 ? 'Unlimited' : (quotas.maxOffers ?? 2)}
+                                {quotas.maxIndependentCampaigns === -1 ? 'Unlimited' : (quotas.maxIndependentCampaigns ?? 0)}
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Simultaneous rotating voucher deals</div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Independent campaigns you can create</div>
                         </div>
 
                         <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
-                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Promo Campaigns</div>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Group Campaigns</div>
+                            <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#0ea5e9', margin: '0.4rem 0' }}>
+                                {quotas.maxGroupCampaigns === -1 ? 'Unlimited' : (quotas.maxGroupCampaigns ?? 0)}
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Group campaigns you can create</div>
+                        </div>
+
+                        <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>High Street Priority</div>
                             <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#10b981', margin: '0.4rem 0' }}>
-                                {quotas.maxActiveCampaigns === -1 ? 'Unlimited' : (quotas.maxActiveCampaigns ?? 1)}
+                                {quotas.highStreetPriority ?? 1}<span style={{ fontSize: '1rem', color: '#94a3b8' }}> / 10</span>
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Targeted high-street zones</div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>QLink frequency, fair to every plan</div>
                         </div>
 
                         <div className="db-card" style={{ padding: '1.5rem', borderRadius: '1.25rem' }}>
-                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Priority Boost</div>
-                            <div style={{ fontSize: '1.8rem', fontWeight: 900, color: flags.priorityBoost ? '#f59e0b' : '#94a3b8', margin: '0.4rem 0' }}>
-                                {flags.priorityBoost ? '⚡ Enabled' : '🔒 Locked'}
+                            <div style={{ fontSize: '0.8rem', color: '#64748b', fontWeight: 700, textTransform: 'uppercase' }}>Images per Campaign</div>
+                            <div style={{ fontSize: '1.8rem', fontWeight: 900, color: '#f59e0b', margin: '0.4rem 0' }}>
+                                {quotas.maxImagesPerCampaign ?? 1}
                             </div>
-                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Top frequency in rotator queue</div>
+                            <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Gallery images on every campaign</div>
                         </div>
                     </div>
                 </div>
@@ -469,7 +476,7 @@ export default function BillingPage() {
                                     const isCurrent = currentPlan?.id === p.id && currentTierName === selectedTier
                                     const features = (variant?.features && variant.features.length > 0)
                                         ? variant.features
-                                        : (p.features && p.features.length > 0 ? p.features : ['Storefront listing on MCOMQLinks'])
+                                        : (p.features && p.features.length > 0 ? p.features : ['Storefront listing on McomQLink'])
 
                                     return (
                                         <div key={p.id} style={{

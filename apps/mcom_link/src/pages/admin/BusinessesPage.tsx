@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
 import StatusBadge from '../../components/StatusBadge'
+import { api } from '../../api/apiClient'
 import { adminApi } from '../../api/core'
 
 interface BusinessRow {
@@ -25,6 +26,8 @@ export default function BusinessesPage() {
     const [status, setStatus] = useState('')
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
+    const [syncing, setSyncing] = useState(false)
+    const [syncNotice, setSyncNotice] = useState<string | null>(null)
 
     const load = async () => {
         try {
@@ -43,6 +46,27 @@ export default function BusinessesPage() {
         return () => window.clearTimeout(timer)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search, status])
+
+    const syncLocations = async () => {
+        setSyncing(true)
+        setSyncNotice(null)
+        setError(null)
+        try {
+            const summary = await api.post<{
+                processed: number
+                succeeded: number
+                failed: number
+            }>('/admin/businesses/location-sync', { force: true, limit: 100 })
+            setSyncNotice(
+                `Location sync finished: ${summary.succeeded}/${summary.processed} succeeded, ${summary.failed} failed.`,
+            )
+            await load()
+        } catch (e) {
+            setError((e as Error).message)
+        } finally {
+            setSyncing(false)
+        }
+    }
 
     const toggleStatus = async (business: BusinessRow) => {
         const next = business.status === 'suspended' ? 'active' : 'suspended'
@@ -77,7 +101,21 @@ export default function BusinessesPage() {
                         </select>
                     </label>
                 </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '1rem' }}>
+                    <p style={{ margin: 0, color: '#64748b', fontSize: '0.8rem' }}>
+                        Business locations are also synced automatically from Central Hub in the background.
+                    </p>
+                    <button className="db-btn db-btn-ghost" disabled={syncing} onClick={() => void syncLocations()}>
+                        {syncing ? 'Syncing locations…' : 'Sync all locations now'}
+                    </button>
+                </div>
             </div>
+
+            {syncNotice && (
+                <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', padding: '0.75rem 1rem', borderRadius: '0.75rem', marginBottom: '1rem', fontSize: '0.85rem', fontWeight: 600 }}>
+                    {syncNotice}
+                </div>
+            )}
 
             {error && (
                 <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', padding: '0.9rem 1rem', borderRadius: '0.75rem', marginBottom: '1rem', fontSize: '0.85rem', fontWeight: 600 }}>
@@ -110,8 +148,8 @@ export default function BusinessesPage() {
                                         {business.highStreet?.name || <span style={{ color: '#94a3b8' }}>Not linked</span>}
                                     </td>
                                     <td style={{ fontSize: '0.8rem', color: '#475569' }}>
-                                        {business._count?.promotionalItems ?? 0} promotions<br />
-                                        {business._count?.products ?? 0} products · {business._count?.services ?? 0} services
+                                        {business._count?.campaigns ?? 0} campaigns<br />
+                                        {business._count?.campaigns ?? 0} campaigns
                                     </td>
                                     <td><StatusBadge status={business.status} /></td>
                                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>

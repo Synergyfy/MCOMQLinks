@@ -2,7 +2,10 @@ import {
   ROTATION_STRATEGIES,
   type RotationStrategy,
 } from '../../common/domain.constants';
-import type { EligibleRotatorItem } from './rotator.types';
+import type {
+  EligibleRotatorItem,
+  RotatorItemDefinition,
+} from './rotator.types';
 
 export type RandomSource = () => number;
 
@@ -21,14 +24,20 @@ export function orderItems(
   );
 }
 
-/** Effective weight used by random and split. Priority boost is a plan entitlement. */
-export function effectiveWeight(item: EligibleRotatorItem): number {
-  const base = Math.max(1, item.weight || 1);
+/**
+ * Effective weight used by random and split. The live plan priority (1–10) is
+ * authoritative so a plan upgrade or downgrade changes frequency without
+ * needing to re-approve every campaign. A minimum weight of 1 guarantees that
+ * lower-priority plans still receive fair exposure.
+ */
+export function effectiveWeight(item: RotatorItemDefinition): number {
+  const priority = Number(item.planPriority ?? item.weight ?? 1);
+  const base = Number.isFinite(priority) ? Math.min(10, Math.max(1, priority)) : 1;
   return item.business?.priorityBoost ? base * 2 : base;
 }
 
 export function withEffectiveWeights(
-  items: readonly EligibleRotatorItem[],
+  items: readonly RotatorItemDefinition[],
 ): EligibleRotatorItem[] {
   return items.map((item) => ({
     ...item,

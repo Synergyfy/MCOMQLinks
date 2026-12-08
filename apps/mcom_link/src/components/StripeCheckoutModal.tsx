@@ -7,6 +7,10 @@ import {
 } from '@stripe/react-stripe-js'
 import { loadStripe, type StripePaymentElementOptions } from '@stripe/stripe-js'
 import { api } from '../api/apiClient'
+import {
+    clearPendingPurchase,
+    rememberPendingPurchase,
+} from '../api/plans'
 import { MCOM_SOLUTIONS_URL, STRIPE_PUBLISHABLE_KEY } from '../api/constants'
 import type { BillingCycle, Plan, PlanTierLevelName, PlanVariant } from '../types'
 
@@ -83,6 +87,12 @@ function StripeCheckoutForm({
         let paymentIntentId = ''
         let intentError: { message?: string } | undefined
         const returnUrl = window.location.href
+        rememberPendingPurchase({
+            planVariantId,
+            planId: plan.id,
+            provider: 'stripe',
+            billingCycle,
+        })
         try {
             if (intentType === 'setup') {
                 const result = await stripe.confirmSetup({
@@ -126,6 +136,7 @@ function StripeCheckoutForm({
                     paymentIntentId,
                 },
             )
+            clearPendingPurchase()
             try {
                 const stored = localStorage.getItem('user')
                 if (stored) {
@@ -320,6 +331,14 @@ export function StripeCheckoutModal({
                 },
             )
             if (initiated.approvalUrl) {
+                // Keep a receipt so the return trip can activate the plan even
+                // if the user closes the browser before the callback fires.
+                rememberPendingPurchase({
+                    planVariantId: effectiveVariantId,
+                    planId: plan.id,
+                    provider: 'paypal',
+                    billingCycle: effectiveCycle,
+                })
                 window.location.href = initiated.approvalUrl
             } else {
                 // Fallback direct confirmation for sandbox/mock
@@ -333,6 +352,7 @@ export function StripeCheckoutModal({
                         transactionId: initiated.orderId || `paypal_${Date.now()}`,
                     },
                 )
+                clearPendingPurchase()
                 onSuccess(confirmed.package || confirmed.membership)
             }
         } catch (err: any) {
@@ -578,7 +598,7 @@ export function StripeCheckoutModal({
                             {hasSufficientWalletBalance ? (
                                 <div>
                                     <p style={{ fontSize: '0.85rem', color: '#475569', marginBottom: '1.25rem', lineHeight: 1.5 }}>
-                                        Funds will be debited instantly from your Central MCOM Solutions Wallet. Your membership and rotator slots will activate immediately.
+                                        Funds will be debited instantly from your Central MCOM Solutions Wallet. Your membership and QLink slots will activate immediately.
                                     </p>
                                     <button
                                         type="button"

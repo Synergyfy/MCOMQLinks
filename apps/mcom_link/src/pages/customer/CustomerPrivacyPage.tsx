@@ -83,7 +83,7 @@ export default function CustomerPrivacyPage() {
                     <div className="db-card" style={{ padding: '1rem', marginBottom: '1rem' }}>
                         <h2 style={{ fontSize: '0.95rem', marginTop: 0 }}>Your data</h2>
                         <p style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                            Download everything MCOMLinks holds about your customer account. It excludes other customers and internal security hashes.
+                            Download everything McomQLink holds about your customer account. It excludes other customers and internal security hashes.
                         </p>
                         <button className="db-btn db-btn-primary" onClick={exportData}>Download my data (JSON)</button>
                     </div>
@@ -91,7 +91,7 @@ export default function CustomerPrivacyPage() {
                     <div className="db-card" style={{ padding: '1rem', border: '1px solid #fecaca' }}>
                         <h2 style={{ fontSize: '0.95rem', marginTop: 0, color: '#b91c1c' }}>Delete my account</h2>
                         <p style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                            This removes your saved offers, follows, coupons and identity. Aggregate analytics stay anonymous.
+                            This removes your follows and identity. Aggregate analytics stay anonymous.
                         </p>
                         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                             <input

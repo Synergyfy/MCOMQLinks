@@ -12,12 +12,12 @@ export class AdminService {
     const [
       totalBusinesses,
       activeBusinesses,
-      businessesWithApprovedPromotions,
+      businessesWithCampaigns,
       activeHighStreetRotators,
       activeGroupRotators,
-      activeBusinessCampaigns,
-      activeBrandCampaigns,
-      pendingCampaignRequests,
+      activeHighStreetCampaigns,
+      activeIndependentCampaigns,
+      pendingCampaigns,
       pendingApprovals,
       events,
       leads,
@@ -29,9 +29,9 @@ export class AdminService {
       this.prisma.businessProfile.count({ where: { status: 'active' } }),
       this.prisma.businessProfile.count({
         where: {
-          promotionalItems: {
+          campaigns: {
             some: {
-              status: { in: ['approved', 'scheduled', 'active'] },
+              status: { in: ['active', 'scheduled'] },
             },
           },
         },
@@ -43,13 +43,13 @@ export class AdminService {
         where: { rotatorType: 'GROUP', status: 'active' },
       }),
       this.prisma.campaign.count({
-        where: { campaignType: 'BUSINESS', status: 'active' },
+        where: { placement: 'HIGH_STREET', status: 'active' },
       }),
       this.prisma.campaign.count({
-        where: { campaignType: 'BRAND', status: 'active' },
+        where: { placement: 'INDEPENDENT', status: 'active' },
       }),
-      this.prisma.campaignRequest.count({
-        where: { status: { in: ['submitted', 'under_review'] } },
+      this.prisma.campaign.count({
+        where: { status: 'pending' },
       }),
       this.prisma.approval.count({ where: { status: 'pending' } }),
       this.prisma.trackingEvent.groupBy({
@@ -76,15 +76,15 @@ export class AdminService {
     return {
       totalBusinesses,
       activeBusinesses,
-      businessesWithApprovedPromotions,
+      businessesWithCampaigns,
       activeHighStreetRotators,
       activeGroupRotators,
-      activeBusinessCampaigns,
-      activeBrandCampaigns,
-      pendingCampaignRequests,
+      activeHighStreetCampaigns,
+      activeIndependentCampaigns,
+      pendingCampaigns,
       pendingApprovals,
       impressions: count(['IMPRESSION', 'QR_SCAN']),
-      views: count(['OFFER_VIEW']),
+      views: count(['CAMPAIGN_VIEW']),
       clicks: count(['CLICK']),
       scans: count(['QR_SCAN']),
       leads,
@@ -129,21 +129,6 @@ export class AdminService {
       where: { id: 'global-settings' },
       create: { id: 'global-settings', ...data },
       update: { ...data },
-    });
-  }
-
-  async createSeasonalRule(data: {
-    name: string;
-    startDate: Date;
-    endDate: Date;
-  }) {
-    return this.prisma.seasonalRule.create({
-      data: {
-        name: data.name,
-        startDate: data.startDate,
-        endDate: data.endDate,
-        isActive: true,
-      },
     });
   }
 }

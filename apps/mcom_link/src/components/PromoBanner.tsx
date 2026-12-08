@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api/apiClient';
 import { defaultPromoSettings } from '../constants/promoDefaults';
 
 const ArrowRight = () => (
@@ -8,33 +6,7 @@ const ArrowRight = () => (
 );
 
 export default function PromoBanner() {
-  const [promo, setPromo] = useState<any>(null);
-
-  useEffect(() => {
-    api.get<any>('/admin/promo')
-      .then(data => {
-        const now = Date.now()
-        const startsAt = data?.startDate ? new Date(data.startDate).getTime() : 0
-        const endsAt = data?.endDate ? new Date(data.endDate).getTime() : Number.MAX_SAFE_INTEGER
-        if (data && data.isActive && startsAt <= now && endsAt >= now) {
-          setPromo({
-            homepagePromoTitle: data.bannerText,
-            showPromoTitle: true,
-            homepagePromoDesc: 'Exclusive Platform Special Campaign',
-            showPromoDesc: true,
-            homepagePromoCTAText: data.ctaText || 'Upgrade Now',
-            showPromoCTA: true,
-            promoCTALink: data.ctaLink || '/pricing',
-            animationStyle: 'bounce',
-          });
-        }
-      })
-      .catch(() => {
-        if (defaultPromoSettings.promoActive) {
-          setPromo(defaultPromoSettings);
-        }
-      });
-  }, []);
+  const promo = defaultPromoSettings.promoActive ? defaultPromoSettings : null;
 
   if (!promo) return null;
 

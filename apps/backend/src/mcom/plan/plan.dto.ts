@@ -28,33 +28,24 @@ export enum PlanTier {
 
 export interface PlanVariantConfiguration {
   quotas: {
-    maxListings?: number; // -1 for unlimited
-    maxOffers?: number;
-    maxLocations?: number;
+    /** High Street campaigns the business can create. -1 for unlimited. */
+    maxHighStreetCampaigns?: number;
+    /** Independent campaigns the business can create. -1 for unlimited. */
+    maxIndependentCampaigns?: number;
+    /** Group campaigns the business can create. -1 for unlimited. */
+    maxGroupCampaigns?: number;
+    /** Maximum gallery images on each campaign. */
+    maxImagesPerCampaign?: number;
+    /** High Street rotator frequency weight, 1 (least) to 10 (most). */
+    highStreetPriority?: number;
+    // Legacy keys retained for reading historical records.
+    maxCampaigns?: number;
+    maxActiveIndependentCampaigns?: number;
     maxActiveCampaigns?: number;
-    allowProductListing?: boolean;
-    allowServiceListing?: boolean;
-    maxProducts?: number;
-    maxServices?: number;
-    maxGiftCardTemplates?: number;
-    maxCouponTemplates?: number;
-    maxLoyaltyPrograms?: number;
     maxImagesPerListing?: number;
-    featuredListingAllowance?: number;
-    allowNearbyExpansion?: boolean;
-    allowNationalNetwork?: boolean;
     [key: string]: any;
   };
   featureFlags: {
-    priorityInSearch?: boolean;
-    priorityBoost?: boolean;
-    advancedAnalytics?: boolean;
-    dedicatedSupport?: boolean;
-    allowCustomBranding?: boolean;
-    allowGroupCreation?: boolean;
-    allowThirdPartyPromotion?: boolean;
-    allowAutoRollover?: boolean;
-    allowExpoAccess?: boolean;
     [key: string]: any;
   };
   disabledNavIds?: string[];
@@ -83,8 +74,14 @@ export class VariantConfigDto {
 
   @ApiPropertyOptional({
     example: {
-      quotas: { maxActiveCampaigns: 5, maxOffers: 20 },
-      featureFlags: { priorityBoost: true, advancedAnalytics: true },
+      quotas: {
+        maxHighStreetCampaigns: 5,
+        maxIndependentCampaigns: 2,
+        maxGroupCampaigns: 1,
+        maxImagesPerCampaign: 5,
+        highStreetPriority: 5,
+      },
+      featureFlags: { advancedAnalytics: true },
     },
   })
   @IsObject()

@@ -19,8 +19,7 @@ function isoDate(daysAgo: number): string {
 }
 
 const BREAKDOWN_LABELS: Record<string, string> = {
-    item: 'Promotion',
-    rotator: 'Rotator',
+    rotator: 'QLink',
     campaign: 'Campaign',
     qrCode: 'QR code',
 }
@@ -28,21 +27,18 @@ const BREAKDOWN_LABELS: Record<string, string> = {
 const METRICS: Array<{ key: keyof AnalyticsOverview; label: string }> = [
     { key: 'scans', label: 'QR scans' },
     { key: 'impressions', label: 'Impressions' },
-    { key: 'views', label: 'Offer views' },
+    { key: 'views', label: 'Campaign views' },
     { key: 'clicks', label: 'Clicks' },
-    { key: 'saves', label: 'Saves' },
     { key: 'uniqueSessions', label: 'Unique sessions' },
     { key: 'identifiedCustomers', label: 'Signed-in customers' },
     { key: 'leads', label: 'Leads' },
-    { key: 'redemptions', label: 'Redemptions' },
-    { key: 'couponRedemptions', label: 'Coupon redemptions' },
     { key: 'conversions', label: 'Confirmed sales' },
 ]
 
 export default function AnalyticsPage() {
     const [from, setFrom] = useState(isoDate(30))
     const [to, setTo] = useState(isoDate(0))
-    const [dimension, setDimension] = useState('item')
+    const [dimension, setDimension] = useState('campaign')
     const [overview, setOverview] = useState<AnalyticsOverview | null>(null)
     const [series, setSeries] = useState<any[]>([])
     const [breakdown, setBreakdown] = useState<any>(null)
@@ -102,7 +98,7 @@ export default function AnalyticsPage() {
         <DashboardLayout title="Performance Analytics">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
                 <div>
-                    <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 900 }}>Your promotional performance</h1>
+                    <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 900 }}>Your campaign performance</h1>
                     <p style={{ margin: '0.35rem 0 0', color: '#64748b', fontSize: '0.85rem' }}>
                         Impressions are deliveries, not unique people. Every rate is shown with its denominator.
                     </p>
@@ -152,7 +148,7 @@ export default function AnalyticsPage() {
                     <label style={{ fontSize: '0.75rem', fontWeight: 800 }}>
                         Breakdown
                         <select className="db-input" style={{ display: 'block', marginTop: '0.25rem' }} value={dimension} onChange={(event) => setDimension(event.target.value)}>
-                            {['item', 'rotator', 'campaign', 'qrCode'].map((value) => (
+                            {['rotator', 'campaign', 'qrCode'].map((value) => (
                                 <option key={value} value={value}>{value}</option>
                             ))}
                         </select>
@@ -189,7 +185,7 @@ export default function AnalyticsPage() {
                                         ))}
                                     </div>
                                     <p style={{ fontSize: '0.7rem', color: '#94a3b8', marginBottom: 0 }}>
-                                        Redemptions are recorded coupon uses, not confirmed sales.
+                                        Confirmed sales are only counted from explicit conversion records.
                                     </p>
                                 </div>
                             )}

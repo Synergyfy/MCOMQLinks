@@ -53,9 +53,4 @@ export class ReviewDecisionDto {
   notes?: string;
 }
 
-export class PausePromotionDto {
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  reason?: string;
-}
+

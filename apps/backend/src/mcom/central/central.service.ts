@@ -669,7 +669,7 @@ export class McomCentralService {
     }
 
     if (role === 'BUSINESS') {
-      await this.linkBusinessProfile(localUser, userInfo);
+      await this.linkBusinessProfile(localUser, userInfo, effectivePermissions);
     } else {
       await this.linkCustomerProfile(localUser, userInfo);
     }
@@ -702,12 +702,17 @@ export class McomCentralService {
   private async linkBusinessProfile(
     localUser: { id: string; name: string | null; email: string },
     userInfo: McomUserInfo,
+    effectivePermissions?: Record<string, boolean>,
   ) {
     // Ensure BusinessProfile exists and reflects any active packages from Central
     const linksPackage = (userInfo.packages || []).find(
       (p: any) => p.platform === 'links' && p.status === 'active',
     );
-    if (linksPackage || userInfo.permissions?.canAccess_links) {
+    // `effectivePermissions` includes entitlements settled locally (wallet
+    // purchases), so a re-login cannot downgrade a paid business to planless.
+    const hasLinksAccess =
+      linksPackage || effectivePermissions?.canAccess_links === true;
+    if (hasLinksAccess) {
       await this.prisma.businessProfile.upsert({
         where: { userId: localUser.id },
         create: {
@@ -795,8 +800,12 @@ export class McomCentralService {
     const bp = (userInfo.businessProfile ?? {}) as Record<string, any>;
     const location = (userInfo.location ?? {}) as Record<string, any>;
 
+    const now = new Date();
     const data: Record<string, any> = {
       chsAccountId: userInfo.sub,
+      centralSyncAttemptedAt: now,
+      centralSyncedAt: now,
+      centralSyncError: null,
     };
 
     const name = bp.businessName ?? userInfo.name;
@@ -837,6 +846,22 @@ export class McomCentralService {
     await this.prisma.businessProfile.updateMany({
       where: { userId },
       data,
+    });
+  }
+
+  /**
+   * Records a failed background/manual location sync so admins can see the
+   * latest error without the scheduler hammering Central Hub.
+   */
+  async recordBusinessSyncFailure(userId: string, error: unknown) {
+    const message =
+      error instanceof Error ? error.message : String(error ?? 'Unknown error');
+    await this.prisma.businessProfile.updateMany({
+      where: { userId },
+      data: {
+        centralSyncAttemptedAt: new Date(),
+        centralSyncError: message.slice(0, 500),
+      },
     });
   }
 

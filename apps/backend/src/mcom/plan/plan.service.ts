@@ -9,85 +9,86 @@ import {
   CreatePlanDto,
   PlanTier,
   PlanType,
+  PlanVariantConfiguration,
   RepriceVariantDto,
   UpdatePlanDto,
   VariantConfigDto,
 } from './plan.dto';
 import { PlanExpiryService } from './plan-expiry.service';
 
+/**
+ * Plan quotas are deliberately small and business-focused. These are the only
+ * knobs an admin configures per plan variant, and every one of them is enforced
+ * by the campaign service.
+ */
+export const PLAN_QUOTA_DEFAULTS = {
+  maxHighStreetCampaigns: 1,
+  maxIndependentCampaigns: 0,
+  maxGroupCampaigns: 0,
+  maxImagesPerCampaign: 1,
+  highStreetPriority: 1,
+};
+
 const PLAN_SCHEMA = {
   quotas: [
     {
-      key: 'maxActiveCampaigns',
-      label: 'Max Active Campaigns',
+      key: 'maxHighStreetCampaigns',
+      label: 'High Street campaigns',
       type: 'number',
+      min: 0,
+      default: 1,
       unlimited: true,
+      description:
+        'Number of High Street campaigns this plan variant allows a business to create. Tick Unlimited for no cap.',
     },
     {
-      key: 'maxOffers',
-      label: 'Max Offers in Rotation',
+      key: 'maxIndependentCampaigns',
+      label: 'Independent campaigns',
       type: 'number',
+      min: 0,
+      default: 0,
       unlimited: true,
+      description:
+        'Number of independent campaigns this plan variant allows a business to create. Tick Unlimited for no cap.',
     },
     {
-      key: 'maxLocations',
-      label: 'Max Network Locations',
+      key: 'maxGroupCampaigns',
+      label: 'Group campaigns',
       type: 'number',
+      min: 0,
+      default: 0,
       unlimited: true,
+      description:
+        'Number of group campaigns this plan variant allows a business to create. Tick Unlimited for no cap.',
     },
     {
-      key: 'maxImagesPerListing',
-      label: 'Max Images Per Offer',
+      key: 'maxImagesPerCampaign',
+      label: 'Images per campaign',
       type: 'number',
-      unlimited: true,
+      min: 1,
+      max: 20,
+      default: 1,
+      unlimited: false,
+      description:
+        'Maximum number of gallery images a campaign created on this plan variant can show.',
     },
     {
-      key: 'featuredListingAllowance',
-      label: 'Featured Rotator Slots',
+      key: 'highStreetPriority',
+      label: 'High Street QLink priority (1–10)',
       type: 'number',
-      unlimited: true,
-    },
-    {
-      key: 'allowNearbyExpansion',
-      label: 'Enable Nearby Expansion Layer',
-      type: 'boolean',
-    },
-    {
-      key: 'allowNationalNetwork',
-      label: 'Enable National Network Layer',
-      type: 'boolean',
+      min: 1,
+      max: 10,
+      default: 1,
+      unlimited: false,
+      description:
+        'Frequency weight in the High Street QLink. 1 is the least frequent and 10 is the most frequent. Every participant still appears fairly.',
     },
   ],
-  featureFlags: [
-    {
-      key: 'priorityBoost',
-      label: 'Priority Boost (Star Placement)',
-      type: 'boolean',
-    },
-    {
-      key: 'priorityInSearch',
-      label: 'Priority Ranking in Search',
-      type: 'boolean',
-    },
-    {
-      key: 'advancedAnalytics',
-      label: 'Advanced Analytics Dashboard',
-      type: 'boolean',
-    },
-    { key: 'customBranding', label: 'Custom Brand Colors', type: 'boolean' },
-    { key: 'dedicatedSupport', label: 'Dedicated Account Manager', type: 'boolean' },
-    {
-      key: 'allowThirdPartyPromotion',
-      label: 'Third-Party Promotion',
-      type: 'boolean',
-    },
-    {
-      key: 'allowAutoRollover',
-      label: 'Auto Rollover Into Next Season',
-      type: 'boolean',
-    },
-    { key: 'allowExpoAccess', label: 'Expo Access', type: 'boolean' },
-  ],
+  featureFlags: [] as Array<{
+    key: string;
+    label: string;
+    type: 'boolean';
+  }>,
 };
 
 @Injectable()
@@ -107,11 +108,141 @@ export class PlanService {
 
   private parseJson<T>(value: string | null | undefined, fallback: T): T {
     if (!value) return fallback;
+    if (typeof value === 'object') return value as T;
     try {
       return JSON.parse(value) as T;
     } catch {
       return fallback;
     }
+  }
+
+  /**
+   * Normalises a stored variant configuration into the five enforced quotas.
+   * Legacy keys are mapped so existing plans keep working after the quota
+   * model moved from one combined campaign allowance to per-placement limits.
+   */
+  normalizeQuotas(configuration: unknown): typeof PLAN_QUOTA_DEFAULTS {
+    const config = this.parseJson<PlanVariantConfiguration>(
+      configuration as string,
+      { quotas: {}, featureFlags: {} },
+    );
+    const quotas = (config?.quotas || {}) as Record<string, any>;
+    const flags = (config?.featureFlags || {}) as Record<string, any>;
+
+    const numberOr = (value: unknown, fallback: number) => {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : fallback;
+    };
+    const countOr = (value: unknown, fallback: number) => {
+      const parsed = numberOr(value, fallback);
+      return parsed === -1 ? -1 : Math.max(0, Math.trunc(parsed));
+    };
+
+    // Historical plans only had a combined campaign allowance and an active
+    // independent limit. Preserve those limits as closely as possible.
+    const legacyMaxCampaigns = quotas.maxCampaigns;
+    const legacyIndependent =
+      quotas.maxActiveIndependentCampaigns ?? quotas.maxActiveCampaigns;
+
+    const maxHighStreetCampaigns = countOr(
+      quotas.maxHighStreetCampaigns ?? legacyMaxCampaigns,
+      PLAN_QUOTA_DEFAULTS.maxHighStreetCampaigns,
+    );
+    const maxIndependentCampaigns = countOr(
+      quotas.maxIndependentCampaigns ?? legacyIndependent ?? legacyMaxCampaigns,
+      PLAN_QUOTA_DEFAULTS.maxIndependentCampaigns,
+    );
+    const maxGroupCampaigns = countOr(
+      quotas.maxGroupCampaigns,
+      PLAN_QUOTA_DEFAULTS.maxGroupCampaigns,
+    );
+    const maxImagesPerCampaign = numberOr(
+      quotas.maxImagesPerCampaign ?? quotas.maxImagesPerListing,
+      PLAN_QUOTA_DEFAULTS.maxImagesPerCampaign,
+    );
+    const priorityRaw = numberOr(
+      quotas.highStreetPriority,
+      flags.priorityBoost ? 5 : PLAN_QUOTA_DEFAULTS.highStreetPriority,
+    );
+
+    return {
+      maxHighStreetCampaigns,
+      maxIndependentCampaigns,
+      maxGroupCampaigns,
+      maxImagesPerCampaign: Math.min(
+        20,
+        Math.max(1, Math.trunc(maxImagesPerCampaign)),
+      ),
+      highStreetPriority: Math.min(10, Math.max(1, Math.trunc(priorityRaw))),
+    };
+  }
+
+  /** Resolve the enforced quotas for a membership user. */
+  async getQuotasForUser(userId: string): Promise<typeof PLAN_QUOTA_DEFAULTS> {
+    const membership = await this.prisma.membership.findUnique({
+      where: { userId },
+      include: {
+        planVariant: { select: { configuration: true, isActive: true } },
+        user: {
+          select: {
+            businessProfile: { select: { activePlanId: true } },
+          },
+        },
+      },
+    });
+
+    const now = new Date();
+    const membershipActive =
+      membership?.isActive &&
+      membership.planVariant?.isActive &&
+      (!membership.expiresAt || membership.expiresAt > now);
+
+    if (membership?.planVariant?.configuration && membershipActive) {
+      return this.normalizeQuotas(membership.planVariant.configuration);
+    }
+
+    const activePlanId = membership?.user?.businessProfile?.activePlanId;
+    if (activePlanId) {
+      const plan = await this.prisma.plan.findUnique({
+        where: { id: activePlanId },
+        include: {
+          variants: {
+            where: { isActive: true },
+            include: { tierLevel: true },
+          },
+        },
+      });
+      const standard =
+        plan?.variants.find((v) => v.tierLevel?.name === PlanTier.STANDARD) ||
+        plan?.variants[0];
+      if (standard) return this.normalizeQuotas(standard.configuration);
+      if (plan?.configuration) return this.normalizeQuotas(plan.configuration);
+    }
+
+    return { ...PLAN_QUOTA_DEFAULTS };
+  }
+
+  /** Resolve the enforced quotas for a business profile. */
+  async getQuotasForBusiness(
+    businessId: string,
+  ): Promise<typeof PLAN_QUOTA_DEFAULTS> {
+    const business = await this.prisma.businessProfile.findUnique({
+      where: { id: businessId },
+      select: { userId: true },
+    });
+    if (!business) return { ...PLAN_QUOTA_DEFAULTS };
+    return this.getQuotasForUser(business.userId);
+  }
+
+  private normalizeConfiguration(configuration: unknown) {
+    const config = this.parseJson<PlanVariantConfiguration>(
+      configuration as string,
+      { quotas: {}, featureFlags: {} },
+    );
+    return {
+      ...config,
+      quotas: this.normalizeQuotas(config),
+    };
   }
 
   private serializeVariant(v: any) {
@@ -125,10 +256,12 @@ export class PlanService {
       isActive: v.isActive,
       features: this.parseJson(v.features, []),
       limitations: this.parseJson(v.limitations, []),
-      configuration: this.parseJson(v.configuration, {
-        quotas: {},
-        featureFlags: {},
-      }),
+      configuration: this.normalizeConfiguration(
+        this.parseJson(v.configuration, {
+          quotas: {},
+          featureFlags: {},
+        }),
+      ),
       price: activePrice ? Number(activePrice.amount) : 0,
       activePrice: activePrice
         ? {
@@ -187,7 +320,9 @@ export class PlanService {
         : this.parseJson(plan.limitations, []),
       configuration: standardVariant
         ? standardVariant.configuration
-        : this.parseJson(plan.configuration, { quotas: {}, featureFlags: {} }),
+        : this.normalizeConfiguration(
+            this.parseJson(plan.configuration, { quotas: {}, featureFlags: {} }),
+          ),
       variants,
       createdAt: plan.createdAt,
       updatedAt: plan.updatedAt,
@@ -248,7 +383,9 @@ export class PlanService {
 
   async listActivePlans() {
     const plans = await this.prisma.plan.findMany({
-      where: { isActive: true },
+      // Free plans are no longer part of the catalogue. Historical free plans
+      // remain readable through the admin listing but are never purchasable.
+      where: { isActive: true, isFree: false },
       include: {
         variants: {
           where: { isActive: true },
@@ -376,15 +513,15 @@ export class PlanService {
           description: dto.description || null,
           tagline: dto.tagline || null,
           bestFor: dto.bestFor || null,
-          isFree: dto.isFree ?? false,
+          isFree: false,
           isActive: dto.isActive ?? true,
           isDefault: dto.isDefault ?? false,
           type: dto.type || PlanType.STANDARD,
           trialDuration: dto.type === PlanType.TRIAL ? dto.trialDuration : null,
           seasonId: dto.type === PlanType.SEASONAL ? dto.seasonId : null,
-          monthlyPrice: dto.isFree ? 0 : standardV?.price ?? 0,
-          quarterlyPrice: dto.isFree ? 0 : proV?.price ?? 0,
-          annualPrice: dto.isFree ? 0 : proPlusV?.price ?? 0,
+          monthlyPrice: standardV?.price ?? 0,
+          quarterlyPrice: proV?.price ?? 0,
+          annualPrice: proPlusV?.price ?? 0,
           features: JSON.stringify(standardV?.features || []),
           limitations: JSON.stringify(standardV?.limitations || []),
           configuration: JSON.stringify(standardV?.configuration || {}),
@@ -397,7 +534,7 @@ export class PlanService {
           throw new BadRequestException(`Tier level ${vDto.tier} not found`);
         }
 
-        const priceAmount = dto.isFree ? 0 : Number(vDto.price || 0);
+        const priceAmount = Number(vDto.price || 0);
 
         const variant = await tx.planVariant.create({
           data: {
@@ -512,7 +649,7 @@ export class PlanService {
               : existing.description,
           tagline: dto.tagline !== undefined ? dto.tagline : existing.tagline,
           bestFor: dto.bestFor !== undefined ? dto.bestFor : existing.bestFor,
-          isFree: dto.isFree !== undefined ? dto.isFree : existing.isFree,
+          isFree: false,
           isActive: dto.isActive !== undefined ? dto.isActive : existing.isActive,
           isDefault:
             dto.isDefault !== undefined ? dto.isDefault : existing.isDefault,
@@ -561,7 +698,7 @@ export class PlanService {
 
           // Handle price updates
           const activePrice = variant.prices?.find((p) => p.isActive);
-          const newAmount = dto.isFree ? 0 : Number(vDto.price || 0);
+          const newAmount = Number(vDto.price || 0);
 
           if (!activePrice) {
             await tx.planPrice.create({
@@ -656,10 +793,72 @@ export class PlanService {
     ];
   }
 
+  private validateVariantQuotas(variants: VariantConfigDto[]) {
+    for (const variant of variants) {
+      const quotas = this.normalizeQuotas(variant.configuration);
+      const raw = (variant.configuration?.quotas || {}) as Record<string, any>;
+
+      // Priority is a bounded fairness weight, never unlimited.
+      if (
+        raw.highStreetPriority !== undefined &&
+        (!Number.isInteger(Number(raw.highStreetPriority)) ||
+          Number(raw.highStreetPriority) < 1 ||
+          Number(raw.highStreetPriority) > 10)
+      ) {
+        throw new BadRequestException(
+          `${variant.tier} High Street priority must be a whole number between 1 and 10.`,
+        );
+      }
+      if (
+        raw.maxImagesPerCampaign !== undefined &&
+        (Number(raw.maxImagesPerCampaign) < 1 ||
+          Number(raw.maxImagesPerCampaign) > 20)
+      ) {
+        throw new BadRequestException(
+          `${variant.tier} images per campaign must be between 1 and 20.`,
+        );
+      }
+
+      const countQuotaLabels: Array<[string, string]> = [
+        ['maxHighStreetCampaigns', 'High Street campaign'],
+        ['maxIndependentCampaigns', 'independent campaign'],
+        ['maxGroupCampaigns', 'group campaign'],
+      ];
+      for (const [key, label] of countQuotaLabels) {
+        if (
+          raw[key] !== undefined &&
+          Number(raw[key]) !== -1 &&
+          (!Number.isInteger(Number(raw[key])) || Number(raw[key]) < 0)
+        ) {
+          throw new BadRequestException(
+            `${variant.tier} ${label} allowance must be a whole number of 0 or more (or -1 for unlimited).`,
+          );
+        }
+      }
+
+      // Defensive: make sure the normaliser did not silently change a bad value.
+      if (quotas.highStreetPriority < 1 || quotas.highStreetPriority > 10) {
+        throw new BadRequestException(
+          `${variant.tier} High Street priority must be between 1 and 10.`,
+        );
+      }
+    }
+  }
+
   private async validatePlanRules(
     dto: CreatePlanDto | UpdatePlanDto,
     exceptId?: string,
   ) {
+    if (dto.isFree === true) {
+      throw new BadRequestException(
+        'Free plans are not supported. Set a paid price for every plan variant.',
+      );
+    }
+
+    if (dto.variants?.length) {
+      this.validateVariantQuotas(dto.variants);
+    }
+
     if (dto.type === PlanType.TRIAL) {
       const trialDuration = dto.trialDuration ?? 0;
       if (!trialDuration || trialDuration <= 0) {

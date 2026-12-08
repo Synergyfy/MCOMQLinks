@@ -144,7 +144,7 @@ export class UpdateRotatorDto {
 export class AddRotatorItemDto {
   @ApiProperty()
   @IsString()
-  promotionalItemId: string;
+  campaignId: string;
 
   @ApiPropertyOptional()
   @IsInt()
@@ -185,7 +185,7 @@ export class AddRotatorItemsDto {
   @IsArray()
   @ArrayNotEmpty()
   @IsString({ each: true })
-  promotionalItemIds: string[];
+  campaignIds: string[];
 }
 
 export class UpdateRotatorItemDto {

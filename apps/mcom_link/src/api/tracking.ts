@@ -106,11 +106,3 @@ export async function trackPublicEvent(payload: Record<string, unknown>) {
         ...payload,
     });
 }
-
-export async function createLead(payload: Record<string, unknown>) {
-    return api.post('/public/leads', payload);
-}
-
-export async function recordRedemption(payload: Record<string, unknown>) {
-    return api.post('/public/redemptions', payload);
-}

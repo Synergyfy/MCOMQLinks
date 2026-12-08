@@ -93,9 +93,6 @@ export type HighStreetStatus =
 export const ROTATOR_TYPE = {
   HIGH_STREET: 'HIGH_STREET',
   GROUP: 'GROUP',
-  BUSINESS_CAMPAIGN: 'BUSINESS_CAMPAIGN',
-  BRAND: 'BRAND',
-  SPECIAL: 'SPECIAL',
 } as const;
 
 export type RotatorType = (typeof ROTATOR_TYPE)[keyof typeof ROTATOR_TYPE];
@@ -224,76 +221,17 @@ export function canTransitionContent(
   return Boolean(allowed && allowed.includes(to as ContentStatus));
 }
 
-export const ITEM_TYPES = {
-  PRODUCT: 'PRODUCT',
-  SERVICE: 'SERVICE',
-  OFFER: 'OFFER',
-  COUPON: 'COUPON',
-  ANNOUNCEMENT: 'ANNOUNCEMENT',
-} as const;
-
-export type ItemType = (typeof ITEM_TYPES)[keyof typeof ITEM_TYPES];
-
 export const DESTINATION_TYPES = {
   INTERNAL: 'INTERNAL',
   EXTERNAL: 'EXTERNAL',
-  PHONE: 'PHONE',
-  EMAIL: 'EMAIL',
   BOOKING: 'BOOKING',
 } as const;
 
 export type DestinationType =
   (typeof DESTINATION_TYPES)[keyof typeof DESTINATION_TYPES];
 
-export const CAMPAIGN_REQUEST_STATUS = {
-  DRAFT: 'draft',
-  SUBMITTED: 'submitted',
-  UNDER_REVIEW: 'under_review',
-  CHANGES_REQUIRED: 'changes_required',
-  APPROVED: 'approved',
-  REJECTED: 'rejected',
-  CANCELLED: 'cancelled',
-} as const;
-
-export type CampaignRequestStatus =
-  (typeof CAMPAIGN_REQUEST_STATUS)[keyof typeof CAMPAIGN_REQUEST_STATUS];
-
-export const CAMPAIGN_REQUEST_TRANSITIONS: Record<
-  CampaignRequestStatus,
-  readonly CampaignRequestStatus[]
-> = {
-  [CAMPAIGN_REQUEST_STATUS.DRAFT]: [CAMPAIGN_REQUEST_STATUS.SUBMITTED],
-  [CAMPAIGN_REQUEST_STATUS.SUBMITTED]: [
-    CAMPAIGN_REQUEST_STATUS.UNDER_REVIEW,
-    CAMPAIGN_REQUEST_STATUS.APPROVED,
-    CAMPAIGN_REQUEST_STATUS.REJECTED,
-    CAMPAIGN_REQUEST_STATUS.CHANGES_REQUIRED,
-  ],
-  [CAMPAIGN_REQUEST_STATUS.UNDER_REVIEW]: [
-    CAMPAIGN_REQUEST_STATUS.APPROVED,
-    CAMPAIGN_REQUEST_STATUS.REJECTED,
-    CAMPAIGN_REQUEST_STATUS.CHANGES_REQUIRED,
-  ],
-  [CAMPAIGN_REQUEST_STATUS.CHANGES_REQUIRED]: [
-    CAMPAIGN_REQUEST_STATUS.SUBMITTED,
-    CAMPAIGN_REQUEST_STATUS.CANCELLED,
-  ],
-  [CAMPAIGN_REQUEST_STATUS.APPROVED]: [CAMPAIGN_REQUEST_STATUS.CANCELLED],
-  [CAMPAIGN_REQUEST_STATUS.REJECTED]: [CAMPAIGN_REQUEST_STATUS.DRAFT],
-  [CAMPAIGN_REQUEST_STATUS.CANCELLED]: [],
-};
-
-export function canTransitionCampaignRequest(
-  from: string,
-  to: string,
-): boolean {
-  const allowed =
-    CAMPAIGN_REQUEST_TRANSITIONS[from as CampaignRequestStatus];
-  return Boolean(allowed && allowed.includes(to as CampaignRequestStatus));
-}
-
 // ---------------------------------------------------------------------------
-// Phase 3: Groups, campaigns and brands
+// Groups and campaigns
 // ---------------------------------------------------------------------------
 
 export const GROUP_STATUS = {
@@ -323,36 +261,54 @@ export const GROUP_MEMBERSHIP_ROLE = {
 export type GroupMembershipRole =
   (typeof GROUP_MEMBERSHIP_ROLE)[keyof typeof GROUP_MEMBERSHIP_ROLE];
 
-export const BRAND_STATUS = {
-  DRAFT: 'draft',
-  ACTIVE: 'active',
-  PAUSED: 'paused',
-  ARCHIVED: 'archived',
-} as const;
-
-export type BrandStatus = (typeof BRAND_STATUS)[keyof typeof BRAND_STATUS];
-
 export const CAMPAIGN_TYPE = {
   GROUP: 'GROUP',
   BUSINESS: 'BUSINESS',
-  BRAND: 'BRAND',
 } as const;
 
 export type CampaignType =
   (typeof CAMPAIGN_TYPE)[keyof typeof CAMPAIGN_TYPE];
 
+export const CAMPAIGN_CONTENT_TYPE = {
+  PRODUCT: 'PRODUCT',
+  SERVICE: 'SERVICE',
+  COUPON: 'COUPON',
+  OFFER: 'OFFER',
+  COLLECTION: 'COLLECTION',
+} as const;
+
+export type CampaignContentType =
+  (typeof CAMPAIGN_CONTENT_TYPE)[keyof typeof CAMPAIGN_CONTENT_TYPE];
+
+export const CAMPAIGN_PLACEMENT = {
+  HIGH_STREET: 'HIGH_STREET',
+  GROUP: 'GROUP',
+  INDEPENDENT: 'INDEPENDENT',
+} as const;
+
+export type CampaignPlacement =
+  (typeof CAMPAIGN_PLACEMENT)[keyof typeof CAMPAIGN_PLACEMENT];
+
 export const CAMPAIGN_STATUS = {
-  DRAFT: 'draft',
-  CONFIGURED: 'configured',
+  PENDING: 'pending',
   SCHEDULED: 'scheduled',
   ACTIVE: 'active',
   PAUSED: 'paused',
   COMPLETED: 'completed',
   CANCELLED: 'cancelled',
+  REJECTED: 'rejected',
+  CHANGES_REQUIRED: 'changes_required',
 } as const;
 
 export type CampaignStatus =
   (typeof CAMPAIGN_STATUS)[keyof typeof CAMPAIGN_STATUS];
+
+/** Statuses in which a business may edit and resubmit a campaign. */
+export const CAMPAIGN_EDITABLE_STATUSES: readonly CampaignStatus[] = [
+  CAMPAIGN_STATUS.PENDING,
+  CAMPAIGN_STATUS.REJECTED,
+  CAMPAIGN_STATUS.CHANGES_REQUIRED,
+];
 
 /** Statuses that make a campaign public, subject to its scheduling window. */
 export const PUBLIC_CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
@@ -364,14 +320,11 @@ export const CAMPAIGN_TRANSITIONS: Record<
   CampaignStatus,
   readonly CampaignStatus[]
 > = {
-  [CAMPAIGN_STATUS.DRAFT]: [
-    CAMPAIGN_STATUS.CONFIGURED,
-    CAMPAIGN_STATUS.CANCELLED,
-  ],
-  [CAMPAIGN_STATUS.CONFIGURED]: [
+  [CAMPAIGN_STATUS.PENDING]: [
     CAMPAIGN_STATUS.SCHEDULED,
     CAMPAIGN_STATUS.ACTIVE,
-    CAMPAIGN_STATUS.DRAFT,
+    CAMPAIGN_STATUS.REJECTED,
+    CAMPAIGN_STATUS.CHANGES_REQUIRED,
     CAMPAIGN_STATUS.CANCELLED,
   ],
   [CAMPAIGN_STATUS.SCHEDULED]: [
@@ -389,6 +342,8 @@ export const CAMPAIGN_TRANSITIONS: Record<
     CAMPAIGN_STATUS.COMPLETED,
     CAMPAIGN_STATUS.CANCELLED,
   ],
+  [CAMPAIGN_STATUS.REJECTED]: [CAMPAIGN_STATUS.PENDING],
+  [CAMPAIGN_STATUS.CHANGES_REQUIRED]: [CAMPAIGN_STATUS.PENDING],
   [CAMPAIGN_STATUS.COMPLETED]: [],
   [CAMPAIGN_STATUS.CANCELLED]: [],
 };
@@ -398,53 +353,6 @@ export function canTransitionCampaign(from: string, to: string): boolean {
   return Boolean(allowed && allowed.includes(to as CampaignStatus));
 }
 
-export const CAMPAIGN_PARTICIPANT_STATUS = {
-  NOMINATED: 'nominated',
-  APPROVED: 'approved',
-  INCLUDED: 'included',
-  PAUSED: 'paused',
-  REMOVED: 'removed',
-  REJECTED: 'rejected',
-} as const;
-
-export type CampaignParticipantStatus =
-  (typeof CAMPAIGN_PARTICIPANT_STATUS)[keyof typeof CAMPAIGN_PARTICIPANT_STATUS];
-
-export const CAMPAIGN_PARTICIPANT_TRANSITIONS: Record<
-  CampaignParticipantStatus,
-  readonly CampaignParticipantStatus[]
-> = {
-  [CAMPAIGN_PARTICIPANT_STATUS.NOMINATED]: [
-    CAMPAIGN_PARTICIPANT_STATUS.APPROVED,
-    CAMPAIGN_PARTICIPANT_STATUS.REJECTED,
-    CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
-  ],
-  [CAMPAIGN_PARTICIPANT_STATUS.APPROVED]: [
-    CAMPAIGN_PARTICIPANT_STATUS.INCLUDED,
-    CAMPAIGN_PARTICIPANT_STATUS.PAUSED,
-    CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
-  ],
-  [CAMPAIGN_PARTICIPANT_STATUS.INCLUDED]: [
-    CAMPAIGN_PARTICIPANT_STATUS.PAUSED,
-    CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
-  ],
-  [CAMPAIGN_PARTICIPANT_STATUS.PAUSED]: [
-    CAMPAIGN_PARTICIPANT_STATUS.INCLUDED,
-    CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
-  ],
-  [CAMPAIGN_PARTICIPANT_STATUS.REMOVED]: [],
-  [CAMPAIGN_PARTICIPANT_STATUS.REJECTED]: [],
-};
-
-export function canTransitionCampaignParticipant(
-  from: string,
-  to: string,
-): boolean {
-  const allowed =
-    CAMPAIGN_PARTICIPANT_TRANSITIONS[from as CampaignParticipantStatus];
-  return Boolean(allowed && allowed.includes(to as CampaignParticipantStatus));
-}
-
 // ---------------------------------------------------------------------------
 // Phase 4: managed QR codes and analytics
 // ---------------------------------------------------------------------------
@@ -452,9 +360,7 @@ export function canTransitionCampaignParticipant(
 export const QR_DESTINATION_TYPE = {
   HIGH_STREET: 'HIGH_STREET',
   GROUP: 'GROUP',
-  BUSINESS_CAMPAIGN: 'BUSINESS_CAMPAIGN',
-  BRAND_CAMPAIGN: 'BRAND_CAMPAIGN',
-  OFFER: 'OFFER',
+  INDEPENDENT_CAMPAIGN: 'INDEPENDENT_CAMPAIGN',
 } as const;
 
 export type QrDestinationType =
@@ -481,14 +387,11 @@ export const DYNAMIC_LINK_STATUS = {
 export const TRACKING_EVENT_TYPE = {
   QR_SCAN: 'QR_SCAN',
   IMPRESSION: 'IMPRESSION',
-  OFFER_VIEW: 'OFFER_VIEW',
+  CAMPAIGN_VIEW: 'CAMPAIGN_VIEW',
   CLICK: 'CLICK',
-  LEAD: 'LEAD',
-  REDEMPTION: 'REDEMPTION',
   CONVERSION: 'CONVERSION',
   CALL_CLICK: 'CALL_CLICK',
   DIRECTIONS: 'DIRECTIONS',
-  SAVE: 'SAVE',
   ENGAGEMENT: 'ENGAGEMENT',
 } as const;
 
@@ -559,17 +462,6 @@ export const CONSENT_RECORD_STATES: readonly string[] = Object.values(
   CONSENT_RECORD_STATE,
 );
 
-export const COUPON_REDEMPTION_STATUS = {
-  RECORDED: 'recorded',
-  VOIDED: 'voided',
-} as const;
-
-export const COUPON_REDEMPTION_SOURCE = {
-  CUSTOMER: 'CUSTOMER',
-  PUBLIC: 'PUBLIC',
-  ADMIN: 'ADMIN',
-} as const;
-
 export const SUPPORT_THREAD_STATUS = {
   OPEN: 'open',
   WAITING_BUSINESS: 'waiting_business',
@@ -598,18 +490,14 @@ export function isSupportThreadStatus(value: string): boolean {
   return SUPPORT_THREAD_STATUSES.includes(value);
 }
 
-/** Legacy tracking aliases accepted by the old public routes. */
+/** Legacy tracking aliases accepted by public routes. */
 export const LEGACY_TRACKING_EVENT_TYPE: Record<string, TrackingEventType> = {
   SCAN: TRACKING_EVENT_TYPE.IMPRESSION,
   IMPRESSION: TRACKING_EVENT_TYPE.IMPRESSION,
-  CLAIM: TRACKING_EVENT_TYPE.LEAD,
-  QUICK_CLAIM: TRACKING_EVENT_TYPE.LEAD,
-  VIEW: TRACKING_EVENT_TYPE.OFFER_VIEW,
+  VIEW: TRACKING_EVENT_TYPE.CAMPAIGN_VIEW,
   CLICK: TRACKING_EVENT_TYPE.CLICK,
   REDIRECT: TRACKING_EVENT_TYPE.CLICK,
-  REDEMPTION: TRACKING_EVENT_TYPE.REDEMPTION,
   CALL_CLICK: TRACKING_EVENT_TYPE.CALL_CLICK,
   DIRECTIONS: TRACKING_EVENT_TYPE.DIRECTIONS,
-  SAVE: TRACKING_EVENT_TYPE.SAVE,
   ENGAGEMENT: TRACKING_EVENT_TYPE.ENGAGEMENT,
 };

@@ -35,11 +35,6 @@ export const customerApi = {
     dashboard: () => api.get<any>('/customer/dashboard'),
     discover: (page = 1, pageSize = 20) =>
         api.get<any>(`/customer/discover?page=${page}&pageSize=${pageSize}`),
-    savedOffers: (page = 1, pageSize = 20) =>
-        api.get<any>(`/customer/saved-offers?page=${page}&pageSize=${pageSize}`),
-    saveOffer: (id: string) => api.post<any>(`/customer/saved-offers/${id}`, {}),
-    unsaveOffer: (id: string) => api.delete<any>(`/customer/saved-offers/${id}`),
-    offerState: (id: string) => api.get<any>(`/customer/offers/${id}/state`),
     follows: () => api.get<any>('/customer/follows'),
     discoverGroups: () => api.get<any[]>('/public/groups'),
     followBusiness: (id: string) =>
@@ -50,10 +45,6 @@ export const customerApi = {
         api.post<any>(`/customer/follows/groups/${id}`, {}),
     unfollowGroup: (id: string) =>
         api.delete<any>(`/customer/follows/groups/${id}`),
-    coupons: () => api.get<any>('/customer/coupons'),
-    redeemCoupon: (couponId: string, payload: Record<string, unknown>) =>
-        api.post<any>(`/customer/coupons/${couponId}/redeem`, payload),
-    redemptions: () => api.get<any[]>('/customer/redemptions'),
     activity: (page = 1, pageSize = 20) =>
         api.get<any>(`/customer/activity?page=${page}&pageSize=${pageSize}`),
     consent: () => api.get<any>('/customer/consent'),
@@ -64,8 +55,7 @@ export const customerApi = {
         api.delete<any>('/customer/me', { body: JSON.stringify({ confirm }) } as any),
 }
 
-export const adminCustomerApi = {
-    list: (params: { search?: string; status?: string; page?: number; pageSize?: number } = {}) => {
+export const adminCustomerApi = {    list: (params: { search?: string; status?: string; page?: number; pageSize?: number } = {}) => {
         const query = new URLSearchParams()
         if (params.search) query.set('search', params.search)
         if (params.status) query.set('status', params.status)
@@ -83,42 +73,5 @@ export const adminCustomerApi = {
         api.delete<any>(`/admin/customers/${id}`, {
             body: JSON.stringify({ reason }),
         } as any),
-    voidRedemption: (id: string, reason?: string) =>
-        api.post<any>(`/admin/customers/redemptions/${id}/void`, { reason }),
 }
 
-export const supportApi = {
-    listThreads: () => api.get<any[]>('/dashboard/support/threads'),
-    createThread: (subject: string, message: string) =>
-        api.post<any>('/dashboard/support/threads', { subject, message }),
-    getThread: (id: string) => api.get<any>(`/dashboard/support/threads/${id}`),
-    reply: (id: string, text: string) =>
-        api.post<any>(`/dashboard/support/threads/${id}/messages`, { text }),
-    resolve: (id: string) =>
-        api.patch<any>(`/dashboard/support/threads/${id}/resolve`, {}),
-}
-
-export const adminSupportApi = {
-    listThreads: (status?: string) =>
-        api.get<any[]>(
-            `/admin/support/threads${status && status !== 'all' ? `?status=${status}` : ''}`,
-        ),
-    getThread: (id: string) => api.get<any>(`/admin/support/threads/${id}`),
-    reply: (id: string, text: string) =>
-        api.post<any>(`/admin/support/threads/${id}/messages`, { text }),
-    setStatus: (id: string, status: string, reason?: string) =>
-        api.patch<any>(`/admin/support/threads/${id}/status`, { status, reason }),
-}
-
-export const operationsApi = {
-    alerts: () => api.get<any>('/admin/operations/alerts'),
-    reminders: () => api.get<any>('/admin/operations/reminders'),
-    runReminders: () => api.post<any>('/admin/operations/reminders/run', {}),
-}
-
-export const businessAuditApi = {
-    list: (entityType?: string) =>
-        api.get<any[]>(
-            `/dashboard/audit${entityType && entityType !== 'all' ? `?entityType=${entityType}` : ''}`,
-        ),
-}

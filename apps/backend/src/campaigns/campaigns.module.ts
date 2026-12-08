@@ -3,29 +3,33 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { CommonModule } from '../common/common.module';
 import { StorefrontModule } from '../storefront/storefront.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { PlanModule } from '../mcom/plan/plan.module';
+import { QrModule } from '../qr/qr.module';
 import { GroupsService } from './groups.service';
-import { BrandsService } from './brands.service';
 import { CampaignsService } from './campaigns.service';
 import {
-  AdminBrandsController,
-  AdminCampaignRequestsController,
   AdminCampaignsController,
-  AdminGroupsController,
   BusinessCampaignsController,
   PublicGroupsController,
 } from './campaigns.controller';
+import { PublicCampaignsController } from './public-campaigns.controller';
 
 @Module({
-  imports: [PrismaModule, CommonModule, StorefrontModule, NotificationsModule],
+  imports: [
+    PrismaModule,
+    CommonModule,
+    StorefrontModule,
+    NotificationsModule,
+    PlanModule,
+    QrModule,
+  ],
   controllers: [
-    AdminGroupsController,
     AdminCampaignsController,
-    AdminCampaignRequestsController,
-    AdminBrandsController,
     BusinessCampaignsController,
     PublicGroupsController,
+    PublicCampaignsController,
   ],
-  providers: [GroupsService, BrandsService, CampaignsService],
-  exports: [GroupsService, BrandsService, CampaignsService],
+  providers: [GroupsService, CampaignsService],
+  exports: [GroupsService, CampaignsService],
 })
 export class CampaignsModule {}

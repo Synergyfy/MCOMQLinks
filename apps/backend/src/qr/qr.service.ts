@@ -12,7 +12,6 @@ import { BusinessScopeService } from '../common/business-scope.service';
 import { TrackingService } from '../tracking/tracking.service';
 import type { AuthenticatedUser } from '../common/access-control';
 import {
-  CAMPAIGN_TYPE,
   DYNAMIC_LINK_STATUS,
   QR_DESTINATION_TYPE,
   QR_STATUS,
@@ -76,7 +75,6 @@ export class QrService {
       ...(query.highStreetId ? { highStreetId: query.highStreetId } : {}),
       ...(query.groupId ? { groupId: query.groupId } : {}),
       ...(query.campaignId ? { campaignId: query.campaignId } : {}),
-      ...(query.brandId ? { brandId: query.brandId } : {}),
       ...(query.businessId
         ? { assignedBusinessId: query.businessId }
         : {}),
@@ -307,8 +305,6 @@ export class QrService {
         highStreetId: qr.highStreetId,
         groupId: qr.groupId,
         campaignId: qr.campaignId,
-        brandId: qr.brandId,
-        promotionalItemId: qr.promotionalItemId,
         destinationPath: qr.currentDynamicLink?.destinationPath ?? null,
       },
       after: {
@@ -330,6 +326,7 @@ export class QrService {
     const target = await this.loadTarget(
       qr.destinationType,
       this.targetIdFromQr(qr),
+      true,
       true,
     );
     if (!target.active) {
@@ -488,10 +485,9 @@ export class QrService {
       to: range.lte ?? null,
       scans: count(['QR_SCAN']),
       impressions: count(['IMPRESSION']),
-      views: count(['OFFER_VIEW']),
+      views: count(['CAMPAIGN_VIEW']),
       clicks: count(['CLICK']),
       leads,
-      redemptions: count(['REDEMPTION']),
       conversions,
       conversionValueCents: conversionValue._sum.valueCents ?? 0,
       uniqueSessions: sessionRows.filter((row) => row.sessionId).length,
@@ -513,10 +509,6 @@ export class QrService {
       select: {
         id: true,
         highStreetId: true,
-        campaignRequests: {
-          select: { campaignId: true },
-          where: { campaignId: { not: null } },
-        },
       },
     });
     if (!business) throw new NotFoundException('Business not found');
@@ -554,7 +546,7 @@ export class QrService {
           ...(campaigns.length
             ? [
                 {
-                  destinationType: QR_DESTINATION_TYPE.BUSINESS_CAMPAIGN,
+                  destinationType: QR_DESTINATION_TYPE.INDEPENDENT_CAMPAIGN,
                   campaignId: { in: campaigns.map((c) => c.id) },
                 },
               ]
@@ -768,9 +760,7 @@ export class QrService {
       highStreetId: type === QR_DESTINATION_TYPE.HIGH_STREET ? targetId : null,
       groupId: type === QR_DESTINATION_TYPE.GROUP ? targetId : null,
       campaignId:
-        type === QR_DESTINATION_TYPE.BUSINESS_CAMPAIGN ? targetId : null,
-      brandId: type === QR_DESTINATION_TYPE.BRAND_CAMPAIGN ? targetId : null,
-      promotionalItemId: type === QR_DESTINATION_TYPE.OFFER ? targetId : null,
+        type === QR_DESTINATION_TYPE.INDEPENDENT_CAMPAIGN ? targetId : null,
     };
   }
 
@@ -779,20 +769,14 @@ export class QrService {
     highStreetId: string | null;
     groupId: string | null;
     campaignId: string | null;
-    brandId: string | null;
-    promotionalItemId: string | null;
   }): string {
     switch (qr.destinationType) {
       case QR_DESTINATION_TYPE.HIGH_STREET:
         return qr.highStreetId ?? '';
       case QR_DESTINATION_TYPE.GROUP:
         return qr.groupId ?? '';
-      case QR_DESTINATION_TYPE.BUSINESS_CAMPAIGN:
+      case QR_DESTINATION_TYPE.INDEPENDENT_CAMPAIGN:
         return qr.campaignId ?? '';
-      case QR_DESTINATION_TYPE.BRAND_CAMPAIGN:
-        return qr.brandId ?? '';
-      case QR_DESTINATION_TYPE.OFFER:
-        return qr.promotionalItemId ?? '';
       default:
         return '';
     }
@@ -802,6 +786,7 @@ export class QrService {
     type: string,
     targetId: string,
     requireActive: boolean,
+    allowScheduled = false,
   ): Promise<QrTargetResolution> {
     const now = new Date();
     const missing = (message: string): QrTargetResolution => ({
@@ -864,22 +849,11 @@ export class QrService {
       if (!group) return missing('Group not found');
       const path = `/g/${group.slug}`;
       if (group.status !== 'active') {
-        return inactive(group.name, path, 'This group promotion is not currently active.');
-      }
-      const campaign = await this.prisma.campaign.findFirst({
-        where: {
-          groupId: group.id,
-          campaignType: CAMPAIGN_TYPE.GROUP,
-          status: 'active',
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-      if (
-        !campaign ||
-        (campaign.startDate && campaign.startDate > now) ||
-        (campaign.endDate && campaign.endDate < now)
-      ) {
-        return inactive(group.name, path, 'This group promotion is not currently active.');
+        return inactive(
+          group.name,
+          path,
+          'This group promotion is not currently active.',
+        );
       }
       return {
         destinationType: type,
@@ -892,32 +866,57 @@ export class QrService {
       };
     }
 
-    if (type === QR_DESTINATION_TYPE.BUSINESS_CAMPAIGN) {
+    if (type === QR_DESTINATION_TYPE.INDEPENDENT_CAMPAIGN) {
       const campaign = await this.prisma.campaign.findUnique({
         where: { id: targetId },
         select: {
           id: true,
           slug: true,
           name: true,
-          campaignType: true,
+          contentType: true,
+          placement: true,
           status: true,
           startDate: true,
           endDate: true,
+          business: {
+            select: {
+              status: true,
+              subscriptionStatus: true,
+              planExpiresAt: true,
+            },
+          },
         },
       });
-      if (!campaign || campaign.campaignType !== CAMPAIGN_TYPE.BUSINESS) {
-        return missing('Business campaign not found');
+      if (!campaign || campaign.placement !== 'INDEPENDENT') {
+        return missing('Independent campaign not found');
       }
-      const path = `/c/${campaign.slug}`;
-      const active =
-        campaign.status === 'active' &&
+      const path = `/i/${campaign.slug}`;
+      const businessEligible =
+        campaign.business?.status === 'active' &&
+        campaign.business.subscriptionStatus === 'active' &&
+        (!campaign.business.planExpiresAt ||
+          campaign.business.planExpiresAt >= now);
+      const statusEligible = ['active', 'scheduled'].includes(
+        campaign.status,
+      );
+      const withinWindow =
         (!campaign.startDate || campaign.startDate <= now) &&
         (!campaign.endDate || campaign.endDate >= now);
+      // Scheduled campaigns may have their QR code activated ahead of time, but
+      // the resolver still waits for the campaign window before redirecting.
+      const scheduledReady =
+        allowScheduled &&
+        campaign.status === 'scheduled' &&
+        (!campaign.endDate || campaign.endDate >= now);
+      const active =
+        statusEligible &&
+        businessEligible &&
+        (withinWindow || scheduledReady);
       if (!active) {
         return inactive(
           campaign.name,
           path,
-          'This business campaign is not currently active.',
+          'This independent campaign is not currently active.',
         );
       }
       return {
@@ -925,75 +924,6 @@ export class QrService {
         targetId,
         path,
         name: campaign.name,
-        active: true,
-        reasonCode: null,
-        message: null,
-      };
-    }
-
-    if (type === QR_DESTINATION_TYPE.BRAND_CAMPAIGN) {
-      const brand = await this.prisma.brand.findUnique({
-        where: { id: targetId },
-        select: { id: true, slug: true, name: true, status: true },
-      });
-      if (!brand) return missing('Brand not found');
-      const path = `/b/${brand.slug}`;
-      const campaign = await this.prisma.campaign.findFirst({
-        where: {
-          brandId: brand.id,
-          campaignType: CAMPAIGN_TYPE.BRAND,
-          status: 'active',
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-      const active =
-        brand.status === 'active' &&
-        Boolean(campaign) &&
-        (!campaign?.startDate || campaign.startDate <= now) &&
-        (!campaign?.endDate || campaign.endDate >= now);
-      if (!active) {
-        return inactive(
-          brand.name,
-          path,
-          'This brand promotion is not currently active.',
-        );
-      }
-      return {
-        destinationType: type,
-        targetId,
-        path,
-        name: brand.name,
-        active: true,
-        reasonCode: null,
-        message: null,
-      };
-    }
-
-    if (type === QR_DESTINATION_TYPE.OFFER) {
-      const item = await this.prisma.promotionalItem.findUnique({
-        where: { id: targetId },
-        select: {
-          id: true,
-          title: true,
-          status: true,
-          startDate: true,
-          endDate: true,
-        },
-      });
-      if (!item) return missing('Offer not found');
-      const path = `/offer/${item.id}`;
-      const active =
-        ['approved', 'scheduled', 'active'].includes(item.status) &&
-        item.startDate <= now &&
-        (!item.endDate || item.endDate >= now);
-      if (!active) {
-        return inactive(item.title, path, 'This offer is not currently active.');
-      }
-      return {
-        destinationType: type,
-        targetId,
-        path,
-        name: item.title,
         active: true,
         reasonCode: null,
         message: null,
@@ -1152,7 +1082,7 @@ export class QrService {
     }
 
     if (
-      qr.destinationType === QR_DESTINATION_TYPE.BUSINESS_CAMPAIGN &&
+      qr.destinationType === QR_DESTINATION_TYPE.INDEPENDENT_CAMPAIGN &&
       qr.campaignId
     ) {
       const campaign = await this.prisma.campaign.findFirst({

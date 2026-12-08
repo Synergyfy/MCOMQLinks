@@ -8,1993 +8,2687 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/audit.service';
 import { BusinessScopeService } from '../common/business-scope.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { QrService } from '../qr/qr.service';
+import { PlanService } from '../mcom/plan/plan.service';
+import { RotatorCacheService } from '../storefront/rotator/rotator-cache.service';
 import type { AuthenticatedUser } from '../common/access-control';
 import {
-  CAMPAIGN_PARTICIPANT_STATUS,
+  CAMPAIGN_CONTENT_TYPE,
+  CAMPAIGN_EDITABLE_STATUSES,
+  CAMPAIGN_PLACEMENT,
   CAMPAIGN_STATUS,
-  CAMPAIGN_TYPE,
   CONTENT_STATUS,
-  GROUP_MEMBERSHIP_STATUS,
+  QR_DESTINATION_TYPE,
   ROTATOR_ELIGIBLE_CONTENT_STATUSES,
   ROTATOR_ITEM_STATUS,
   ROTATOR_STATUS,
   ROTATOR_TYPE,
+  USER_ROLES,
   canTransitionCampaign,
-  canTransitionCampaignParticipant,
 } from '../common/domain.constants';
-import { RotatorCacheService } from '../storefront/rotator/rotator-cache.service';
-import { RotatorService } from '../storefront/rotator/rotator.service';
 import {
-  AddCampaignParticipantsDto,
-  AddCampaignTargetDto,
-  ConfigureCampaignRequestDto,
+  CampaignDecisionDto,
   CreateCampaignDto,
-  NominateGroupItemDto,
   UpdateCampaignDto,
-  UpdateCampaignParticipantDto,
 } from './dto/campaign.dto';
 
-const TRACK_TYPES = [
-  'IMPRESSION',
-  'QR_SCAN',
-  'OFFER_VIEW',
-  'CLICK',
-  'LEAD',
-  'REDEMPTION',
-] as const;
+const CAMPAIGN_INCLUDE = {
+  business: { select: { id: true, name: true, logoUrl: true } },
+  highStreet: { select: { id: true, name: true, slug: true } },
+  steps: { orderBy: { position: 'asc' as const } },
+  collectionItems: {
+    orderBy: { position: 'asc' as const },
+    include: {
+      includedCampaign: {
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          title: true,
+          contentType: true,
+          status: true,
+          imageUrl: true,
+          imageUrls: true,
+          shortDescription: true,
+          ctaLabel: true,
+          destinationUrl: true,
+          externalCouponCode: true,
+        },
+      },
+    },
+  },
+  _count: { select: { rotatorItems: true } },
+};
 
 @Injectable()
 export class CampaignsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
-    private readonly cache: RotatorCacheService,
-    private readonly rotators: RotatorService,
     private readonly scope: BusinessScopeService,
     private readonly notifications: NotificationsService,
+    private readonly cache: RotatorCacheService,
+    private readonly qr: QrService,
+    private readonly plans: PlanService,
   ) {}
 
   // -------------------------------------------------------------------------
-  // Admin campaign management
+  // Business campaign authoring
   // -------------------------------------------------------------------------
-
-  async list(filters: {
-    campaignType?: string;
-    status?: string;
-    groupId?: string;
-    businessId?: string;
-    brandId?: string;
-  }) {
-    return this.prisma.campaign.findMany({
-      where: {
-        ...(filters.campaignType
-          ? { campaignType: filters.campaignType }
-          : {}),
-        ...(filters.status ? { status: filters.status } : {}),
-        ...(filters.groupId ? { groupId: filters.groupId } : {}),
-        ...(filters.businessId ? { businessId: filters.businessId } : {}),
-        ...(filters.brandId ? { brandId: filters.brandId } : {}),
-      },
-      include: {
-        group: { select: { id: true, name: true, slug: true } },
-        business: { select: { id: true, name: true } },
-        brand: { select: { id: true, name: true, slug: true } },
-        rotators: {
-          select: {
-            id: true,
-            slug: true,
-            name: true,
-            status: true,
-            strategy: true,
-            _count: { select: { items: true } },
-          },
-        },
-        _count: { select: { participants: true, targets: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  async get(id: string) {
-    const campaign = await this.prisma.campaign.findUnique({
-      where: { id },
-      include: {
-        group: true,
-        business: true,
-        brand: true,
-        sourceRequest: true,
-        targets: {
-          include: {
-            highStreet: { select: { id: true, name: true, slug: true } },
-            rotator: { select: { id: true, name: true, slug: true } },
-          },
-        },
-        participants: {
-          include: {
-            promotionalItem: {
-              include: { coupon: true, offerDetail: true },
-            },
-            business: {
-              select: {
-                id: true,
-                name: true,
-                ownerName: true,
-                contactEmail: true,
-              },
-            },
-            brand: { select: { id: true, name: true } },
-          },
-          orderBy: { createdAt: 'asc' },
-        },
-        rotators: {
-          include: {
-            items: {
-              include: {
-                promotionalItem: true,
-                business: { select: { id: true, name: true } },
-                brand: { select: { id: true, name: true } },
-              },
-              orderBy: [{ priority: 'desc' }, { position: 'asc' }],
-            },
-          },
-        },
-      },
-    });
-    if (!campaign) throw new NotFoundException('Campaign not found');
-    return campaign;
-  }
-
-  async create(user: AuthenticatedUser, dto: CreateCampaignDto) {
-    this.validateOwner(dto);
-    const name = dto.name.trim();
-    if (!name) throw new BadRequestException('Campaign name is required');
-    if (dto.startDate && dto.endDate) {
-      if (new Date(dto.startDate) >= new Date(dto.endDate)) {
-        throw new BadRequestException(
-          'Campaign end date must be after its start date',
-        );
-      }
-    }
-    await this.requireOwnerExists(dto);
-
-    const slug = await this.uniqueCampaignSlug(dto.slug || name);
-    const rotatorSlug = await this.uniqueRotatorSlug(`${slug}-rotator`);
-    const status = dto.status ?? CAMPAIGN_STATUS.DRAFT;
-    const rotatorType = this.rotatorTypeFor(dto.campaignType);
-
-    const campaign = await this.prisma.$transaction(async (tx) => {
-      // New group campaigns join the bottom of the group's fallback chain.
-      const groupPriority =
-        dto.campaignType === CAMPAIGN_TYPE.GROUP && dto.groupId
-          ? ((
-              await tx.campaign.aggregate({
-                where: {
-                  groupId: dto.groupId,
-                  campaignType: CAMPAIGN_TYPE.GROUP,
-                },
-                _max: { groupPriority: true },
-              })
-            )._max.groupPriority ?? -1) + 1
-          : 0;
-      const created = await tx.campaign.create({
-        data: {
-          slug,
-          name,
-          campaignType: dto.campaignType,
-          groupId: dto.groupId,
-          businessId: dto.businessId,
-          brandId: dto.brandId,
-          status,
-          groupPriority,
-          objective: dto.objective ?? '',
-          audience: dto.audience,
-          desiredOutcome: dto.desiredOutcome,
-          budget: dto.budget,
-          disclosure: dto.disclosure,
-          startDate: dto.startDate ? new Date(dto.startDate) : null,
-          endDate: dto.endDate ? new Date(dto.endDate) : null,
-          createdById: user.id,
-        },
-      });
-      await tx.rotator.create({
-        data: {
-          slug: rotatorSlug,
-          name: `${name} Rotator`,
-          rotatorType,
-          campaignId: created.id,
-          groupId: dto.groupId,
-          businessId: dto.businessId,
-          brandId: dto.brandId,
-          status: ROTATOR_STATUS.DRAFT,
-          strategy: 'sequential',
-          createdById: user.id,
-        },
-      });
-      return created;
-    });
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.created',
-      entityType: 'Campaign',
-      entityId: campaign.id,
-      businessId: campaign.businessId,
-      after: campaign,
-    });
-    this.cache.invalidateAll();
-    return this.get(campaign.id);
-  }
-
-  private async orderedGroupCampaignIds(groupId: string) {
-    const campaigns = await this.prisma.campaign.findMany({
-      where: {
-        groupId,
-        campaignType: CAMPAIGN_TYPE.GROUP,
-      },
-      orderBy: [{ groupPriority: 'asc' }, { createdAt: 'desc' }],
-      select: { id: true },
-    });
-    return campaigns.map((campaign) => campaign.id);
-  }
-
-  /**
-   * Persist the group campaign hierarchy. The first id becomes the master
-   * campaign, the remaining ids are its sub-campaigns in fallback order.
-   */
-  async reorderGroupCampaigns(
-    user: AuthenticatedUser,
-    groupId: string,
-    campaignIds: string[],
-  ) {
-    const group = await this.prisma.group.findUnique({
-      where: { id: groupId },
-      select: { id: true },
-    });
-    if (!group) throw new NotFoundException('Group not found');
-
-    const currentIds = await this.orderedGroupCampaignIds(groupId);
-    const uniqueIds = new Set(campaignIds);
-    if (
-      campaignIds.length !== currentIds.length ||
-      uniqueIds.size !== campaignIds.length ||
-      !campaignIds.every((id) => currentIds.includes(id))
-    ) {
-      throw new BadRequestException(
-        'The order must include every campaign in this group exactly once',
-      );
-    }
-
-    await this.prisma.$transaction(
-      campaignIds.map((id, index) =>
-        this.prisma.campaign.update({
-          where: { id },
-          data: { groupPriority: index },
-        }),
-      ),
-    );
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.group.campaigns_reordered',
-      entityType: 'Group',
-      entityId: groupId,
-      before: { campaignIds: currentIds },
-      after: { campaignIds },
-    });
-    this.cache.invalidateAll();
-    return this.list({ groupId, campaignType: CAMPAIGN_TYPE.GROUP });
-  }
-
-  /** Promote one campaign to master and shift the rest down the chain. */
-  async makeGroupCampaignMaster(
-    user: AuthenticatedUser,
-    groupId: string,
-    campaignId: string,
-  ) {
-    const currentIds = await this.orderedGroupCampaignIds(groupId);
-    if (!currentIds.includes(campaignId)) {
-      throw new NotFoundException('Campaign not found in this group');
-    }
-    const campaignIds = [
-      campaignId,
-      ...currentIds.filter((id) => id !== campaignId),
-    ];
-    const campaigns = await this.reorderGroupCampaigns(
-      user,
-      groupId,
-      campaignIds,
-    );
-    await this.audit.record({
-      actor: user,
-      action: 'admin.group.master_campaign_set',
-      entityType: 'Group',
-      entityId: groupId,
-      after: { campaignId, campaignIds },
-    });
-    return campaigns;
-  }
-
-  async update(user: AuthenticatedUser, id: string, dto: UpdateCampaignDto) {
-    const current = await this.prisma.campaign.findUnique({ where: { id } });
-    if (!current) throw new NotFoundException('Campaign not found');
-    if (dto.startDate && dto.endDate) {
-      if (new Date(dto.startDate) >= new Date(dto.endDate)) {
-        throw new BadRequestException(
-          'Campaign end date must be after its start date',
-        );
-      }
-    }
-    if (
-      dto.status &&
-      dto.status !== current.status &&
-      !canTransitionCampaign(current.status, dto.status)
-    ) {
-      throw new BadRequestException(
-        `Cannot move a campaign from "${current.status}" to "${dto.status}"`,
-      );
-    }
-
-    const campaign = await this.prisma.campaign.update({
-      where: { id },
-      data: {
-        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-        ...(dto.objective !== undefined
-          ? { objective: dto.objective.trim() }
-          : {}),
-        ...(dto.audience !== undefined ? { audience: dto.audience } : {}),
-        ...(dto.desiredOutcome !== undefined
-          ? { desiredOutcome: dto.desiredOutcome }
-          : {}),
-        ...(dto.budget !== undefined ? { budget: dto.budget } : {}),
-        ...(dto.disclosure !== undefined
-          ? { disclosure: dto.disclosure }
-          : {}),
-        ...(dto.startDate !== undefined
-          ? { startDate: dto.startDate ? new Date(dto.startDate) : null }
-          : {}),
-        ...(dto.endDate !== undefined
-          ? { endDate: dto.endDate ? new Date(dto.endDate) : null }
-          : {}),
-        ...(dto.status !== undefined ? { status: dto.status } : {}),
-      },
-    });
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.updated',
-      entityType: 'Campaign',
-      entityId: id,
-      businessId: campaign.businessId,
-      before: current,
-      after: dto,
-    });
-    this.cache.invalidateAll();
-    return this.get(id);
-  }
-
-  async configureFromRequest(
-    user: AuthenticatedUser,
-    requestId: string,
-    dto: ConfigureCampaignRequestDto,
-  ) {
-    const request = await this.prisma.campaignRequest.findUnique({
-      where: { id: requestId },
-      include: {
-        business: { select: { id: true, name: true } },
-        items: { include: { promotionalItem: true } },
-      },
-    });
-    if (!request) throw new NotFoundException('Campaign request not found');
-    if (request.status !== 'approved') {
-      throw new BadRequestException(
-        'Only an approved campaign request can be configured',
-      );
-    }
-    if (request.campaignId) {
-      throw new BadRequestException(
-        'This campaign request has already been configured',
-      );
-    }
-
-    const name = dto.name?.trim() || request.title;
-    const slug = await this.uniqueCampaignSlug(
-      dto.slug || `${name}-${request.business.name}`,
-    );
-    const rotatorSlug = await this.uniqueRotatorSlug(`${slug}-rotator`);
-
-    const campaign = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.campaign.create({
-        data: {
-          slug,
-          name,
-          campaignType: CAMPAIGN_TYPE.BUSINESS,
-          businessId: request.businessId,
-          status: CAMPAIGN_STATUS.DRAFT,
-          objective: request.objective,
-          audience: request.audience,
-          desiredOutcome: request.desiredOutcome,
-          budget: request.budget,
-          startDate: dto.startDate
-            ? new Date(dto.startDate)
-            : request.requestedStartDate,
-          endDate: dto.endDate
-            ? new Date(dto.endDate)
-            : request.requestedEndDate,
-          createdById: user.id,
-          approvedById: user.id,
-          approvedAt: new Date(),
-        },
-      });
-
-      await tx.rotator.create({
-        data: {
-          slug: rotatorSlug,
-          name: `${name} Rotator`,
-          rotatorType: ROTATOR_TYPE.BUSINESS_CAMPAIGN,
-          campaignId: created.id,
-          businessId: request.businessId,
-          status: ROTATOR_STATUS.DRAFT,
-          strategy: 'sequential',
-          createdById: user.id,
-        },
-      });
-
-      if (request.items.length > 0) {
-        await tx.campaignParticipant.createMany({
-          data: request.items.map((item) => ({
-            campaignId: created.id,
-            businessId: request.businessId,
-            promotionalItemId: item.promotionalItemId,
-            status: CAMPAIGN_PARTICIPANT_STATUS.APPROVED,
-            source: 'business_request',
-            createdById: user.id,
-            decidedById: user.id,
-            decidedAt: new Date(),
-          })),
-        });
-      }
-
-      await tx.campaignRequest.update({
-        where: { id: requestId },
-        data: {
-          campaignId: created.id,
-          convertedAt: new Date(),
-          adminNotes: dto.adminNotes ?? request.adminNotes,
-        },
-      });
-
-      return created;
-    });
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.configured_from_request',
-      entityType: 'Campaign',
-      entityId: campaign.id,
-      businessId: request.businessId,
-      after: { requestId, campaignId: campaign.id },
-    });
-    this.cache.invalidateAll();
-    return this.get(campaign.id);
-  }
-
-  async eligibleContent(campaignId: string) {
-    const campaign = await this.prisma.campaign.findUnique({
-      where: { id: campaignId },
-      include: {
-        group: {
-          include: {
-            memberships: {
-              where: { status: GROUP_MEMBERSHIP_STATUS.ACTIVE },
-              select: { businessId: true },
-            },
-          },
-        },
-        business: true,
-        brand: true,
-        participants: true,
-        rotators: {
-          take: 1,
-          include: { items: true },
-        },
-      },
-    });
-    if (!campaign) throw new NotFoundException('Campaign not found');
-
-    let businesses: Array<{
-      id: string;
-      name: string;
-      status: string;
-      subscriptionStatus: string;
-      items: unknown[];
-    }> = [];
-
-    if (campaign.campaignType === CAMPAIGN_TYPE.GROUP && campaign.group) {
-      const memberIds = campaign.group.memberships.map(
-        (membership) => membership.businessId,
-      );
-      const members = await this.prisma.businessProfile.findMany({
-        where: { id: { in: memberIds } },
-        include: {
-          promotionalItems: {
-            where: {
-              archivedAt: null,
-              status: {
-                in: ROTATOR_ELIGIBLE_CONTENT_STATUSES as unknown as string[],
-              },
-            },
-            orderBy: { updatedAt: 'desc' },
-            include: { coupon: true, offerDetail: true },
-          },
-        },
-        orderBy: { name: 'asc' },
-      });
-      businesses = members.map((business) => ({
-        id: business.id,
-        name: business.name,
-        status: business.status,
-        subscriptionStatus: business.subscriptionStatus,
-        items: this.decorateItems(
-          business.promotionalItems,
-          campaign.participants,
-          campaign.rotators[0]?.items ?? [],
-        ),
-      }));
-    } else if (
-      campaign.campaignType === CAMPAIGN_TYPE.BUSINESS &&
-      campaign.businessId
-    ) {
-      const business = await this.prisma.businessProfile.findUnique({
-        where: { id: campaign.businessId },
-        include: {
-          promotionalItems: {
-            where: {
-              businessId: campaign.businessId,
-              archivedAt: null,
-              status: {
-                in: ROTATOR_ELIGIBLE_CONTENT_STATUSES as unknown as string[],
-              },
-            },
-            orderBy: { updatedAt: 'desc' },
-            include: { coupon: true, offerDetail: true },
-          },
-        },
-      });
-      if (business) {
-        businesses = [
-          {
-            id: business.id,
-            name: business.name,
-            status: business.status,
-            subscriptionStatus: business.subscriptionStatus,
-            items: this.decorateItems(
-              business.promotionalItems,
-              campaign.participants,
-              campaign.rotators[0]?.items ?? [],
-            ),
-          },
-        ];
-      }
-    } else if (
-      campaign.campaignType === CAMPAIGN_TYPE.BRAND &&
-      campaign.brandId
-    ) {
-      const brand = await this.prisma.brand.findUnique({
-        where: { id: campaign.brandId },
-        include: {
-          promotionalItems: {
-            where: {
-              brandId: campaign.brandId,
-              archivedAt: null,
-              status: {
-                in: ROTATOR_ELIGIBLE_CONTENT_STATUSES as unknown as string[],
-              },
-            },
-            orderBy: { updatedAt: 'desc' },
-            include: { coupon: true, offerDetail: true },
-          },
-        },
-      });
-      if (brand) {
-        businesses = [
-          {
-            id: brand.id,
-            name: brand.name,
-            status: brand.status,
-            subscriptionStatus: 'not-applicable',
-            items: this.decorateItems(
-              brand.promotionalItems,
-              campaign.participants,
-              campaign.rotators[0]?.items ?? [],
-            ),
-          },
-        ];
-      }
-    }
-
-    return {
-      campaign: {
-        id: campaign.id,
-        slug: campaign.slug,
-        name: campaign.name,
-        campaignType: campaign.campaignType,
-        status: campaign.status,
-      },
-      group: campaign.group
-        ? { id: campaign.group.id, name: campaign.group.name }
-        : null,
-      business: campaign.business
-        ? { id: campaign.business.id, name: campaign.business.name }
-        : null,
-      brand: campaign.brand
-        ? { id: campaign.brand.id, name: campaign.brand.name }
-        : null,
-      businesses,
-    };
-  }
-
-  async addParticipants(
-    user: AuthenticatedUser,
-    campaignId: string,
-    dto: AddCampaignParticipantsDto,
-  ) {
-    const campaign = await this.prisma.campaign.findUnique({
-      where: { id: campaignId },
-      include: {
-        group: {
-          include: {
-            memberships: {
-              where: { status: GROUP_MEMBERSHIP_STATUS.ACTIVE },
-              select: { businessId: true },
-            },
-          },
-        },
-        rotators: { take: 1 },
-      },
-    });
-    if (!campaign) throw new NotFoundException('Campaign not found');
-    const rotator = campaign.rotators[0];
-    if (!rotator) {
-      throw new BadRequestException('Campaign has no delivery rotator');
-    }
-
-    const ids = Array.from(new Set(dto.promotionalItemIds));
-    const items = await this.prisma.promotionalItem.findMany({
-      where: { id: { in: ids } },
-    });
-    if (items.length !== ids.length) {
-      throw new BadRequestException(
-        'One or more promotional items could not be found',
-      );
-    }
-
-    const memberIds = new Set(
-      campaign.group?.memberships.map((membership) => membership.businessId) ??
-        [],
-    );
-    for (const item of items) {
-      if (
-        !(ROTATOR_ELIGIBLE_CONTENT_STATUSES as readonly string[]).includes(
-          item.status,
-        )
-      ) {
-        throw new BadRequestException(
-          `"${item.title}" is ${item.status} and cannot be added to a campaign`,
-        );
-      }
-      this.assertItemBelongsToCampaign(campaign, item, memberIds);
-    }
-
-    const maxPosition = await this.prisma.rotatorItem.aggregate({
-      where: { rotatorId: rotator.id },
-      _max: { position: true },
-    });
-    let nextPosition = (maxPosition._max.position ?? -1) + 1;
-    const status = dto.status ?? CAMPAIGN_PARTICIPANT_STATUS.INCLUDED;
-
-    await this.prisma.$transaction(async (tx) => {
-      for (const item of items) {
-        await tx.campaignParticipant.upsert({
-          where: {
-            campaignId_promotionalItemId: {
-              campaignId,
-              promotionalItemId: item.id,
-            },
-          },
-          create: {
-            campaignId,
-            businessId: item.businessId,
-            brandId: item.brandId,
-            promotionalItemId: item.id,
-            status,
-            source: 'admin',
-            createdById: user.id,
-            decidedById: user.id,
-            decidedAt: new Date(),
-          },
-          update: {
-            status,
-            businessId: item.businessId,
-            brandId: item.brandId,
-            decidedById: user.id,
-            decidedAt: new Date(),
-          },
-        });
-
-        const position = nextPosition;
-        nextPosition += 1;
-        await tx.rotatorItem.upsert({
-          where: {
-            rotatorId_promotionalItemId: {
-              rotatorId: rotator.id,
-              promotionalItemId: item.id,
-            },
-          },
-          create: {
-            rotatorId: rotator.id,
-            promotionalItemId: item.id,
-            businessId: item.businessId,
-            brandId: item.brandId,
-            campaignId,
-            position,
-            weight: 1,
-            priority: 0,
-            status:
-              status === CAMPAIGN_PARTICIPANT_STATUS.INCLUDED
-                ? ROTATOR_ITEM_STATUS.INCLUDED
-                : ROTATOR_ITEM_STATUS.PAUSED,
-            startDate: item.startDate,
-            endDate: item.endDate,
-            createdById: user.id,
-          },
-          update: {
-            businessId: item.businessId,
-            brandId: item.brandId,
-            campaignId,
-            status:
-              status === CAMPAIGN_PARTICIPANT_STATUS.INCLUDED
-                ? ROTATOR_ITEM_STATUS.INCLUDED
-                : ROTATOR_ITEM_STATUS.PAUSED,
-            pausedAt: null,
-            pauseReason: null,
-          },
-        });
-      }
-    });
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.participants_added',
-      entityType: 'Campaign',
-      entityId: campaignId,
-      businessId: campaign.businessId,
-      after: { promotionalItemIds: ids, status },
-    });
-    this.cache.invalidateAll();
-    return this.get(campaignId);
-  }
-
-  async updateParticipant(
-    user: AuthenticatedUser,
-    campaignId: string,
-    participantId: string,
-    dto: UpdateCampaignParticipantDto,
-  ) {
-    const participant = await this.prisma.campaignParticipant.findFirst({
-      where: { id: participantId, campaignId },
-      include: {
-        campaign: {
-          include: { rotators: { take: 1 } },
-        },
-      },
-    });
-    if (!participant) throw new NotFoundException('Participant not found');
-    if (
-      dto.status &&
-      dto.status !== participant.status &&
-      !canTransitionCampaignParticipant(participant.status, dto.status)
-    ) {
-      throw new BadRequestException(
-        `Cannot move a participant from "${participant.status}" to "${dto.status}"`,
-      );
-    }
-
-    const updated = await this.prisma.$transaction(async (tx) => {
-      const row = await tx.campaignParticipant.update({
-        where: { id: participantId },
-        data: {
-          ...(dto.status !== undefined ? { status: dto.status } : {}),
-          ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
-          decidedById: user.id,
-          decidedAt: new Date(),
-        },
-      });
-
-      if (dto.status) {
-        const rotator = participant.campaign.rotators[0];
-        if (rotator) {
-          const itemStatus =
-            dto.status === CAMPAIGN_PARTICIPANT_STATUS.INCLUDED
-              ? ROTATOR_ITEM_STATUS.INCLUDED
-              : dto.status === CAMPAIGN_PARTICIPANT_STATUS.PAUSED
-                ? ROTATOR_ITEM_STATUS.PAUSED
-                : dto.status === CAMPAIGN_PARTICIPANT_STATUS.REMOVED ||
-                    dto.status === CAMPAIGN_PARTICIPANT_STATUS.REJECTED
-                  ? ROTATOR_ITEM_STATUS.REMOVED
-                  : null;
-          if (itemStatus) {
-            await tx.rotatorItem.updateMany({
-              where: {
-                rotatorId: rotator.id,
-                promotionalItemId: participant.promotionalItemId,
-              },
-              data: {
-                status: itemStatus,
-                ...(itemStatus === ROTATOR_ITEM_STATUS.INCLUDED
-                  ? { pausedAt: null, pauseReason: null }
-                  : {
-                      pausedAt: new Date(),
-                      pauseReason: dto.notes ?? 'Campaign participant updated',
-                    }),
-              },
-            });
-          }
-        }
-      }
-
-      return row;
-    });
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.participant_updated',
-      entityType: 'CampaignParticipant',
-      entityId: participantId,
-      businessId: participant.businessId,
-      before: { status: participant.status },
-      after: dto,
-    });
-    this.cache.invalidateAll();
-    return updated;
-  }
-
-  async removeParticipant(
-    user: AuthenticatedUser,
-    campaignId: string,
-    participantId: string,
-  ) {
-    return this.updateParticipant(user, campaignId, participantId, {
-      status: CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
-      notes: 'Removed from campaign',
-    });
-  }
-
-  async addTarget(
-    user: AuthenticatedUser,
-    campaignId: string,
-    dto: AddCampaignTargetDto,
-  ) {
-    if ((dto.highStreetId && dto.rotatorId) || (!dto.highStreetId && !dto.rotatorId)) {
-      throw new BadRequestException(
-        'Provide exactly one of highStreetId or rotatorId',
-      );
-    }
-    const campaign = await this.prisma.campaign.findUnique({
-      where: { id: campaignId },
-      select: { id: true, campaignType: true, brandId: true },
-    });
-    if (!campaign) throw new NotFoundException('Campaign not found');
-    if (campaign.campaignType !== CAMPAIGN_TYPE.BRAND) {
-      throw new BadRequestException(
-        'Targets are only used by brand campaigns in Phase 3',
-      );
-    }
-
-    if (dto.highStreetId) {
-      const highStreet = await this.prisma.highStreet.findUnique({
-        where: { id: dto.highStreetId },
-        select: { id: true },
-      });
-      if (!highStreet) throw new BadRequestException('High Street not found');
-    }
-    if (dto.rotatorId) {
-      const rotator = await this.prisma.rotator.findUnique({
-        where: { id: dto.rotatorId },
-        select: { id: true, rotatorType: true },
-      });
-      if (!rotator) throw new BadRequestException('Rotator not found');
-      if (rotator.rotatorType === ROTATOR_TYPE.BRAND) {
-        throw new BadRequestException(
-          'A brand campaign cannot target its own rotator',
-        );
-      }
-    }
-
-    const target = await this.prisma.campaignTarget.upsert({
-      where: dto.highStreetId
-        ? {
-            campaignId_highStreetId: {
-              campaignId,
-              highStreetId: dto.highStreetId,
-            },
-          }
-        : {
-            campaignId_rotatorId: {
-              campaignId,
-              rotatorId: dto.rotatorId as string,
-            },
-          },
-      create: {
-        campaignId,
-        highStreetId: dto.highStreetId,
-        rotatorId: dto.rotatorId,
-        status: 'active',
-      },
-      update: { status: 'active' },
-    });
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.target_added',
-      entityType: 'CampaignTarget',
-      entityId: target.id,
-      after: dto,
-    });
-    this.cache.invalidateAll();
-    return target;
-  }
-
-  async removeTarget(user: AuthenticatedUser, campaignId: string, targetId: string) {
-    const target = await this.prisma.campaignTarget.findFirst({
-      where: { id: targetId, campaignId },
-    });
-    if (!target) throw new NotFoundException('Campaign target not found');
-
-    await this.prisma.campaignTarget.delete({ where: { id: targetId } });
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.target_removed',
-      entityType: 'CampaignTarget',
-      entityId: targetId,
-      before: target,
-    });
-    this.cache.invalidateAll();
-    return { removed: true };
-  }
-
-  async placeItemInRotator(
-    user: AuthenticatedUser,
-    campaignId: string,
-    rotatorId: string,
-    promotionalItemId: string,
-  ) {
-    const [campaign, rotator, item] = await Promise.all([
-      this.prisma.campaign.findUnique({
-        where: { id: campaignId },
-        include: { targets: true },
-      }),
-      this.prisma.rotator.findUnique({ where: { id: rotatorId } }),
-      this.prisma.promotionalItem.findUnique({
-        where: { id: promotionalItemId },
-      }),
-    ]);
-    if (!campaign) throw new NotFoundException('Campaign not found');
-    if (!rotator) throw new NotFoundException('Rotator not found');
-    if (!item) throw new NotFoundException('Promotional item not found');
-    if (campaign.campaignType !== CAMPAIGN_TYPE.BRAND) {
-      throw new BadRequestException(
-        'Only brand campaigns support shared-rotator placement',
-      );
-    }
-    if (item.brandId !== campaign.brandId) {
-      throw new BadRequestException(
-        'The content does not belong to this brand campaign',
-      );
-    }
-    const targeted =
-      campaign.targets.some(
-        (target) =>
-          target.rotatorId === rotatorId ||
-          (target.highStreetId !== null &&
-            target.highStreetId === rotator.highStreetId),
-      );
-    if (!targeted) {
-      throw new BadRequestException(
-        'Add the rotator or its High Street as a campaign target first',
-      );
-    }
-
-    const maxPosition = await this.prisma.rotatorItem.aggregate({
-      where: { rotatorId },
-      _max: { position: true },
-    });
-    const position = (maxPosition._max.position ?? -1) + 1;
-
-    const placement = await this.prisma.$transaction(async (tx) => {
-      await tx.campaignParticipant.upsert({
-        where: {
-          campaignId_promotionalItemId: {
-            campaignId,
-            promotionalItemId,
-          },
-        },
-        create: {
-          campaignId,
-          brandId: campaign.brandId,
-          promotionalItemId,
-          status: CAMPAIGN_PARTICIPANT_STATUS.INCLUDED,
-          source: 'admin',
-          createdById: user.id,
-          decidedById: user.id,
-          decidedAt: new Date(),
-        },
-        update: {
-          status: CAMPAIGN_PARTICIPANT_STATUS.INCLUDED,
-          decidedById: user.id,
-          decidedAt: new Date(),
-        },
-      });
-
-      return tx.rotatorItem.upsert({
-        where: {
-          rotatorId_promotionalItemId: {
-            rotatorId,
-            promotionalItemId,
-          },
-        },
-        create: {
-          rotatorId,
-          promotionalItemId,
-          brandId: campaign.brandId,
-          campaignId,
-          position,
-          weight: 1,
-          priority: 0,
-          status: ROTATOR_ITEM_STATUS.INCLUDED,
-          startDate: item.startDate,
-          endDate: item.endDate,
-          createdById: user.id,
-        },
-        update: {
-          brandId: campaign.brandId,
-          campaignId,
-          status: ROTATOR_ITEM_STATUS.INCLUDED,
-          pausedAt: null,
-          pauseReason: null,
-        },
-      });
-    });
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.brand_item_placed',
-      entityType: 'RotatorItem',
-      entityId: placement.id,
-      after: { campaignId, rotatorId, promotionalItemId },
-    });
-    this.cache.invalidateAll();
-    return placement;
-  }
-
-  // -------------------------------------------------------------------------
-  // Lifecycle
-  // -------------------------------------------------------------------------
-
-  async activate(user: AuthenticatedUser, campaignId: string) {
-    const campaign = await this.requireCampaign(campaignId);
-    if (
-      ![CAMPAIGN_STATUS.DRAFT, CAMPAIGN_STATUS.CONFIGURED, CAMPAIGN_STATUS.PAUSED].includes(
-        campaign.status as never,
-      )
-    ) {
-      throw new BadRequestException(
-        `A campaign in "${campaign.status}" cannot be activated`,
-      );
-    }
-    if (campaign.groupId) {
-      const group = await this.prisma.group.findUnique({
-        where: { id: campaign.groupId },
-        select: { status: true },
-      });
-      if (group?.status !== 'active') {
-        throw new BadRequestException(
-          'The group must be active before its campaign can be activated',
-        );
-      }
-      const otherGroupCampaign = await this.prisma.campaign.count({
-        where: {
-          groupId: campaign.groupId,
-          id: { not: campaignId },
-          campaignType: CAMPAIGN_TYPE.GROUP,
-          status: { in: ['active', 'scheduled'] },
-        },
-      });
-      if (otherGroupCampaign > 0) {
-        throw new BadRequestException(
-          'This group already has an active or scheduled campaign',
-        );
-      }
-    }
-    if (campaign.brandId) {
-      const brand = await this.prisma.brand.findUnique({
-        where: { id: campaign.brandId },
-        select: { status: true },
-      });
-      if (brand?.status !== 'active') {
-        throw new BadRequestException(
-          'The brand must be active before its campaign can be activated',
-        );
-      }
-      const otherBrandCampaign = await this.prisma.campaign.count({
-        where: {
-          brandId: campaign.brandId,
-          id: { not: campaignId },
-          campaignType: CAMPAIGN_TYPE.BRAND,
-          status: { in: ['active', 'scheduled'] },
-        },
-      });
-      if (otherBrandCampaign > 0) {
-        throw new BadRequestException(
-          'This brand already has an active or scheduled campaign',
-        );
-      }
-    }
-
-    const eligibleCount = await this.countEligibleItems(campaignId);
-    if (eligibleCount === 0) {
-      throw new BadRequestException(
-        'This campaign has no eligible items and cannot be activated',
-      );
-    }
-
-    const now = new Date();
-    const scheduled = campaign.startDate !== null && campaign.startDate > now;
-    const status = scheduled
-      ? CAMPAIGN_STATUS.SCHEDULED
-      : CAMPAIGN_STATUS.ACTIVE;
-    const rotatorStatus = scheduled
-      ? ROTATOR_STATUS.SCHEDULED
-      : ROTATOR_STATUS.ACTIVE;
-
-    await this.prisma.$transaction([
-      this.prisma.campaign.update({
-        where: { id: campaignId },
-        data: {
-          status,
-          approvedById: campaign.approvedById ?? user.id,
-          approvedAt: campaign.approvedAt ?? now,
-          activatedById: user.id,
-          activatedAt: now,
-          pausedAt: null,
-        },
-      }),
-      this.prisma.rotator.updateMany({
-        where: { campaignId },
-        data: {
-          status: rotatorStatus,
-          activatedById: user.id,
-          activatedAt: now,
-          pausedAt: null,
-          pauseReason: null,
-          closedAt: null,
-        },
-      }),
-    ]);
-
-    await this.notifyCampaignOwner(campaign, status);
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.activated',
-      entityType: 'Campaign',
-      entityId: campaignId,
-      businessId: campaign.businessId,
-      after: { status, eligibleCount },
-    });
-    this.cache.invalidateAll();
-    return this.get(campaignId);
-  }
-
-  async pause(user: AuthenticatedUser, campaignId: string, reason?: string) {
-    const campaign = await this.requireCampaign(campaignId);
-    if (
-      ![CAMPAIGN_STATUS.ACTIVE, CAMPAIGN_STATUS.SCHEDULED].includes(
-        campaign.status as never,
-      )
-    ) {
-      throw new BadRequestException(
-        `A campaign in "${campaign.status}" cannot be paused`,
-      );
-    }
-
-    await this.prisma.$transaction([
-      this.prisma.campaign.update({
-        where: { id: campaignId },
-        data: { status: CAMPAIGN_STATUS.PAUSED, pausedAt: new Date() },
-      }),
-      this.prisma.rotator.updateMany({
-        where: { campaignId },
-        data: {
-          status: ROTATOR_STATUS.PAUSED,
-          pausedAt: new Date(),
-          pauseReason: reason ?? 'Paused by admin',
-        },
-      }),
-    ]);
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.paused',
-      entityType: 'Campaign',
-      entityId: campaignId,
-      businessId: campaign.businessId,
-      before: { status: campaign.status },
-      after: { status: CAMPAIGN_STATUS.PAUSED, reason },
-    });
-    this.cache.invalidateAll();
-    return this.get(campaignId);
-  }
-
-  async resume(user: AuthenticatedUser, campaignId: string) {
-    const campaign = await this.requireCampaign(campaignId);
-    if (campaign.status !== CAMPAIGN_STATUS.PAUSED) {
-      throw new BadRequestException('Only a paused campaign can be resumed');
-    }
-    if (campaign.groupId) {
-      const other = await this.prisma.campaign.count({
-        where: {
-          groupId: campaign.groupId,
-          id: { not: campaignId },
-          campaignType: CAMPAIGN_TYPE.GROUP,
-          status: { in: ['active', 'scheduled'] },
-        },
-      });
-      if (other > 0) {
-        throw new BadRequestException(
-          'This group already has an active or scheduled campaign',
-        );
-      }
-    }
-    if (campaign.brandId) {
-      const other = await this.prisma.campaign.count({
-        where: {
-          brandId: campaign.brandId,
-          id: { not: campaignId },
-          campaignType: CAMPAIGN_TYPE.BRAND,
-          status: { in: ['active', 'scheduled'] },
-        },
-      });
-      if (other > 0) {
-        throw new BadRequestException(
-          'This brand already has an active or scheduled campaign',
-        );
-      }
-    }
-    const eligibleCount = await this.countEligibleItems(campaignId);
-    if (eligibleCount === 0) {
-      throw new BadRequestException(
-        'This campaign has no eligible items and cannot be resumed',
-      );
-    }
-
-    const now = new Date();
-    const scheduled = campaign.startDate !== null && campaign.startDate > now;
-    const status = scheduled
-      ? CAMPAIGN_STATUS.SCHEDULED
-      : CAMPAIGN_STATUS.ACTIVE;
-    const rotatorStatus = scheduled
-      ? ROTATOR_STATUS.SCHEDULED
-      : ROTATOR_STATUS.ACTIVE;
-
-    await this.prisma.$transaction([
-      this.prisma.campaign.update({
-        where: { id: campaignId },
-        data: { status, pausedAt: null },
-      }),
-      this.prisma.rotator.updateMany({
-        where: { campaignId },
-        data: {
-          status: rotatorStatus,
-          pausedAt: null,
-          pauseReason: null,
-        },
-      }),
-    ]);
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.resumed',
-      entityType: 'Campaign',
-      entityId: campaignId,
-      businessId: campaign.businessId,
-      after: { status, eligibleCount },
-    });
-    this.cache.invalidateAll();
-    return this.get(campaignId);
-  }
-
-  async complete(user: AuthenticatedUser, campaignId: string) {
-    const campaign = await this.requireCampaign(campaignId);
-    if (campaign.status === CAMPAIGN_STATUS.COMPLETED) {
-      throw new BadRequestException('Campaign is already completed');
-    }
-
-    await this.prisma.$transaction([
-      this.prisma.campaign.update({
-        where: { id: campaignId },
-        data: { status: CAMPAIGN_STATUS.COMPLETED, completedAt: new Date() },
-      }),
-      this.prisma.rotator.updateMany({
-        where: { campaignId },
-        data: { status: ROTATOR_STATUS.CLOSED, closedAt: new Date() },
-      }),
-    ]);
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.completed',
-      entityType: 'Campaign',
-      entityId: campaignId,
-      businessId: campaign.businessId,
-      before: { status: campaign.status },
-      after: { status: CAMPAIGN_STATUS.COMPLETED },
-    });
-    this.cache.invalidateAll();
-    return this.get(campaignId);
-  }
-
-  async cancel(user: AuthenticatedUser, campaignId: string) {
-    const campaign = await this.requireCampaign(campaignId);
-    if (
-      [CAMPAIGN_STATUS.COMPLETED, CAMPAIGN_STATUS.CANCELLED].includes(
-        campaign.status as never,
-      )
-    ) {
-      throw new BadRequestException('This campaign can no longer be cancelled');
-    }
-
-    await this.prisma.$transaction([
-      this.prisma.campaign.update({
-        where: { id: campaignId },
-        data: { status: CAMPAIGN_STATUS.CANCELLED, closedAt: new Date() },
-      }),
-      this.prisma.rotator.updateMany({
-        where: { campaignId },
-        data: { status: ROTATOR_STATUS.CLOSED, closedAt: new Date() },
-      }),
-    ]);
-
-    await this.audit.record({
-      actor: user,
-      action: 'admin.campaign.cancelled',
-      entityType: 'Campaign',
-      entityId: campaignId,
-      businessId: campaign.businessId,
-      before: { status: campaign.status },
-      after: { status: CAMPAIGN_STATUS.CANCELLED },
-    });
-    this.cache.invalidateAll();
-    return this.get(campaignId);
-  }
-
-  async previewCampaign(campaignId: string, count?: number, strategy?: string) {
-    const campaign = await this.prisma.campaign.findUnique({
-      where: { id: campaignId },
-      include: { rotators: { take: 1 } },
-    });
-    if (!campaign) throw new NotFoundException('Campaign not found');
-    const rotator = campaign.rotators[0];
-    if (!rotator) throw new BadRequestException('Campaign has no rotator');
-    return this.rotators.preview(rotator.id, {
-      count,
-      strategy: strategy as never,
-    });
-  }
-
-  testFallback(campaignId: string) {
-    return this.prisma.campaign
-      .findUnique({
-        where: { id: campaignId },
-        include: { rotators: { take: 1 } },
-      })
-      .then((campaign) => {
-        if (!campaign) throw new NotFoundException('Campaign not found');
-        const rotator = campaign.rotators[0];
-        if (!rotator) throw new BadRequestException('Campaign has no rotator');
-        return this.rotators.testFallback(rotator.id);
-      });
-  }
-
-  async performance(campaignId: string) {
-    const campaign = await this.requireCampaign(campaignId);
-    const rows = await this.prisma.trackingEvent.groupBy({
-      by: ['eventType'],
-      where: {
-        campaignId,
-        eventType: { in: TRACK_TYPES as unknown as string[] },
-      },
-      _count: { _all: true },
-    });
-    const total = (types: string[]) =>
-      rows
-        .filter((row) => types.includes(row.eventType))
-        .reduce((sum, row) => sum + row._count._all, 0);
-
-    return {
-      campaignId,
-      campaignName: campaign.name,
-      impressions: total(['IMPRESSION', 'QR_SCAN']),
-      views: total(['OFFER_VIEW']),
-      clicks: total(['CLICK']),
-      claims: total(['LEAD', 'REDEMPTION']),
-      byType: rows.map((row) => ({
-        type: row.eventType,
-        count: row._count._all,
-      })),
-    };
-  }
-
-  // -------------------------------------------------------------------------
-  // Business participation
-  // -------------------------------------------------------------------------
-
-  async getBusinessGroups(user: AuthenticatedUser) {
-    const businessId = await this.scope.resolveBusinessId(user.id);
-    const memberships = await this.prisma.groupMembership.findMany({
-      where: { businessId },
-      include: {
-        group: {
-          include: {
-            highStreet: {
-              select: { id: true, name: true, slug: true },
-            },
-            campaigns: {
-              where: {
-                campaignType: CAMPAIGN_TYPE.GROUP,
-                status: { in: ['active', 'scheduled', 'paused'] },
-              },
-              orderBy: { createdAt: 'desc' },
-              include: {
-                rotators: {
-                  take: 1,
-                  include: {
-                    items: {
-                      where: { businessId },
-                      select: {
-                        id: true,
-                        promotionalItemId: true,
-                        status: true,
-                        position: true,
-                        deliveredCount: true,
-                        claimCount: true,
-                      },
-                    },
-                  },
-                },
-                participants: {
-                  where: { businessId },
-                  include: {
-                    promotionalItem: {
-                      select: { id: true, title: true, status: true },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-      orderBy: { joinedAt: 'desc' },
-    });
-
-    return memberships.map((membership) => ({
-      id: membership.group.id,
-      slug: membership.group.slug,
-      name: membership.group.name,
-      description: membership.group.description,
-      highStreet: membership.group.highStreet,
-      membership: {
-        id: membership.id,
-        role: membership.role,
-        status: membership.status,
-        joinedAt: membership.joinedAt,
-      },
-      campaigns: membership.group.campaigns.map((campaign) => ({
-        id: campaign.id,
-        slug: campaign.slug,
-        name: campaign.name,
-        status: campaign.status,
-        startDate: campaign.startDate,
-        endDate: campaign.endDate,
-        rotator: campaign.rotators[0]
-          ? {
-              id: campaign.rotators[0].id,
-              slug: campaign.rotators[0].slug,
-              name: campaign.rotators[0].name,
-              status: campaign.rotators[0].status,
-              strategy: campaign.rotators[0].strategy,
-            }
-          : null,
-        participants: campaign.participants.map((participant) => ({
-          id: participant.id,
-          status: participant.status,
-          item: participant.promotionalItem,
-        })),
-        inclusions: campaign.rotators[0]?.items ?? [],
-      })),
-    }));
-  }
-
-  async nominateGroupItem(
-    user: AuthenticatedUser,
-    groupId: string,
-    dto: NominateGroupItemDto,
-  ) {
-    const businessId = await this.scope.resolveBusinessId(user.id);
-    const membership = await this.prisma.groupMembership.findUnique({
-      where: { groupId_businessId: { groupId, businessId } },
-    });
-    if (
-      !membership ||
-      membership.status !== GROUP_MEMBERSHIP_STATUS.ACTIVE
-    ) {
-      throw new ForbiddenException(
-        'An active group membership is required to nominate content',
-      );
-    }
-
-    const campaign = await this.prisma.campaign.findFirst({
-      where: {
-        groupId,
-        campaignType: CAMPAIGN_TYPE.GROUP,
-        status: { in: ['active', 'scheduled', 'paused'] },
-      },
-      orderBy: { createdAt: 'desc' },
-      include: { rotators: { take: 1 } },
-    });
-    if (!campaign) {
-      throw new BadRequestException(
-        'This group does not have an open campaign',
-      );
-    }
-
-    const item = await this.prisma.promotionalItem.findFirst({
-      where: { id: dto.promotionalItemId, businessId },
-    });
-    if (!item) throw new NotFoundException('Promotion not found');
-    if (
-      !(ROTATOR_ELIGIBLE_CONTENT_STATUSES as readonly string[]).includes(
-        item.status,
-      )
-    ) {
-      throw new BadRequestException(
-        'Only approved or active content can be nominated',
-      );
-    }
-
-    const participant = await this.prisma.campaignParticipant.upsert({
-      where: {
-        campaignId_promotionalItemId: {
-          campaignId: campaign.id,
-          promotionalItemId: item.id,
-        },
-      },
-      create: {
-        campaignId: campaign.id,
-        businessId,
-        promotionalItemId: item.id,
-        status: CAMPAIGN_PARTICIPANT_STATUS.NOMINATED,
-        source: 'business_nomination',
-        createdById: user.id,
-      },
-      update: {
-        status: CAMPAIGN_PARTICIPANT_STATUS.NOMINATED,
-        source: 'business_nomination',
-      },
-    });
-
-    await this.notifyAdmins(
-      'Group content nomination',
-      `${item.title} was nominated for ${campaign.name}.`,
-      '/admin/campaigns',
-    );
-    await this.audit.record({
-      actor: user,
-      action: 'business.group_content_nominated',
-      entityType: 'CampaignParticipant',
-      entityId: participant.id,
-      businessId,
-      after: { campaignId: campaign.id, promotionalItemId: item.id },
-    });
-    this.cache.invalidateAll();
-    return participant;
-  }
-
-  async withdrawGroupNomination(
-    user: AuthenticatedUser,
-    groupId: string,
-    participantId: string,
-  ) {
-    const businessId = await this.scope.resolveBusinessId(user.id);
-    const participant = await this.prisma.campaignParticipant.findFirst({
-      where: {
-        id: participantId,
-        businessId,
-        campaign: { groupId, campaignType: CAMPAIGN_TYPE.GROUP },
-      },
-    });
-    if (!participant) {
-      throw new NotFoundException('Group nomination not found');
-    }
-    if (participant.status !== CAMPAIGN_PARTICIPANT_STATUS.NOMINATED) {
-      throw new BadRequestException(
-        'Only a pending nomination can be withdrawn',
-      );
-    }
-
-    const updated = await this.prisma.campaignParticipant.update({
-      where: { id: participantId },
-      data: {
-        status: CAMPAIGN_PARTICIPANT_STATUS.REMOVED,
-        decidedAt: new Date(),
-      },
-    });
-    await this.audit.record({
-      actor: user,
-      action: 'business.group_content_nomination_withdrawn',
-      entityType: 'CampaignParticipant',
-      entityId: participantId,
-      businessId,
-    });
-    this.cache.invalidateAll();
-    return updated;
-  }
 
   async getBusinessCampaigns(user: AuthenticatedUser) {
     const businessId = await this.scope.resolveBusinessId(user.id);
-    const [owned, participations] = await Promise.all([
+    const [campaigns, eligible] = await Promise.all([
       this.prisma.campaign.findMany({
-        where: { businessId, campaignType: CAMPAIGN_TYPE.BUSINESS },
-        include: {
-          rotators: {
-            take: 1,
-            select: { id: true, slug: true, name: true, status: true },
-          },
-          _count: { select: { participants: true } },
-        },
+        where: { businessId },
+        include: CAMPAIGN_INCLUDE,
         orderBy: { createdAt: 'desc' },
       }),
-      this.prisma.campaignParticipant.findMany({
-        where: {
-          businessId,
-          campaign: { campaignType: CAMPAIGN_TYPE.GROUP },
-        },
-        include: {
-          campaign: {
-            include: {
-              group: { select: { id: true, name: true, slug: true } },
-              rotators: {
-                take: 1,
-                select: { id: true, slug: true, name: true, status: true },
-              },
-            },
-          },
-          promotionalItem: {
-            select: { id: true, title: true, status: true },
-          },
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
+      this.eligibleCollectionCampaigns(businessId),
     ]);
-
-    const campaignIds = owned.map((campaign) => campaign.id);
-    const performanceRows = campaignIds.length
-      ? await this.prisma.trackingEvent.groupBy({
-          by: ['campaignId', 'eventType'],
-          where: { campaignId: { in: campaignIds } },
-          _count: { _all: true },
-        })
-      : [];
-    const performanceByCampaign = new Map<
-      string,
-      { impressions: number; views: number; clicks: number; leads: number }
-    >();
-    for (const row of performanceRows) {
-      if (!row.campaignId) continue;
-      const entry = performanceByCampaign.get(row.campaignId) ?? {
-        impressions: 0,
-        views: 0,
-        clicks: 0,
-        leads: 0,
-      };
-      if (row.eventType === 'IMPRESSION' || row.eventType === 'QR_SCAN') {
-        entry.impressions += row._count._all;
-      }
-      if (row.eventType === 'OFFER_VIEW') entry.views += row._count._all;
-      if (row.eventType === 'CLICK') entry.clicks += row._count._all;
-      if (row.eventType === 'LEAD' || row.eventType === 'REDEMPTION') {
-        entry.leads += row._count._all;
-      }
-      performanceByCampaign.set(row.campaignId, entry);
-    }
-
-    return {
-      businessCampaigns: owned.map((campaign) => ({
-        ...campaign,
-        performance: performanceByCampaign.get(campaign.id) ?? {
-          impressions: 0,
-          views: 0,
-          clicks: 0,
-          leads: 0,
-        },
-      })),
-      groupParticipations: participations.map((participant) => ({
-        participantId: participant.id,
-        status: participant.status,
-        item: participant.promotionalItem,
-        campaign: participant.campaign,
-      })),
-    };
+    return { campaigns, collectionEligible: eligible };
   }
 
   async getBusinessCampaign(user: AuthenticatedUser, id: string) {
     const businessId = await this.scope.resolveBusinessId(user.id);
     const campaign = await this.prisma.campaign.findUnique({
       where: { id },
-      include: {
-        group: { select: { id: true, name: true, slug: true } },
-        rotators: {
-          include: {
-            items: {
-              include: {
-                promotionalItem: {
-                  select: {
-                    id: true,
-                    title: true,
-                    status: true,
-                    imageUrl: true,
-                  },
-                },
-              },
-              orderBy: [{ priority: 'desc' }, { position: 'asc' }],
-            },
-          },
-        },
-        participants: {
-          where: { businessId },
-          include: {
-            promotionalItem: {
-              select: { id: true, title: true, status: true },
-            },
-          },
-        },
-      },
+      include: CAMPAIGN_INCLUDE,
     });
     if (!campaign) throw new NotFoundException('Campaign not found');
-
-    const participant = await this.prisma.campaignParticipant.findFirst({
-      where: { campaignId: id, businessId },
-      select: { id: true },
-    });
-    if (campaign.businessId !== businessId && !participant) {
+    if (campaign.businessId !== businessId) {
       throw new ForbiddenException('You do not have access to this campaign');
     }
+    return campaign;
+  }
 
+  async createBusinessCampaign(
+    user: AuthenticatedUser,
+    dto: CreateCampaignDto,
+  ) {
+    const businessId = await this.scope.resolveBusinessId(user.id);
+    return this.createCampaign(user, dto, businessId);
+  }
+
+  async updateBusinessCampaign(
+    user: AuthenticatedUser,
+    id: string,
+    dto: UpdateCampaignDto,
+  ) {
+    const campaign = await this.getBusinessCampaign(user, id);
+    const isLiveHighStreet =
+      campaign.placement === CAMPAIGN_PLACEMENT.HIGH_STREET &&
+      [CAMPAIGN_STATUS.ACTIVE, CAMPAIGN_STATUS.SCHEDULED].includes(
+        campaign.status as never,
+      );
+    if (
+      !isLiveHighStreet &&
+      !CAMPAIGN_EDITABLE_STATUSES.includes(campaign.status as never)
+    ) {
+      throw new BadRequestException(
+        `A campaign in "${campaign.status}" can no longer be edited`,
+      );
+    }
+    if (dto.contentType && dto.contentType !== campaign.contentType) {
+      throw new BadRequestException(
+        'Campaign type cannot be changed after creation',
+      );
+    }
+    if (dto.placement && dto.placement !== campaign.placement) {
+      throw new BadRequestException(
+        'Campaign placement cannot be changed after creation',
+      );
+    }
+
+    const quotas = await this.plans.getQuotasForBusiness(campaign.businessId);
+    let galleryUpdate: { imageUrl: string | null; imageUrls: string[] } | null =
+      null;
+    if (dto.imageUrls !== undefined || dto.imageUrl !== undefined) {
+      const gallery = this.normalizeGallery(
+        dto.imageUrl ?? campaign.imageUrl,
+        dto.imageUrls ?? campaign.imageUrls,
+        quotas.maxImagesPerCampaign,
+      );
+      galleryUpdate = {
+        imageUrl: gallery[0] ?? null,
+        imageUrls: gallery,
+      };
+    }
+
+    const data: Record<string, unknown> = {
+      name: dto.name ?? undefined,
+      title: dto.title ?? undefined,
+      category: dto.category ?? undefined,
+      duration: dto.duration ?? undefined,
+      shortDescription: dto.description ?? undefined,
+      ...(galleryUpdate
+        ? {
+            imageUrl: galleryUpdate.imageUrl,
+            imageUrls: galleryUpdate.imageUrls,
+          }
+        : {}),
+      destinationType: dto.destinationType ?? undefined,
+      destinationUrl: dto.destinationUrl ?? undefined,
+      ctaLabel: dto.ctaLabel ?? undefined,
+      ctaType: dto.ctaType ?? undefined,
+      offerType: dto.offerType ?? undefined,
+      price:
+        campaign.contentType === CAMPAIGN_CONTENT_TYPE.COUPON
+          ? undefined
+          : dto.price ?? undefined,
+      originalPrice:
+        campaign.contentType === CAMPAIGN_CONTENT_TYPE.OFFER
+          ? dto.originalPrice ?? undefined
+          : undefined,
+      externalCouponCode:
+        dto.externalCouponCode !== undefined
+          ? this.normalizeCouponCode(dto.externalCouponCode)
+          : undefined,
+      terms: dto.terms ?? undefined,
+      validityNotes: dto.validityNotes ?? undefined,
+      startDate:
+        dto.startDate === undefined
+          ? undefined
+          : dto.startDate
+            ? new Date(dto.startDate)
+            : null,
+      endDate:
+        dto.endDate === undefined
+          ? undefined
+          : dto.endDate
+            ? new Date(dto.endDate)
+            : null,
+      ...(isLiveHighStreet
+        ? {}
+        : {
+            status: CAMPAIGN_STATUS.PENDING,
+            reviewNotes: null,
+            reviewedById: null,
+            reviewedAt: null,
+          }),
+    };
+
+    if (dto.destinationUrl !== undefined) {
+      this.assertDestinationUrl(dto.destinationUrl);
+    }
+    const nextStart =
+      dto.startDate !== undefined
+        ? dto.startDate
+        : campaign.startDate
+          ? campaign.startDate.toISOString()
+          : null;
+    const nextEnd =
+      dto.endDate !== undefined
+        ? dto.endDate
+        : campaign.endDate
+          ? campaign.endDate.toISOString()
+          : null;
+    // An already-running campaign legitimately has a start date in the past.
+    // Only validate the date when it is actually being changed.
+    const startChanged =
+      dto.startDate !== undefined &&
+      (campaign.startDate?.toISOString().slice(0, 10) ?? '') !==
+        (dto.startDate ?? '').slice(0, 10);
+    if (nextStart && (startChanged || !campaign.startDate)) {
+      this.assertStartNotPast(nextStart);
+    }
+    if (nextStart && nextEnd) {
+      this.assertDateRange(nextStart, nextEnd);
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.campaign.update({ where: { id }, data });
+
+      if (dto.instructions !== undefined) {
+        await this.syncSteps(tx, id, dto.instructions);
+      }
+      if (dto.includedCampaignIds !== undefined) {
+        if (campaign.contentType !== CAMPAIGN_CONTENT_TYPE.COLLECTION) {
+          throw new BadRequestException(
+            'Only collection campaigns can include other campaigns',
+          );
+        }
+        await this.syncCollection(
+          tx,
+          campaign.businessId,
+          id,
+          dto.includedCampaignIds,
+        );
+      }
+      return row;
+    });
+
+    if (isLiveHighStreet) {
+      const now = new Date();
+      const nextStatus =
+        updated.startDate && updated.startDate > now
+          ? CAMPAIGN_STATUS.SCHEDULED
+          : CAMPAIGN_STATUS.ACTIVE;
+      await this.prisma.$transaction([
+        this.prisma.campaign.update({
+          where: { id },
+          data: { status: nextStatus },
+        }),
+        this.prisma.rotatorItem.updateMany({
+          where: { campaignId: id },
+          data: {
+            startDate: updated.startDate,
+            endDate: updated.endDate,
+            status: ROTATOR_ITEM_STATUS.INCLUDED,
+            pausedAt: null,
+            pauseReason: null,
+          },
+        }),
+      ]);
+      this.cache.invalidateAll();
+    }
+
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.updated',
+      entityType: 'Campaign',
+      entityId: id,
+      businessId: campaign.businessId,
+      before: campaign,
+      after: updated,
+    });
+
+    return this.getAdminCampaign(id);
+  }
+
+  async cancelBusinessCampaign(user: AuthenticatedUser, id: string) {
+    const campaign = await this.getBusinessCampaign(user, id);
+    if (
+      [
+        CAMPAIGN_STATUS.COMPLETED,
+        CAMPAIGN_STATUS.CANCELLED,
+      ].includes(campaign.status as never)
+    ) {
+      throw new BadRequestException('This campaign can no longer be cancelled');
+    }
+
+    const updated = await this.prisma.campaign.update({
+      where: { id },
+      data: {
+        status: CAMPAIGN_STATUS.CANCELLED,
+        cancelledAt: new Date(),
+      },
+    });
+    await this.prisma.rotatorItem.updateMany({
+      where: { campaignId: id },
+      data: { status: ROTATOR_ITEM_STATUS.REMOVED, pausedAt: new Date() },
+    });
+    this.cache.invalidateAll();
+
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.cancelled',
+      entityType: 'Campaign',
+      entityId: id,
+      businessId: campaign.businessId,
+      before: { status: campaign.status },
+      after: { status: updated.status },
+    });
+    return updated;
+  }
+
+  async previewBusinessCampaign(user: AuthenticatedUser, id: string) {
+    const campaign = await this.getBusinessCampaign(user, id);
+    return this.toPublicProjection(campaign);
+  }
+
+  /**
+   * Returns the public destination link for a campaign plus its trackable QR
+   * code. High Street campaigns share the High Street rotator link/QR; every
+   * independent campaign (collection or single campaign) has its own.
+   */
+  async getBusinessCampaignQr(user: AuthenticatedUser, id: string) {
+    const campaign = await this.getBusinessCampaign(user, id);
+    const live = [
+      CAMPAIGN_STATUS.ACTIVE,
+      CAMPAIGN_STATUS.SCHEDULED,
+    ].includes(campaign.status as never);
+
+    if (campaign.placement === CAMPAIGN_PLACEMENT.HIGH_STREET) {
+      if (!campaign.highStreet) {
+        throw new BadRequestException(
+          'This campaign is not attached to a High Street QLink yet',
+        );
+      }
+      const link = `/h/${campaign.highStreet.slug}`;
+      const qr = live ? await this.ensureHighStreetQr(campaign, user) : null;
+      return this.campaignSharePayload(campaign, link, qr, live);
+    }
+
+    if (campaign.placement === CAMPAIGN_PLACEMENT.INDEPENDENT) {
+      const link = `/i/${campaign.slug}`;
+      const qr = live ? await this.ensureIndependentQr(campaign, user) : null;
+      return this.campaignSharePayload(campaign, link, qr, live);
+    }
+
+    throw new BadRequestException(
+      'This campaign does not have a public link yet',
+    );
+  }
+
+  private campaignSharePayload(
+    campaign: any,
+    link: string,
+    qr: any | null,
+    live: boolean,
+  ) {
     return {
-      ...campaign,
-      performance: await this.performance(id),
+      link,
+      placement: campaign.placement,
+      ready: Boolean(live && qr),
+      message: live
+        ? null
+        : 'This campaign will get its public link and QR code once it is approved.',
+      publicCode: qr?.publicCode ?? null,
+      qrId: qr?.id ?? null,
+      qr: qr
+        ? {
+            id: qr.id,
+            publicCode: qr.publicCode,
+            publicUrl: this.qr.publicUrl(qr.publicCode),
+            artworkPath: `/public/q/${qr.publicCode}/artwork.svg`,
+            artworkPngPath: `/public/q/${qr.publicCode}/artwork.png`,
+            status: qr.status,
+            scanCount: qr.scanCount ?? 0,
+            lastScanAt: qr.lastScanAt ?? null,
+          }
+        : null,
     };
   }
 
-  // -------------------------------------------------------------------------
-  // Helpers
-  // -------------------------------------------------------------------------
+  private async ensureHighStreetQr(campaign: any, user: AuthenticatedUser) {
+    const highStreet = campaign.highStreet;
+    if (!highStreet) {
+      throw new BadRequestException(
+        'This campaign is not attached to a High Street QLink yet',
+      );
+    }
+    const existing = await this.prisma.qRCode.findFirst({
+      where: {
+        destinationType: QR_DESTINATION_TYPE.HIGH_STREET,
+        highStreetId: highStreet.id,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (existing) {
+      if (existing.status === 'draft') {
+        try {
+          return await this.qr.activate(user, existing.id);
+        } catch {
+          return existing;
+        }
+      }
+      return existing;
+    }
 
-  private decorateItems(
-    items: Array<Record<string, unknown> & { id: string }>,
-    participants: Array<{ promotionalItemId: string; id: string; status: string; source: string }>,
-    rotatorItems: Array<{
-      id: string;
-      promotionalItemId: string;
-      status: string;
-      position: number;
-    }>,
-  ) {
-    const participantByItem = new Map(
-      participants.map((participant) => [
-        participant.promotionalItemId,
-        participant,
-      ]),
+    const created = await this.qr.create(
+      user,
+      {
+        label: `${highStreet.name} High Street`,
+        destinationType: QR_DESTINATION_TYPE.HIGH_STREET,
+        targetId: highStreet.id,
+      } as any,
+      `high-street-${highStreet.id}`,
     );
-    const inclusionByItem = new Map(
-      rotatorItems.map((item) => [item.promotionalItemId, item]),
-    );
-    const now = new Date();
-    return items.map((item) => {
-      const endDate = item.endDate as Date | null | undefined;
-      const startDate = item.startDate as Date | undefined;
-      const withinDates =
-        (!startDate || startDate <= now) && (!endDate || endDate >= now);
-      return {
-        ...item,
-        eligible: withinDates,
-        eligibilityReason: withinDates
-          ? null
-          : 'Outside the content date window',
-        participant: participantByItem.get(item.id) ?? null,
-        inclusion: inclusionByItem.get(item.id) ?? null,
-      };
+    try {
+      return await this.qr.activate(user, created.id);
+    } catch {
+      return created;
+    }
+  }
+
+  async getEligibleCollectionCampaigns(user: AuthenticatedUser) {
+    const businessId = await this.scope.resolveBusinessId(user.id);
+    return this.eligibleCollectionCampaigns(businessId);
+  }
+
+  private eligibleCollectionCampaigns(businessId: string) {
+    return this.prisma.campaign.findMany({
+      where: {
+        businessId,
+        status: { in: [CAMPAIGN_STATUS.ACTIVE, CAMPAIGN_STATUS.SCHEDULED] },
+        contentType: { not: CAMPAIGN_CONTENT_TYPE.COLLECTION },
+      },
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        title: true,
+        contentType: true,
+        imageUrl: true,
+        imageUrls: true,
+        shortDescription: true,
+        startDate: true,
+        endDate: true,
+      },
+      orderBy: { createdAt: 'desc' },
     });
   }
 
-  private assertItemBelongsToCampaign(
-    campaign: {
-      campaignType: string;
-      businessId: string | null;
-      brandId: string | null;
-    },
-    item: { businessId: string | null; brandId: string | null; title: string },
-    memberIds: Set<string>,
-  ) {
-    if (campaign.campaignType === CAMPAIGN_TYPE.GROUP) {
-      if (!item.businessId || !memberIds.has(item.businessId)) {
-        throw new BadRequestException(
-          `"${item.title}" does not belong to an active group member`,
-        );
-      }
-      return;
-    }
-    if (campaign.campaignType === CAMPAIGN_TYPE.BUSINESS) {
-      if (item.businessId !== campaign.businessId) {
-        throw new BadRequestException(
-          `"${item.title}" does not belong to this business`,
-        );
-      }
-      return;
-    }
-    if (campaign.campaignType === CAMPAIGN_TYPE.BRAND) {
-      if (item.brandId !== campaign.brandId) {
-        throw new BadRequestException(
-          `"${item.title}" does not belong to this brand`,
-        );
-      }
-      return;
-    }
-    throw new BadRequestException('Unsupported campaign type');
+  // -------------------------------------------------------------------------
+  // Admin campaign management
+  // -------------------------------------------------------------------------
+
+  async list(filters: {
+    status?: string;
+    placement?: string;
+    contentType?: string;
+    businessId?: string;
+    highStreetId?: string;
+    search?: string;
+  }) {
+    return this.prisma.campaign.findMany({
+      where: {
+        ...(filters.status ? { status: filters.status } : {}),
+        ...(filters.placement ? { placement: filters.placement } : {}),
+        ...(filters.contentType ? { contentType: filters.contentType } : {}),
+        ...(filters.businessId ? { businessId: filters.businessId } : {}),
+        ...(filters.highStreetId ? { highStreetId: filters.highStreetId } : {}),
+        ...(filters.search
+          ? {
+              OR: [
+                { name: { contains: filters.search, mode: 'insensitive' } },
+                { title: { contains: filters.search, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      },
+      include: CAMPAIGN_INCLUDE,
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
-  private validateOwner(dto: CreateCampaignDto) {
-    if (dto.campaignType === CAMPAIGN_TYPE.GROUP && !dto.groupId) {
-      throw new BadRequestException('A group campaign requires a groupId');
-    }
-    if (dto.campaignType === CAMPAIGN_TYPE.BUSINESS && !dto.businessId) {
-      throw new BadRequestException(
-        'A business campaign requires a businessId',
-      );
-    }
-    if (dto.campaignType === CAMPAIGN_TYPE.BRAND && !dto.brandId) {
-      throw new BadRequestException('A brand campaign requires a brandId');
-    }
-  }
-
-  private async requireOwnerExists(dto: CreateCampaignDto) {
-    if (dto.groupId) {
-      const group = await this.prisma.group.findUnique({
-        where: { id: dto.groupId },
-        select: { id: true },
-      });
-      if (!group) throw new BadRequestException('Group not found');
-    }
-    if (dto.businessId) {
-      const business = await this.prisma.businessProfile.findUnique({
-        where: { id: dto.businessId },
-        select: { id: true },
-      });
-      if (!business) throw new BadRequestException('Business not found');
-    }
-    if (dto.brandId) {
-      const brand = await this.prisma.brand.findUnique({
-        where: { id: dto.brandId },
-        select: { id: true },
-      });
-      if (!brand) throw new BadRequestException('Brand not found');
-    }
-  }
-
-  private async requireCampaign(id: string) {
-    const campaign = await this.prisma.campaign.findUnique({ where: { id } });
+  async getAdminCampaign(id: string) {
+    const campaign = await this.prisma.campaign.findUnique({
+      where: { id },
+      include: {
+        ...CAMPAIGN_INCLUDE,
+        rotatorItems: {
+          include: {
+            rotator: { select: { id: true, name: true, slug: true } },
+          },
+          orderBy: { position: 'asc' },
+        },
+      },
+    });
     if (!campaign) throw new NotFoundException('Campaign not found');
     return campaign;
   }
 
-  private async countEligibleItems(campaignId: string): Promise<number> {
-    const now = new Date();
-    return this.prisma.rotatorItem.count({
-      where: {
-        campaignId,
-        status: ROTATOR_ITEM_STATUS.INCLUDED,
-        AND: [
-          { OR: [{ startDate: null }, { startDate: { lte: now } }] },
-          { OR: [{ endDate: null }, { endDate: { gte: now } }] },
-        ],
-        promotionalItem: {
+  async getHighStreetLocationTree() {
+    const [highStreets, grouped] = await Promise.all([
+      this.prisma.highStreet.findMany({
+        where: { status: { not: 'archived' } },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          city: true,
+          borough: true,
+          status: true,
+        },
+        orderBy: [{ city: 'asc' }, { borough: 'asc' }, { name: 'asc' }],
+      }),
+      this.prisma.campaign.groupBy({
+        by: ['highStreetId', 'status'],
+        where: {
+          placement: CAMPAIGN_PLACEMENT.HIGH_STREET,
+          highStreetId: { not: null },
           status: {
-            in: ROTATOR_ELIGIBLE_CONTENT_STATUSES as unknown as string[],
+            in: [
+              CAMPAIGN_STATUS.ACTIVE,
+              CAMPAIGN_STATUS.SCHEDULED,
+              CAMPAIGN_STATUS.PENDING,
+            ],
           },
-          AND: [
-            { OR: [{ endDate: null }, { endDate: { gte: now } }] },
-          ],
+        },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const counts = new Map<
+      string,
+      { campaignCount: number; pendingCount: number }
+    >();
+    for (const row of grouped) {
+      if (!row.highStreetId) continue;
+      const entry = counts.get(row.highStreetId) ?? {
+        campaignCount: 0,
+        pendingCount: 0,
+      };
+      if (row.status === CAMPAIGN_STATUS.PENDING) {
+        entry.pendingCount += row._count._all;
+      } else {
+        entry.campaignCount += row._count._all;
+      }
+      counts.set(row.highStreetId, entry);
+    }
+
+    const cities = new Map<
+      string,
+      {
+        name: string;
+        campaignCount: number;
+        pendingCount: number;
+        boroughs: Map<
+          string,
+          {
+            name: string;
+            campaignCount: number;
+            pendingCount: number;
+            highStreets: Array<{
+              id: string;
+              name: string;
+              slug: string;
+              status: string;
+              campaignCount: number;
+              pendingCount: number;
+            }>;
+          }
+        >;
+      }
+    >();
+
+    for (const highStreet of highStreets) {
+      const cityName = highStreet.city?.trim() || 'Unassigned';
+      const boroughName = highStreet.borough?.trim() || 'Unassigned';
+      const count = counts.get(highStreet.id) ?? {
+        campaignCount: 0,
+        pendingCount: 0,
+      };
+
+      let city = cities.get(cityName);
+      if (!city) {
+        city = {
+          name: cityName,
+          campaignCount: 0,
+          pendingCount: 0,
+          boroughs: new Map(),
+        };
+        cities.set(cityName, city);
+      }
+
+      let borough = city.boroughs.get(boroughName);
+      if (!borough) {
+        borough = {
+          name: boroughName,
+          campaignCount: 0,
+          pendingCount: 0,
+          highStreets: [],
+        };
+        city.boroughs.set(boroughName, borough);
+      }
+
+      city.campaignCount += count.campaignCount;
+      city.pendingCount += count.pendingCount;
+      borough.campaignCount += count.campaignCount;
+      borough.pendingCount += count.pendingCount;
+      borough.highStreets.push({
+        id: highStreet.id,
+        name: highStreet.name,
+        slug: highStreet.slug,
+        status: highStreet.status,
+        ...count,
+      });
+    }
+
+    const cityRows = Array.from(cities.values())
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((city) => ({
+        name: city.name,
+        campaignCount: city.campaignCount,
+        pendingCount: city.pendingCount,
+        boroughs: Array.from(city.boroughs.values())
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((borough) => ({
+            name: borough.name,
+            campaignCount: borough.campaignCount,
+            pendingCount: borough.pendingCount,
+            highStreets: borough.highStreets.sort((a, b) =>
+              a.name.localeCompare(b.name),
+            ),
+          })),
+      }));
+
+    return {
+      cities: cityRows,
+      totals: {
+        cities: cityRows.length,
+        highStreets: highStreets.length,
+        campaignCount: cityRows.reduce((sum, city) => sum + city.campaignCount, 0),
+        pendingCount: cityRows.reduce((sum, city) => sum + city.pendingCount, 0),
+      },
+    };
+  }
+
+  async getHighStreetLocationDetail(highStreetId: string) {
+    const highStreet = await this.prisma.highStreet.findUnique({
+      where: { id: highStreetId },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        city: true,
+        borough: true,
+        postcode: true,
+        status: true,
+        isActive: true,
+        rotators: {
+          where: { rotatorType: ROTATOR_TYPE.HIGH_STREET },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            strategy: true,
+            status: true,
+          },
         },
       },
     });
+    if (!highStreet) throw new NotFoundException('High Street not found');
+    const { rotators, ...highStreetDetails } = highStreet;
+
+    const campaigns = await this.prisma.campaign.findMany({
+      where: {
+        highStreetId,
+        placement: CAMPAIGN_PLACEMENT.HIGH_STREET,
+        status: {
+          in: [
+            CAMPAIGN_STATUS.ACTIVE,
+            CAMPAIGN_STATUS.SCHEDULED,
+            CAMPAIGN_STATUS.PENDING,
+          ],
+        },
+      },
+      include: {
+        business: { select: { id: true, name: true, logoUrl: true } },
+        highStreet: { select: { id: true, name: true, slug: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const active = campaigns.filter((campaign) =>
+      [CAMPAIGN_STATUS.ACTIVE, CAMPAIGN_STATUS.SCHEDULED].includes(
+        campaign.status as never,
+      ),
+    );
+    const pending = campaigns
+      .filter((campaign) => campaign.status === CAMPAIGN_STATUS.PENDING)
+      .sort(
+        (a, b) =>
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      );
+
+    return {
+      highStreet: highStreetDetails,
+      rotator: rotators[0] ?? null,
+      active,
+      pending,
+      counts: { active: active.length, pending: pending.length },
+    };
   }
 
-  private rotatorTypeFor(campaignType: string): string {
-    if (campaignType === CAMPAIGN_TYPE.GROUP) return ROTATOR_TYPE.GROUP;
-    if (campaignType === CAMPAIGN_TYPE.BRAND) return ROTATOR_TYPE.BRAND;
-    return ROTATOR_TYPE.BUSINESS_CAMPAIGN;
+  async getHighStreetShare(
+    user: AuthenticatedUser,
+    highStreetId: string,
+  ) {
+    const highStreet = await this.prisma.highStreet.findUnique({
+      where: { id: highStreetId },
+      select: { id: true, name: true, slug: true, status: true },
+    });
+    if (!highStreet) throw new NotFoundException('High Street not found');
+
+    const qr = await this.ensureHighStreetQr({ highStreet }, user);
+    return this.campaignSharePayload(
+      { placement: CAMPAIGN_PLACEMENT.HIGH_STREET },
+      `/h/${highStreet.slug}`,
+      qr,
+      true,
+    );
   }
 
-  private async uniqueCampaignSlug(value: string): Promise<string> {
-    const base = this.slugify(value);
-    let slug = base;
-    let counter = 1;
-    while (await this.prisma.campaign.findUnique({ where: { slug } })) {
-      slug = `${base}-${counter}`;
-      counter += 1;
+  async bulkApproveHighStreetCampaigns(
+    user: AuthenticatedUser,
+    dto: { highStreetId: string; campaignIds?: string[]; notes?: string },
+  ) {
+    const now = new Date();
+    const highStreet = await this.prisma.highStreet.findUnique({
+      where: { id: dto.highStreetId },
+      include: {
+        rotators: {
+          where: { rotatorType: ROTATOR_TYPE.HIGH_STREET },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+        },
+      },
+    });
+    if (!highStreet) throw new NotFoundException('High Street not found');
+    if (highStreet.status === 'archived') {
+      throw new BadRequestException(
+        `The High Street "${highStreet.name}" is archived. Restore it before approving campaigns.`,
+      );
     }
-    return slug;
-  }
-
-  private async uniqueRotatorSlug(value: string): Promise<string> {
-    const base = this.slugify(value);
-    let slug = base;
-    let counter = 1;
-    while (await this.prisma.rotator.findUnique({ where: { slug } })) {
-      slug = `${base}-${counter}`;
-      counter += 1;
+    if (highStreet.status === 'paused' || highStreet.status === 'closed') {
+      throw new BadRequestException(
+        `The High Street "${highStreet.name}" is ${highStreet.status}. Activate it before approving campaigns.`,
+      );
     }
-    return slug;
+
+    const requestedIds = dto.campaignIds?.length
+      ? Array.from(new Set(dto.campaignIds.filter(Boolean)))
+      : undefined;
+
+    const campaigns = await this.prisma.campaign.findMany({
+      where: {
+        highStreetId: highStreet.id,
+        placement: CAMPAIGN_PLACEMENT.HIGH_STREET,
+        status: CAMPAIGN_STATUS.PENDING,
+        ...(requestedIds ? { id: { in: requestedIds } } : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        title: true,
+        contentType: true,
+        placement: true,
+        businessId: true,
+        startDate: true,
+        endDate: true,
+        createdById: true,
+      },
+    });
+
+    if (!campaigns.length) {
+      return {
+        approved: 0,
+        active: 0,
+        scheduled: 0,
+        skipped: requestedIds?.length ?? 0,
+        campaignIds: [] as string[],
+      };
+    }
+
+    const campaignIds = campaigns.map((campaign) => campaign.id);
+    const businessIds = Array.from(
+      new Set(campaigns.map((campaign) => campaign.businessId)),
+    );
+    const businesses = await this.prisma.businessProfile.findMany({
+      where: { id: { in: businessIds } },
+      select: {
+        id: true,
+        userId: true,
+        name: true,
+        status: true,
+        subscriptionStatus: true,
+        planExpiresAt: true,
+      },
+    });
+    const businessMap = new Map(
+      businesses.map((business) => [business.id, business]),
+    );
+    const priorityByBusiness = new Map<string, number>();
+    await Promise.all(
+      businessIds.map(async (businessId) => {
+        const quotas = await this.plans.getQuotasForBusiness(businessId);
+        priorityByBusiness.set(businessId, quotas.highStreetPriority);
+      }),
+    );
+
+    for (const campaign of campaigns) {
+      const business = businessMap.get(campaign.businessId);
+      if (!business) {
+        throw new BadRequestException(
+          `"${campaign.name}" is not attached to a business that can be approved.`,
+        );
+      }
+      if (business.status !== 'active') {
+        throw new BadRequestException(
+          `"${campaign.name}" belongs to "${business.name}", which is not active.`,
+        );
+      }
+      if (business.subscriptionStatus !== 'active') {
+        throw new BadRequestException(
+          `"${campaign.name}" belongs to "${business.name}", whose subscription is not active.`,
+        );
+      }
+      if (business.planExpiresAt && business.planExpiresAt < now) {
+        throw new BadRequestException(
+          `"${campaign.name}" belongs to "${business.name}", whose plan has expired.`,
+        );
+      }
+    }
+
+    if (highStreet.status !== 'active' || !highStreet.isActive) {
+      await this.prisma.highStreet.update({
+        where: { id: highStreet.id },
+        data: { status: 'active', isActive: true, archivedAt: null },
+      });
+      await this.audit.record({
+        actor: user,
+        action: 'admin.high_street.auto_activated',
+        entityType: 'HighStreet',
+        entityId: highStreet.id,
+        before: { status: highStreet.status, isActive: highStreet.isActive },
+        after: { status: 'active', isActive: true },
+      });
+    }
+
+    let rotator = highStreet.rotators[0] ?? null;
+    if (!rotator) {
+      const slug = await this.uniqueRotatorSlug(
+        `${highStreet.slug}-rotator`,
+      );
+      rotator = await this.prisma.rotator.create({
+        data: {
+          slug,
+          name: `${highStreet.name} QLink`,
+          rotatorType: ROTATOR_TYPE.HIGH_STREET,
+          highStreetId: highStreet.id,
+          status: ROTATOR_STATUS.ACTIVE,
+          // Weighted round-robin keeps higher plan priorities more frequent
+          // while guaranteeing every participant still appears.
+          strategy: 'split',
+          createdById: user.id,
+          activatedById: user.id,
+          activatedAt: now,
+        },
+      });
+      await this.audit.record({
+        actor: user,
+        action: 'admin.rotator.auto_created',
+        entityType: 'Rotator',
+        entityId: rotator.id,
+        after: { status: rotator.status, highStreetId: highStreet.id },
+      });
+    } else if (rotator.status !== ROTATOR_STATUS.ACTIVE) {
+      if (
+        rotator.status === ROTATOR_STATUS.PAUSED ||
+        rotator.status === ROTATOR_STATUS.CLOSED
+      ) {
+        throw new BadRequestException(
+          `The QLink for "${highStreet.name}" is ${rotator.status}. Resume it before approving campaigns.`,
+        );
+      }
+      rotator = await this.prisma.rotator.update({
+        where: { id: rotator.id },
+        data: {
+          status: ROTATOR_STATUS.ACTIVE,
+          activatedById: rotator.activatedById ?? user.id,
+          activatedAt: rotator.activatedAt ?? now,
+          pausedAt: null,
+          pauseReason: null,
+          closedAt: null,
+        },
+      });
+    }
+
+    const scheduledIds = campaigns
+      .filter(
+        (campaign) => campaign.startDate && campaign.startDate > now,
+      )
+      .map((campaign) => campaign.id);
+    const activeIds = campaignIds.filter(
+      (id) => !scheduledIds.includes(id),
+    );
+
+    const approvalData = campaigns.map((campaign) => ({
+      entityType: 'CAMPAIGN',
+      entityId: campaign.id,
+      status: 'approved',
+      version: 1,
+      snapshot: JSON.stringify({
+        name: campaign.name,
+        title: campaign.title,
+        contentType: campaign.contentType,
+        placement: campaign.placement,
+      }),
+      requestedById: campaign.createdById,
+      reviewerId: user.id,
+      decisionNotes: dto.notes ?? null,
+      decidedAt: now,
+    }));
+
+    await this.prisma.$transaction(async (tx) => {
+      const sharedReview = {
+        reviewedById: user.id,
+        reviewedAt: now,
+        reviewNotes: dto.notes ?? null,
+        approvedById: user.id,
+        approvedAt: now,
+        activatedById: user.id,
+        activatedAt: now,
+        pausedAt: null,
+        pausedReason: null,
+      };
+
+      if (activeIds.length) {
+        await tx.campaign.updateMany({
+          where: {
+            id: { in: activeIds },
+            status: CAMPAIGN_STATUS.PENDING,
+          },
+          data: { ...sharedReview, status: CAMPAIGN_STATUS.ACTIVE },
+        });
+      }
+      if (scheduledIds.length) {
+        await tx.campaign.updateMany({
+          where: {
+            id: { in: scheduledIds },
+            status: CAMPAIGN_STATUS.PENDING,
+          },
+          data: { ...sharedReview, status: CAMPAIGN_STATUS.SCHEDULED },
+        });
+      }
+
+      const max = await tx.rotatorItem.aggregate({
+        where: { rotatorId: rotator!.id },
+        _max: { position: true },
+      });
+      const existingItems = await tx.rotatorItem.findMany({
+        where: {
+          rotatorId: rotator!.id,
+          campaignId: { in: campaignIds },
+        },
+        select: { campaignId: true },
+      });
+      const existingIds = new Set(
+        existingItems.map((item) => item.campaignId),
+      );
+      if (existingIds.size) {
+        await tx.rotatorItem.updateMany({
+          where: {
+            rotatorId: rotator!.id,
+            campaignId: { in: [...existingIds] },
+          },
+          data: {
+            status: ROTATOR_ITEM_STATUS.INCLUDED,
+            pausedAt: null,
+            pauseReason: null,
+          },
+        });
+
+        // Refresh the frequency weight from each business's current plan so a
+        // plan upgrade/downgrade is reflected the next time campaigns are
+        // approved.
+        for (const [businessId, priority] of priorityByBusiness) {
+          await tx.rotatorItem.updateMany({
+            where: {
+              rotatorId: rotator!.id,
+              businessId,
+              campaignId: { in: [...existingIds] },
+            },
+            data: { weight: priority },
+          });
+        }
+      }
+
+      let position = (max._max.position ?? -1) + 1;
+      const newItems = campaigns
+        .filter((campaign) => !existingIds.has(campaign.id))
+        .map((campaign) => ({
+          rotatorId: rotator!.id,
+          campaignId: campaign.id,
+          businessId: campaign.businessId,
+          position: position++,
+          weight: priorityByBusiness.get(campaign.businessId) ?? 1,
+          priority: 0,
+          status: ROTATOR_ITEM_STATUS.INCLUDED,
+          startDate: campaign.startDate,
+          endDate: campaign.endDate,
+          createdById: user.id,
+        }));
+      if (newItems.length) {
+        await tx.rotatorItem.createMany({
+          data: newItems,
+          skipDuplicates: true,
+        });
+      }
+
+      await tx.approval.createMany({ data: approvalData });
+    });
+
+    const notifications = Array.from(businessIds)
+      .map((businessId) => {
+        const business = businessMap.get(businessId);
+        if (!business?.userId) return null;
+        const count = campaigns.filter(
+          (campaign) => campaign.businessId === businessId,
+        ).length;
+        return {
+          userId: business.userId,
+          type: 'campaign',
+          title:
+            count === 1 ? 'Campaign approved' : `${count} campaigns approved`,
+          body:
+            count === 1
+              ? `Your campaign is now live in ${highStreet.name}.`
+              : `${count} campaigns are now live in ${highStreet.name}.`,
+          link: '/dashboard/campaigns',
+        };
+      })
+      .filter(
+        (
+          row,
+        ): row is {
+          userId: string;
+          type: string;
+          title: string;
+          body: string;
+          link: string;
+        } => Boolean(row),
+      );
+    if (notifications.length) {
+      await this.notifications.createMany(notifications);
+    }
+
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.bulk_approved',
+      entityType: 'HighStreet',
+      entityId: highStreet.id,
+      metadata: {
+        highStreetId: highStreet.id,
+        campaignIds,
+        approved: campaigns.length,
+        active: activeIds.length,
+        scheduled: scheduledIds.length,
+        skipped: requestedIds ? requestedIds.length - campaigns.length : 0,
+      },
+    });
+    this.cache.invalidateAll();
+
+    return {
+      approved: campaigns.length,
+      active: activeIds.length,
+      scheduled: scheduledIds.length,
+      skipped: requestedIds ? requestedIds.length - campaigns.length : 0,
+      campaignIds,
+    };
   }
 
-  private slugify(value: string): string {
-    return (
+  async createForBusiness(
+    user: AuthenticatedUser,
+    dto: CreateCampaignDto,
+    businessId: string,
+  ) {
+    return this.createCampaign(user, dto, businessId);
+  }
+
+  /**
+   * Admin edit path. Admins can correct any campaign, including the schedule of
+   * an already-live campaign, without sending it back through approval.
+   */
+  async updateByAdmin(
+    user: AuthenticatedUser,
+    id: string,
+    dto: UpdateCampaignDto,
+  ) {
+    const campaign = await this.getAdminCampaign(id);
+
+    if (dto.contentType && dto.contentType !== campaign.contentType) {
+      throw new BadRequestException(
+        'Campaign type cannot be changed after creation',
+      );
+    }
+    if (dto.placement && dto.placement !== campaign.placement) {
+      throw new BadRequestException(
+        'Campaign placement cannot be changed after creation',
+      );
+    }
+
+    const quotas = await this.plans.getQuotasForBusiness(campaign.businessId);
+    let galleryUpdate: { imageUrl: string | null; imageUrls: string[] } | null =
+      null;
+    if (dto.imageUrls !== undefined || dto.imageUrl !== undefined) {
+      const gallery = this.normalizeGallery(
+        dto.imageUrl ?? campaign.imageUrl,
+        dto.imageUrls ?? campaign.imageUrls,
+        quotas.maxImagesPerCampaign,
+      );
+      galleryUpdate = {
+        imageUrl: gallery[0] ?? null,
+        imageUrls: gallery,
+      };
+    }
+
+    const data: Record<string, unknown> = {
+      name: dto.name ?? undefined,
+      title: dto.title ?? undefined,
+      category: dto.category ?? undefined,
+      duration: dto.duration ?? undefined,
+      shortDescription: dto.description ?? undefined,
+      ...(galleryUpdate
+        ? {
+            imageUrl: galleryUpdate.imageUrl,
+            imageUrls: galleryUpdate.imageUrls,
+          }
+        : {}),
+      destinationType: dto.destinationType ?? undefined,
+      destinationUrl: dto.destinationUrl ?? undefined,
+      ctaLabel: dto.ctaLabel ?? undefined,
+      ctaType: dto.ctaType ?? undefined,
+      offerType: dto.offerType ?? undefined,
+      price:
+        campaign.contentType === CAMPAIGN_CONTENT_TYPE.COUPON
+          ? undefined
+          : dto.price ?? undefined,
+      originalPrice:
+        campaign.contentType === CAMPAIGN_CONTENT_TYPE.OFFER
+          ? dto.originalPrice ?? undefined
+          : undefined,
+      externalCouponCode:
+        dto.externalCouponCode !== undefined
+          ? this.normalizeCouponCode(dto.externalCouponCode)
+          : undefined,
+      terms: dto.terms ?? undefined,
+      validityNotes: dto.validityNotes ?? undefined,
+      startDate:
+        dto.startDate === undefined
+          ? undefined
+          : dto.startDate
+            ? new Date(dto.startDate)
+            : null,
+      endDate:
+        dto.endDate === undefined
+          ? undefined
+          : dto.endDate
+            ? new Date(dto.endDate)
+            : null,
+    };
+
+    if (dto.destinationUrl !== undefined) {
+      this.assertDestinationUrl(dto.destinationUrl);
+    }
+
+    const nextStart =
+      dto.startDate !== undefined
+        ? dto.startDate
+        : campaign.startDate
+          ? campaign.startDate.toISOString()
+          : null;
+    const nextEnd =
+      dto.endDate !== undefined
+        ? dto.endDate
+        : campaign.endDate
+          ? campaign.endDate.toISOString()
+          : null;
+    const startChanged =
+      dto.startDate !== undefined &&
+      (campaign.startDate?.toISOString().slice(0, 10) ?? '') !==
+        (dto.startDate ?? '').slice(0, 10);
+    if (nextStart && (startChanged || !campaign.startDate)) {
+      this.assertStartNotPast(nextStart);
+    }
+    if (nextStart && nextEnd) {
+      this.assertDateRange(nextStart, nextEnd);
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.campaign.update({ where: { id }, data });
+
+      if (dto.instructions !== undefined) {
+        await this.syncSteps(tx, id, dto.instructions);
+      }
+      if (dto.includedCampaignIds !== undefined) {
+        if (campaign.contentType !== CAMPAIGN_CONTENT_TYPE.COLLECTION) {
+          throw new BadRequestException(
+            'Only collection campaigns can include other campaigns',
+          );
+        }
+        await this.syncCollection(
+          tx,
+          campaign.businessId,
+          id,
+          dto.includedCampaignIds,
+        );
+      }
+      return row;
+    });
+
+    if (campaign.placement === CAMPAIGN_PLACEMENT.HIGH_STREET) {
+      const now = new Date();
+      const isLive = [
+        CAMPAIGN_STATUS.ACTIVE,
+        CAMPAIGN_STATUS.SCHEDULED,
+      ].includes(campaign.status as never);
+      if (isLive) {
+        const nextStatus =
+          updated.endDate && updated.endDate < now
+            ? CAMPAIGN_STATUS.COMPLETED
+            : updated.startDate && updated.startDate > now
+              ? CAMPAIGN_STATUS.SCHEDULED
+              : CAMPAIGN_STATUS.ACTIVE;
+        await this.prisma.$transaction([
+          this.prisma.campaign.update({
+            where: { id },
+            data: {
+              status: nextStatus,
+              ...(nextStatus === CAMPAIGN_STATUS.COMPLETED
+                ? { completedAt: now }
+                : {}),
+            },
+          }),
+          this.prisma.rotatorItem.updateMany({
+            where: { campaignId: id },
+            data: {
+              startDate: updated.startDate,
+              endDate: updated.endDate,
+              status:
+                nextStatus === CAMPAIGN_STATUS.COMPLETED
+                  ? ROTATOR_ITEM_STATUS.REMOVED
+                  : ROTATOR_ITEM_STATUS.INCLUDED,
+            },
+          }),
+        ]);
+      } else {
+        // A pending/scheduled campaign still needs its delivery window synced.
+        await this.prisma.rotatorItem.updateMany({
+          where: { campaignId: id },
+          data: {
+            startDate: updated.startDate,
+            endDate: updated.endDate,
+          },
+        });
+      }
+    }
+
+    this.cache.invalidateAll();
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.updated',
+      entityType: 'Campaign',
+      entityId: id,
+      businessId: campaign.businessId,
+      before: campaign,
+      after: updated,
+    });
+
+    return this.getAdminCampaign(id);
+  }
+
+  async approve(
+    user: AuthenticatedUser,
+    id: string,
+    dto: CampaignDecisionDto = {},
+  ) {
+    const campaign = await this.getAdminCampaign(id);
+    if (campaign.status !== CAMPAIGN_STATUS.PENDING) {
+      throw new BadRequestException(
+        `A campaign in "${campaign.status}" cannot be approved`,
+      );
+    }
+    if (campaign.placement === CAMPAIGN_PLACEMENT.GROUP) {
+      throw new BadRequestException('Group campaigns are coming soon');
+    }
+
+    const quotas = await this.plans.getQuotasForBusiness(campaign.businessId);
+    await this.assertCampaignAllowanceForCampaign(campaign, quotas);
+
+    const now = new Date();
+    const scheduled =
+      campaign.startDate !== null && campaign.startDate > now;
+    const nextStatus = scheduled
+      ? CAMPAIGN_STATUS.SCHEDULED
+      : CAMPAIGN_STATUS.ACTIVE;
+
+    let deliveryHighStreetId: string | null = campaign.highStreetId ?? null;
+    if (campaign.placement === CAMPAIGN_PLACEMENT.HIGH_STREET) {
+      const ready = await this.ensureHighStreetDeliveryReady(campaign, user);
+      deliveryHighStreetId = ready.highStreetId;
+      campaign.highStreetId = ready.highStreetId;
+      await this.placeInHighStreetRotator(
+        campaign,
+        user.id,
+        ready.rotatorId,
+      );
+    } else if (campaign.placement === CAMPAIGN_PLACEMENT.INDEPENDENT) {
+      if (campaign.contentType === CAMPAIGN_CONTENT_TYPE.COLLECTION) {
+        this.assertCollectionReady(campaign);
+      }
+    }
+
+    const updated = await this.prisma.campaign.update({
+      where: { id },
+      data: {
+        status: nextStatus,
+        ...(deliveryHighStreetId
+          ? { highStreetId: deliveryHighStreetId }
+          : {}),
+        reviewedById: user.id,
+        reviewedAt: now,
+        reviewNotes: dto.notes ?? null,
+        approvedById: user.id,
+        approvedAt: now,
+        activatedById: campaign.activatedById ?? user.id,
+        activatedAt: campaign.activatedAt ?? now,
+        pausedAt: null,
+        pausedReason: null,
+      },
+    });
+
+    if (campaign.placement === CAMPAIGN_PLACEMENT.INDEPENDENT) {
+      await this.ensureIndependentQr(campaign, user);
+    }
+
+    await this.recordApproval(
+      user,
+      campaign,
+      CAMPAIGN_STATUS.ACTIVE,
+      dto.notes,
+    );
+    await this.notifyBusiness(
+      campaign.businessId,
+      'Campaign approved',
+      `"${campaign.name}" is now ${nextStatus}.`,
+      '/dashboard/campaigns',
+    );
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.approved',
+      entityType: 'Campaign',
+      entityId: id,
+      businessId: campaign.businessId,
+      before: { status: campaign.status },
+      after: { status: updated.status, placement: campaign.placement },
+    });
+    this.cache.invalidateAll();
+    return this.getAdminCampaign(id);
+  }
+
+  async reject(
+    user: AuthenticatedUser,
+    id: string,
+    dto: CampaignDecisionDto = {},
+  ) {
+    return this.decideNegative(user, id, CAMPAIGN_STATUS.REJECTED, dto.notes);
+  }
+
+  async requestChanges(
+    user: AuthenticatedUser,
+    id: string,
+    dto: CampaignDecisionDto = {},
+  ) {
+    return this.decideNegative(
+      user,
+      id,
+      CAMPAIGN_STATUS.CHANGES_REQUIRED,
+      dto.notes,
+    );
+  }
+
+  private async decideNegative(
+    user: AuthenticatedUser,
+    id: string,
+    status: string,
+    notes?: string,
+  ) {
+    const campaign = await this.getAdminCampaign(id);
+    if (campaign.status !== CAMPAIGN_STATUS.PENDING) {
+      throw new BadRequestException(
+        `A campaign in "${campaign.status}" cannot be decided`,
+      );
+    }
+    const updated = await this.prisma.campaign.update({
+      where: { id },
+      data: {
+        status,
+        reviewedById: user.id,
+        reviewedAt: new Date(),
+        reviewNotes: notes ?? null,
+      },
+    });
+    await this.recordApproval(user, campaign, status, notes);
+    await this.notifyBusiness(
+      campaign.businessId,
+      `Campaign ${status.replace('_', ' ')}`,
+      notes ? `"${campaign.name}": ${notes}` : `"${campaign.name}" was ${status}.`,
+      '/dashboard/campaigns',
+    );
+    await this.audit.record({
+      actor: user,
+      action: `campaign.${status}`,
+      entityType: 'Campaign',
+      entityId: id,
+      businessId: campaign.businessId,
+      before: { status: campaign.status },
+      after: { status: updated.status, notes },
+    });
+    return this.getAdminCampaign(id);
+  }
+
+  async pause(user: AuthenticatedUser, id: string, reason?: string) {
+    const campaign = await this.getAdminCampaign(id);
+    if (
+      ![
+        CAMPAIGN_STATUS.ACTIVE,
+        CAMPAIGN_STATUS.SCHEDULED,
+      ].includes(campaign.status as never)
+    ) {
+      throw new BadRequestException(
+        `A campaign in "${campaign.status}" cannot be paused`,
+      );
+    }
+    await this.prisma.$transaction([
+      this.prisma.campaign.update({
+        where: { id },
+        data: {
+          status: CAMPAIGN_STATUS.PAUSED,
+          pausedAt: new Date(),
+          pausedReason: reason ?? null,
+        },
+      }),
+      this.prisma.rotatorItem.updateMany({
+        where: { campaignId: id },
+        data: {
+          status: ROTATOR_ITEM_STATUS.PAUSED,
+          pausedAt: new Date(),
+          pauseReason: reason ?? null,
+        },
+      }),
+    ]);
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.paused',
+      entityType: 'Campaign',
+      entityId: id,
+      businessId: campaign.businessId,
+      before: { status: campaign.status },
+      after: { status: CAMPAIGN_STATUS.PAUSED, reason },
+    });
+    this.cache.invalidateAll();
+    return this.getAdminCampaign(id);
+  }
+
+  async resume(user: AuthenticatedUser, id: string) {
+    const campaign = await this.getAdminCampaign(id);
+    if (campaign.status !== CAMPAIGN_STATUS.PAUSED) {
+      throw new BadRequestException(
+        `A campaign in "${campaign.status}" cannot be resumed`,
+      );
+    }
+    const quotas = await this.plans.getQuotasForBusiness(campaign.businessId);
+    await this.assertCampaignAllowanceForCampaign(campaign, quotas);
+    const now = new Date();
+    const nextStatus =
+      campaign.startDate && campaign.startDate > now
+        ? CAMPAIGN_STATUS.SCHEDULED
+        : CAMPAIGN_STATUS.ACTIVE;
+    await this.prisma.$transaction([
+      this.prisma.campaign.update({
+        where: { id },
+        data: { status: nextStatus, pausedAt: null, pausedReason: null },
+      }),
+      this.prisma.rotatorItem.updateMany({
+        where: { campaignId: id },
+        data: {
+          status: ROTATOR_ITEM_STATUS.INCLUDED,
+          pausedAt: null,
+          pauseReason: null,
+        },
+      }),
+    ]);
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.resumed',
+      entityType: 'Campaign',
+      entityId: id,
+      businessId: campaign.businessId,
+      before: { status: campaign.status },
+      after: { status: nextStatus },
+    });
+    this.cache.invalidateAll();
+    return this.getAdminCampaign(id);
+  }
+
+  async complete(user: AuthenticatedUser, id: string) {
+    const campaign = await this.getAdminCampaign(id);
+    if (
+      ![
+        CAMPAIGN_STATUS.ACTIVE,
+        CAMPAIGN_STATUS.SCHEDULED,
+        CAMPAIGN_STATUS.PAUSED,
+      ].includes(campaign.status as never)
+    ) {
+      throw new BadRequestException(
+        `A campaign in "${campaign.status}" cannot be completed`,
+      );
+    }
+    await this.prisma.$transaction([
+      this.prisma.campaign.update({
+        where: { id },
+        data: { status: CAMPAIGN_STATUS.COMPLETED, completedAt: new Date() },
+      }),
+      this.prisma.rotatorItem.updateMany({
+        where: { campaignId: id },
+        data: { status: ROTATOR_ITEM_STATUS.REMOVED },
+      }),
+    ]);
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.completed',
+      entityType: 'Campaign',
+      entityId: id,
+      businessId: campaign.businessId,
+    });
+    this.cache.invalidateAll();
+    return this.getAdminCampaign(id);
+  }
+
+  async cancelByAdmin(user: AuthenticatedUser, id: string) {
+    const campaign = await this.getAdminCampaign(id);
+    if (
+      [CAMPAIGN_STATUS.COMPLETED, CAMPAIGN_STATUS.CANCELLED].includes(
+        campaign.status as never,
+      )
+    ) {
+      throw new BadRequestException('This campaign is already closed');
+    }
+    await this.prisma.$transaction([
+      this.prisma.campaign.update({
+        where: { id },
+        data: {
+          status: CAMPAIGN_STATUS.CANCELLED,
+          cancelledAt: new Date(),
+        },
+      }),
+      this.prisma.rotatorItem.updateMany({
+        where: { campaignId: id },
+        data: { status: ROTATOR_ITEM_STATUS.REMOVED },
+      }),
+    ]);
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.cancelled',
+      entityType: 'Campaign',
+      entityId: id,
+      businessId: campaign.businessId,
+    });
+    this.cache.invalidateAll();
+    return this.getAdminCampaign(id);
+  }
+
+  // -------------------------------------------------------------------------
+  // Public projections
+  // -------------------------------------------------------------------------
+
+  async getPublicCampaignBySlug(slug: string) {
+    const campaign = await this.prisma.campaign.findUnique({
+      where: { slug },
+      include: {
+        business: {
+          select: {
+            id: true,
+            name: true,
+            logoUrl: true,
+            status: true,
+            subscriptionStatus: true,
+            planExpiresAt: true,
+            user: {
+              select: {
+                membership: {
+                  select: { isActive: true, expiresAt: true },
+                },
+              },
+            },
+          },
+        },
+        highStreet: { select: { id: true, name: true, slug: true } },
+        steps: { orderBy: { position: 'asc' } },
+      },
+    });
+    if (!campaign || !this.isPublicCampaign(campaign)) {
+      throw new NotFoundException('Campaign not found');
+    }
+    return this.toPublicProjection(campaign);
+  }
+
+  async getPublicCollection(slug: string) {
+    const campaign = await this.prisma.campaign.findUnique({
+      where: { slug },
+      include: {
+        business: {
+          select: {
+            id: true,
+            name: true,
+            logoUrl: true,
+            status: true,
+            subscriptionStatus: true,
+            planExpiresAt: true,
+            user: {
+              select: {
+                membership: {
+                  select: { isActive: true, expiresAt: true },
+                },
+              },
+            },
+          },
+        },
+        steps: { orderBy: { position: 'asc' } },
+        collectionItems: {
+          orderBy: { position: 'asc' },
+          include: {
+            includedCampaign: {
+              include: {
+                business: {
+                  select: {
+                    id: true,
+                    name: true,
+                    logoUrl: true,
+                    status: true,
+                    subscriptionStatus: true,
+                    planExpiresAt: true,
+                    user: {
+                      select: {
+                        membership: {
+                          select: { isActive: true, expiresAt: true },
+                        },
+                      },
+                    },
+                  },
+                },
+                steps: { orderBy: { position: 'asc' } },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (
+      !campaign ||
+      campaign.placement !== CAMPAIGN_PLACEMENT.INDEPENDENT ||
+      !this.isPublicCampaign(campaign)
+    ) {
+      throw new NotFoundException('Independent campaign not found');
+    }
+
+    // Collections expose their included campaigns. A standalone independent
+    // campaign reuses the same public route but has no child items.
+    const items =
+      campaign.contentType === CAMPAIGN_CONTENT_TYPE.COLLECTION
+        ? campaign.collectionItems
+            .map((row) => row.includedCampaign)
+            .filter((item) => this.isPublicCampaign(item))
+            .map((item) => this.toPublicProjection(item))
+        : [];
+
+    return {
+      campaign: this.toPublicProjection(campaign),
+      items,
+    };
+  }
+
+  private isPublicCampaign(campaign: {
+    status: string;
+    startDate: Date | null;
+    endDate: Date | null;
+    business?: {
+      status: string;
+      subscriptionStatus: string;
+      planExpiresAt: Date | null;
+      user?: {
+        membership?: {
+          isActive: boolean;
+          expiresAt: Date | null;
+        } | null;
+      } | null;
+    } | null;
+  }) {
+    const now = new Date();
+    if (
+      ![
+        CAMPAIGN_STATUS.ACTIVE,
+        CAMPAIGN_STATUS.SCHEDULED,
+      ].includes(campaign.status as never)
+    ) {
+      return false;
+    }
+    if (campaign.startDate && campaign.startDate > now) return false;
+    if (campaign.endDate && campaign.endDate < now) return false;
+    if (campaign.business) {
+      if (campaign.business.status !== 'active') return false;
+      if (campaign.business.subscriptionStatus !== 'active') return false;
+      if (
+        campaign.business.planExpiresAt &&
+        campaign.business.planExpiresAt <= now
+      ) {
+        return false;
+      }
+      // The membership row is the source of truth for paid access. If it is
+      // cancelled or expired, hide the campaign even if the profile snapshot
+      // still says active.
+      const membership = campaign.business.user?.membership;
+      if (
+        membership &&
+        (!membership.isActive ||
+          (membership.expiresAt && membership.expiresAt <= now))
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private toPublicProjection(campaign: any) {
+    return {
+      id: campaign.id,
+      slug: campaign.slug,
+      name: campaign.name,
+      title: campaign.title,
+      description: campaign.shortDescription,
+      shortDescription: campaign.shortDescription,
+      imageUrl: campaign.imageUrl,
+      imageUrls:
+        Array.isArray(campaign.imageUrls) && campaign.imageUrls.length
+          ? campaign.imageUrls
+          : campaign.imageUrl
+            ? [campaign.imageUrl]
+            : [],
+      contentType: campaign.contentType,
+      placement: campaign.placement,
+      status: campaign.status,
+      businessId: campaign.businessId,
+      businessName: campaign.business?.name ?? 'MCOMLINKS',
+      businessLogoUrl: campaign.business?.logoUrl ?? null,
+      highStreet: campaign.highStreet ?? null,
+      destinationType: campaign.destinationType,
+      destinationUrl: campaign.destinationUrl,
+      ctaLabel: campaign.ctaLabel,
+      ctaType: campaign.ctaType,
+      category: campaign.category,
+      duration: campaign.duration,
+      externalCouponCode: campaign.externalCouponCode,
+      offerType: campaign.offerType,
+      price: campaign.price,
+      originalPrice: campaign.originalPrice,
+      terms: campaign.terms,
+      validityNotes: campaign.validityNotes,
+      startDate: campaign.startDate,
+      endDate: campaign.endDate,
+      steps: (campaign.steps ?? []).map((step: any) => ({
+        title: step.title,
+        body: step.body,
+      })),
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Creation / validation helpers
+  // -------------------------------------------------------------------------
+
+  /**
+   * Merges the legacy single `imageUrl` field with the ordered gallery and
+   * enforces the plan's image allowance. The first image is mirrored into
+   * `imageUrl` so older consumers keep working.
+   */
+  private normalizeGallery(
+    imageUrl: string | null | undefined,
+    imageUrls: string[] | undefined,
+    maxImages: number,
+  ): string[] {
+    const merged = [
+      ...(Array.isArray(imageUrls) ? imageUrls : []),
+      ...(imageUrl ? [imageUrl] : []),
+    ]
+      .map((url) => (url || '').trim())
+      .filter(Boolean);
+
+    const unique = Array.from(new Set(merged));
+    const limit = Number.isFinite(maxImages) ? maxImages : 1;
+    if (unique.length > limit) {
+      throw new BadRequestException(
+        `Your plan allows up to ${limit} image${limit === 1 ? '' : 's'} per campaign. Remove ${unique.length - limit} image${unique.length - limit === 1 ? '' : 's'} to continue.`,
+      );
+    }
+    return unique;
+  }
+
+  /**
+   * A business may only author campaigns while its plan is live. This mirrors
+   * the public visibility rule: no payment = no visibility, and no new work.
+   */
+  private async assertBusinessHasActivePlan(businessId: string) {
+    const business = await this.prisma.businessProfile.findUnique({
+      where: { id: businessId },
+      select: {
+        status: true,
+        subscriptionStatus: true,
+        planExpiresAt: true,
+        userId: true,
+      },
+    });
+    if (!business) throw new NotFoundException('Business not found');
+
+    const now = new Date();
+    const membership = await this.prisma.membership.findUnique({
+      where: { userId: business.userId },
+      select: { isActive: true, expiresAt: true },
+    });
+    const membershipActive =
+      !membership ||
+      (membership.isActive &&
+        (!membership.expiresAt || membership.expiresAt > now));
+
+    const active =
+      business.status === 'active' &&
+      business.subscriptionStatus === 'active' &&
+      (!business.planExpiresAt || business.planExpiresAt > now) &&
+      membershipActive;
+
+    if (!active) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message:
+          'Your plan is not active. Renew or upgrade your plan to create campaigns.',
+        code: 'SUBSCRIPTION_EXPIRED',
+      });
+    }
+  }
+
+  private campaignQuotaKey(
+    placement: string,
+  ):
+    | 'maxHighStreetCampaigns'
+    | 'maxIndependentCampaigns'
+    | 'maxGroupCampaigns'
+    | null {
+    switch (placement) {
+      case CAMPAIGN_PLACEMENT.HIGH_STREET:
+        return 'maxHighStreetCampaigns';
+      case CAMPAIGN_PLACEMENT.INDEPENDENT:
+        return 'maxIndependentCampaigns';
+      case CAMPAIGN_PLACEMENT.GROUP:
+        return 'maxGroupCampaigns';
+      default:
+        return null;
+    }
+  }
+
+  private campaignPlacementLabel(placement: string): string {
+    switch (placement) {
+      case CAMPAIGN_PLACEMENT.HIGH_STREET:
+        return 'High Street';
+      case CAMPAIGN_PLACEMENT.INDEPENDENT:
+        return 'independent';
+      case CAMPAIGN_PLACEMENT.GROUP:
+        return 'group';
+      default:
+        return 'campaign';
+    }
+  }
+
+  private async assertCampaignAllowance(
+    businessId: string,
+    placement: string,
+    limit: number,
+    excludeCampaignId?: string,
+  ) {
+    if (limit === -1) return;
+    const quotaKey = this.campaignQuotaKey(placement);
+    if (!quotaKey) return;
+
+    const used = await this.prisma.campaign.count({
+      where: {
+        businessId,
+        placement,
+        status: { not: CAMPAIGN_STATUS.CANCELLED },
+        ...(excludeCampaignId ? { id: { not: excludeCampaignId } } : {}),
+      },
+    });
+    if (used >= limit) {
+      const label = this.campaignPlacementLabel(placement);
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: `Your plan allows ${limit} ${label} campaign${limit === 1 ? '' : 's'} and you have already created ${used}. Cancel one or upgrade your plan to create another.`,
+        code: 'CAMPAIGN_ALLOWANCE_EXCEEDED',
+        quotaKey,
+        currentCount: used,
+        limit,
+      });
+    }
+  }
+
+  private async assertCampaignAllowanceForCampaign(
+    campaign: { id: string; businessId: string; placement: string },
+    quotas: {
+      maxHighStreetCampaigns: number;
+      maxIndependentCampaigns: number;
+      maxGroupCampaigns: number;
+    },
+  ) {
+    const quotaKey = this.campaignQuotaKey(campaign.placement);
+    if (!quotaKey) return;
+    await this.assertCampaignAllowance(
+      campaign.businessId,
+      campaign.placement,
+      quotas[quotaKey],
+      campaign.id,
+    );
+  }
+
+  private async createCampaign(
+    user: AuthenticatedUser,
+    dto: CreateCampaignDto,
+    businessId: string,
+  ) {
+    const name = dto.name?.trim();
+    if (!name) throw new BadRequestException('Campaign name is required');
+    if (
+      !Object.values(CAMPAIGN_CONTENT_TYPE).includes(
+        dto.contentType as never,
+      )
+    ) {
+      throw new BadRequestException('Invalid campaign content type');
+    }
+    if (dto.placement === CAMPAIGN_PLACEMENT.GROUP) {
+      throw new BadRequestException('Group campaigns are coming soon');
+    }
+    if (
+      ![CAMPAIGN_PLACEMENT.HIGH_STREET, CAMPAIGN_PLACEMENT.INDEPENDENT].includes(
+        dto.placement as never,
+      )
+    ) {
+      throw new BadRequestException('Invalid campaign placement');
+    }
+    if (dto.startDate) this.assertStartNotPast(dto.startDate);
+    if (dto.startDate && dto.endDate) {
+      this.assertDateRange(dto.startDate, dto.endDate);
+    }
+
+    const business = await this.prisma.businessProfile.findUnique({
+      where: { id: businessId },
+      select: { id: true, highStreetId: true },
+    });
+    if (!business) throw new NotFoundException('Business not found');
+
+    await this.assertBusinessHasActivePlan(businessId);
+
+    const quotas = await this.plans.getQuotasForBusiness(businessId);
+
+    // A collection is a curated list of existing campaigns and always lives
+    // independently. Any other campaign type may also be independent: it is
+    // reviewed by an admin and then managed by its owner outside a High Street
+    // rotator.
+    const isCollection =
+      dto.contentType === CAMPAIGN_CONTENT_TYPE.COLLECTION;
+    const placement = isCollection
+      ? CAMPAIGN_PLACEMENT.INDEPENDENT
+      : dto.placement;
+    const quotaKey = this.campaignQuotaKey(placement);
+    if (quotaKey) {
+      await this.assertCampaignAllowance(
+        businessId,
+        placement,
+        quotas[quotaKey],
+      );
+    }
+    if (
+      placement === CAMPAIGN_PLACEMENT.HIGH_STREET &&
+      !business.highStreetId
+    ) {
+      throw new BadRequestException(
+        'Your business is not attached to a High Street yet',
+      );
+    }
+
+    const content = this.resolveContent(
+      businessId,
+      dto,
+      quotas.maxImagesPerCampaign,
+    );
+    const slug = await this.uniqueSlug(dto.name);
+    const includedIds = isCollection
+      ? await this.validateCollectionItems(
+          businessId,
+          dto.includedCampaignIds ?? [],
+        )
+      : [];
+
+    const isHighStreet = placement === CAMPAIGN_PLACEMENT.HIGH_STREET;
+    let highStreetReady: { highStreetId: string; rotatorId: string } | null =
+      null;
+    let initialStatus: string = CAMPAIGN_STATUS.PENDING;
+    if (isHighStreet) {
+      highStreetReady = await this.ensureHighStreetDeliveryReady(
+        {
+          id: 'pending',
+          businessId,
+          highStreetId: business.highStreetId,
+        },
+        user,
+        'business',
+      );
+      const scheduled =
+        dto.startDate !== undefined &&
+        dto.startDate !== null &&
+        new Date(dto.startDate) > new Date();
+      initialStatus = scheduled
+        ? CAMPAIGN_STATUS.SCHEDULED
+        : CAMPAIGN_STATUS.ACTIVE;
+    }
+
+    const now = new Date();
+    const campaign = await this.prisma.campaign.create({
+      data: {
+        slug,
+        name,
+        campaignType: 'BUSINESS',
+        contentType: dto.contentType,
+        placement,
+        businessId,
+        highStreetId: highStreetReady?.highStreetId ?? null,
+        status: initialStatus,
+        title: content.title,
+        shortDescription: content.description,
+        imageUrl: content.imageUrl,
+        imageUrls: content.imageUrls,
+        destinationType: content.destinationType,
+        destinationUrl: content.destinationUrl,
+        ctaLabel: content.ctaLabel,
+        ctaType: content.ctaType,
+        category: content.category,
+        duration: content.duration,
+        externalCouponCode: content.externalCouponCode,
+        offerType: content.offerType,
+        price: content.price,
+        originalPrice: content.originalPrice,
+        terms: content.terms,
+        validityNotes: content.validityNotes,
+        startDate: dto.startDate ? new Date(dto.startDate) : null,
+        endDate: dto.endDate ? new Date(dto.endDate) : null,
+        createdById: user.id,
+        ...(isHighStreet
+          ? {
+              approvedAt: now,
+              activatedById: user.id,
+              activatedAt: now,
+            }
+          : {}),
+        steps: dto.instructions?.length
+          ? {
+              create: dto.instructions.map((step, index) => ({
+                position: index,
+                title: step.title,
+                body: step.body ?? '',
+              })),
+            }
+          : undefined,
+        collectionItems: includedIds.length
+          ? {
+              create: includedIds.map((includedCampaignId, index) => ({
+                includedCampaignId,
+                position: index,
+              })),
+            }
+          : undefined,
+      },
+      include: CAMPAIGN_INCLUDE,
+    });
+
+    if (isHighStreet && highStreetReady) {
+      await this.placeInHighStreetRotator(
+        campaign,
+        user.id,
+        highStreetReady.rotatorId,
+      );
+      await this.notifyAdmins(
+        'High Street campaign auto-activated',
+        `"${campaign.name}" was created by a High Street business and is now ${initialStatus}.`,
+        '/admin/campaigns',
+      );
+      await this.audit.record({
+        actor: user,
+        action: 'campaign.auto_activated',
+        entityType: 'Campaign',
+        entityId: campaign.id,
+        businessId,
+        after: {
+          status: initialStatus,
+          highStreetId: highStreetReady.highStreetId,
+        },
+      });
+      return user.role === USER_ROLES.ADMIN
+        ? this.getAdminCampaign(campaign.id)
+        : this.getBusinessCampaign(user, campaign.id);
+    }
+
+    await this.notifyAdmins(
+      'Campaign awaiting approval',
+      `"${campaign.name}" was submitted by a business.`,
+      '/admin/campaigns?status=pending',
+    );
+    await this.audit.record({
+      actor: user,
+      action: 'campaign.created',
+      entityType: 'Campaign',
+      entityId: campaign.id,
+      businessId,
+      after: campaign,
+    });
+    return campaign;
+  }
+
+  private resolveContent(
+    _businessId: string,
+    dto: CreateCampaignDto,
+    maxImages: number,
+  ) {
+    const imageUrls = this.normalizeGallery(
+      dto.imageUrl,
+      dto.imageUrls,
+      maxImages,
+    );
+    const base = {
+      title: dto.title?.trim() || dto.name.trim(),
+      description: dto.description ?? '',
+      imageUrl: imageUrls[0] ?? dto.imageUrl,
+      imageUrls,
+      destinationType: dto.destinationType ?? 'EXTERNAL',
+      destinationUrl: dto.destinationUrl,
+      ctaLabel: dto.ctaLabel ?? 'Find out more',
+      ctaType: dto.ctaType ?? 'redirect',
+      category: dto.category,
+      duration: dto.duration,
+      externalCouponCode: undefined as string | undefined,
+      offerType: dto.offerType,
+      // Coupons do not carry a price. Offers keep the promotional and original
+      // price pair; product/service campaigns keep their single price.
+      price: dto.contentType === CAMPAIGN_CONTENT_TYPE.COUPON ? undefined : dto.price,
+      originalPrice:
+        dto.contentType === CAMPAIGN_CONTENT_TYPE.OFFER
+          ? dto.originalPrice
+          : undefined,
+      terms: dto.terms,
+      validityNotes: dto.validityNotes,
+    };
+
+    if (dto.contentType === CAMPAIGN_CONTENT_TYPE.PRODUCT) {
+      if (!base.title) {
+        throw new BadRequestException('A product name is required');
+      }
+      return {
+        ...base,
+        ctaLabel: dto.ctaLabel ?? 'View product',
+      };
+    }
+
+    if (dto.contentType === CAMPAIGN_CONTENT_TYPE.SERVICE) {
+      if (!base.title) {
+        throw new BadRequestException('A service name is required');
+      }
+      return {
+        ...base,
+        ctaLabel: dto.ctaLabel ?? 'Book now',
+      };
+    }
+
+    if (
+      dto.contentType === CAMPAIGN_CONTENT_TYPE.COUPON ||
+      dto.contentType === CAMPAIGN_CONTENT_TYPE.OFFER
+    ) {
+      if (!dto.destinationUrl) {
+        throw new BadRequestException(
+          'A destination URL is required for coupon and offer campaigns',
+        );
+      }
+      this.assertDestinationUrl(dto.destinationUrl);
+      return {
+        ...base,
+        destinationType: 'EXTERNAL',
+        ctaType: 'redirect',
+        externalCouponCode:
+          dto.contentType === CAMPAIGN_CONTENT_TYPE.COUPON
+            ? this.normalizeCouponCode(dto.externalCouponCode)
+            : undefined,
+      };
+    }
+
+    if (dto.contentType === CAMPAIGN_CONTENT_TYPE.COLLECTION) {
+      return base;
+    }
+
+    throw new BadRequestException('Unsupported campaign content type');
+  }
+
+  private async validateCollectionItems(
+    businessId: string,
+    ids: string[],
+  ) {
+    const unique = Array.from(new Set(ids.filter(Boolean)));
+    if (!unique.length) {
+      throw new BadRequestException(
+        'Select at least one past campaign for this collection',
+      );
+    }
+    const rows = await this.prisma.campaign.findMany({
+      where: { id: { in: unique }, businessId },
+      select: { id: true, contentType: true, status: true },
+    });
+    if (rows.length !== unique.length) {
+      throw new BadRequestException(
+        'One or more selected campaigns could not be found',
+      );
+    }
+    const invalid = rows.find(
+      (row) =>
+        row.contentType === CAMPAIGN_CONTENT_TYPE.COLLECTION ||
+        ![CAMPAIGN_STATUS.ACTIVE, CAMPAIGN_STATUS.SCHEDULED].includes(
+          row.status as never,
+        ),
+    );
+    if (invalid) {
+      throw new BadRequestException(
+        'Collections can only include active, non-collection campaigns',
+      );
+    }
+    return unique;
+  }
+
+  private assertCollectionReady(campaign: any) {
+    if (!campaign.collectionItems?.length) {
+      throw new BadRequestException(
+        'This collection has no campaigns and cannot be approved',
+      );
+    }
+    const invalid = campaign.collectionItems.find(
+      (row: any) =>
+        ![
+          CAMPAIGN_STATUS.ACTIVE,
+          CAMPAIGN_STATUS.SCHEDULED,
+        ].includes(row.includedCampaign?.status as never),
+    );
+    if (invalid) {
+      throw new BadRequestException(
+        'One or more campaigns in this collection are no longer active',
+      );
+    }
+  }
+
+  private async ensureHighStreetDeliveryReady(
+    campaign: any,
+    user: AuthenticatedUser,
+    auditPrefix: 'admin' | 'business' = 'admin',
+  ): Promise<{ highStreetId: string; rotatorId: string }> {
+    const business = await this.prisma.businessProfile.findUnique({
+      where: { id: campaign.businessId },
+      include: {
+        highStreet: {
+          include: {
+            rotators: {
+              where: { rotatorType: ROTATOR_TYPE.HIGH_STREET },
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+            },
+          },
+        },
+      },
+    });
+    if (!business) throw new NotFoundException('Business not found');
+    if (business.status !== 'active') {
+      throw new BadRequestException('The business is not active');
+    }
+    if (business.subscriptionStatus !== 'active') {
+      throw new BadRequestException('The business subscription is not active');
+    }
+    if (business.planExpiresAt && business.planExpiresAt < new Date()) {
+      throw new BadRequestException('The business plan has expired');
+    }
+    if (!business.highStreetId || !business.highStreet) {
+      throw new BadRequestException(
+        'The business is not attached to a High Street',
+      );
+    }
+
+    const highStreet = business.highStreet;
+    if (highStreet.status === 'archived') {
+      throw new BadRequestException(
+        `The High Street "${highStreet.name}" is archived. Restore it before approving High Street campaigns.`,
+      );
+    }
+    if (highStreet.status === 'paused' || highStreet.status === 'closed') {
+      throw new BadRequestException(
+        `The High Street "${highStreet.name}" is ${highStreet.status}. Activate it from High Street QLinks before approving this campaign.`,
+      );
+    }
+
+    // Central auto-imports a High Street as draft. Approval is the point where
+    // a linked business makes it operational, so activate it automatically.
+    if (highStreet.status !== 'active' || !highStreet.isActive) {
+      await this.prisma.highStreet.update({
+        where: { id: highStreet.id },
+        data: { status: 'active', isActive: true, archivedAt: null },
+      });
+      await this.audit.record({
+        actor: user,
+        action: `${auditPrefix}.high_street.auto_activated`,
+        entityType: 'HighStreet',
+        entityId: highStreet.id,
+        businessId: business.id,
+        before: {
+          status: highStreet.status,
+          isActive: highStreet.isActive,
+        },
+        after: { status: 'active', isActive: true },
+      });
+    }
+
+    let rotator = highStreet.rotators[0] ?? null;
+    if (!rotator) {
+      const slug = await this.uniqueRotatorSlug(
+        `${highStreet.slug}-rotator`,
+      );
+      rotator = await this.prisma.rotator.create({
+        data: {
+          slug,
+          name: `${highStreet.name} QLink`,
+          rotatorType: ROTATOR_TYPE.HIGH_STREET,
+          highStreetId: highStreet.id,
+          status: ROTATOR_STATUS.ACTIVE,
+          // Weighted round-robin keeps higher plan priorities more frequent
+          // while guaranteeing every participant still appears.
+          strategy: 'split',
+          createdById: user.id,
+          activatedById: user.id,
+          activatedAt: new Date(),
+        },
+      });
+      await this.audit.record({
+        actor: user,
+        action: `${auditPrefix}.rotator.auto_created`,
+        entityType: 'Rotator',
+        entityId: rotator.id,
+        businessId: business.id,
+        after: { status: rotator.status, highStreetId: highStreet.id },
+      });
+    } else if (rotator.status !== ROTATOR_STATUS.ACTIVE) {
+      if (
+        rotator.status === ROTATOR_STATUS.PAUSED ||
+        rotator.status === ROTATOR_STATUS.CLOSED
+      ) {
+        throw new BadRequestException(
+          `The High Street QLink for "${highStreet.name}" is ${rotator.status}. Resume it from High Street QLinks before approving this campaign.`,
+        );
+      }
+      const previousRotatorStatus = rotator.status;
+      rotator = await this.prisma.rotator.update({
+        where: { id: rotator.id },
+        data: {
+          status: ROTATOR_STATUS.ACTIVE,
+          activatedById: rotator.activatedById ?? user.id,
+          activatedAt: rotator.activatedAt ?? new Date(),
+          pausedAt: null,
+          pauseReason: null,
+          closedAt: null,
+        },
+      });
+      await this.audit.record({
+        actor: user,
+        action: `${auditPrefix}.rotator.auto_activated`,
+        entityType: 'Rotator',
+        entityId: rotator.id,
+        businessId: business.id,
+        before: { status: previousRotatorStatus },
+        after: { status: rotator.status },
+      });
+    }
+
+    return { highStreetId: highStreet.id, rotatorId: rotator.id };
+  }
+
+  private async placeInHighStreetRotator(
+    campaign: any,
+    userId: string,
+    rotatorId: string,
+  ) {
+    const max = await this.prisma.rotatorItem.aggregate({
+      where: { rotatorId },
+      _max: { position: true },
+    });
+    const position = (max._max.position ?? -1) + 1;
+    const quotas = await this.plans.getQuotasForBusiness(campaign.businessId);
+
+    await this.prisma.rotatorItem.upsert({
+      where: {
+        rotatorId_campaignId: {
+          rotatorId,
+          campaignId: campaign.id,
+        },
+      },
+      create: {
+        rotatorId,
+        campaignId: campaign.id,
+        businessId: campaign.businessId,
+        position,
+        weight: quotas.highStreetPriority,
+        priority: 0,
+        status: ROTATOR_ITEM_STATUS.INCLUDED,
+        startDate: campaign.startDate,
+        endDate: campaign.endDate,
+        createdById: userId,
+      },
+      update: {
+        status: ROTATOR_ITEM_STATUS.INCLUDED,
+        weight: quotas.highStreetPriority,
+        startDate: campaign.startDate,
+        endDate: campaign.endDate,
+        pausedAt: null,
+        pauseReason: null,
+      },
+    });
+    this.cache.invalidateAll();
+  }
+
+  private async uniqueRotatorSlug(value: string) {
+    const base =
       value
         .toLowerCase()
         .trim()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 150) || 'campaign'
-    );
+        .replace(/^-+|-+$/g, '') || 'rotator';
+    let candidate = base;
+    let suffix = 1;
+    while (await this.prisma.rotator.findUnique({ where: { slug: candidate } })) {
+      candidate = `${base}-${suffix++}`;
+    }
+    return candidate;
   }
 
-  private async notifyCampaignOwner(
-    campaign: { businessId: string | null },
-    status: string,
+  private async ensureIndependentQr(
+    campaign: any,
+    user: AuthenticatedUser,
   ) {
-    if (!campaign.businessId) return;
+    const existing = await this.prisma.qRCode.findFirst({
+      where: {
+        campaignId: campaign.id,
+        destinationType: QR_DESTINATION_TYPE.INDEPENDENT_CAMPAIGN,
+      },
+    });
+    if (existing) {
+      if (existing.status === 'draft') {
+        await this.qr.activate(user, existing.id);
+      }
+      return existing;
+    }
+
+    const created = await this.qr.create(
+      user,
+      {
+        label: campaign.name,
+        destinationType: QR_DESTINATION_TYPE.INDEPENDENT_CAMPAIGN,
+        targetId: campaign.id,
+        assignedBusinessId: campaign.businessId,
+      } as any,
+      `campaign-${campaign.id}`,
+    );
+    await this.qr.activate(user, created.id);
+    return created;
+  }
+
+  private async syncSteps(tx: any, campaignId: string, steps: any[]) {
+    await tx.campaignInstructionStep.deleteMany({ where: { campaignId } });
+    if (steps.length) {
+      await tx.campaignInstructionStep.createMany({
+        data: steps.map((step, index) => ({
+          campaignId,
+          position: index,
+          title: step.title,
+          body: step.body ?? '',
+        })),
+      });
+    }
+  }
+
+  private async syncCollection(
+    tx: any,
+    businessId: string,
+    campaignId: string,
+    includedCampaignIds: string[],
+  ) {
+    const ids = await this.validateCollectionItems(
+      businessId,
+      includedCampaignIds,
+    );
+    await tx.campaignCollectionItem.deleteMany({ where: { campaignId } });
+    if (ids.length) {
+      await tx.campaignCollectionItem.createMany({
+        data: ids.map((includedCampaignId, index) => ({
+          campaignId,
+          includedCampaignId,
+          position: index,
+        })),
+      });
+    }
+  }
+
+  private assertDestinationUrl(value: string) {
+    if (!value) return;
+    try {
+      const url = new URL(value);
+      if (!['http:', 'https:'].includes(url.protocol)) {
+        throw new Error('invalid protocol');
+      }
+    } catch {
+      throw new BadRequestException('Destination URL must be a valid http(s) URL');
+    }
+  }
+
+  private assertStartNotPast(start: string) {
+    const startDay = start.slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(startDay) && startDay < this.todayDateString()) {
+      throw new BadRequestException(
+        'Campaign start date cannot be in the past',
+      );
+    }
+  }
+
+  private assertDateRange(start: string, end: string) {
+    const startDay = start.slice(0, 10);
+    const endDay = end.slice(0, 10);
+    if (endDay <= startDay) {
+      throw new BadRequestException(
+        'Campaign end date must be after its start date',
+      );
+    }
+  }
+
+  private todayDateString() {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate(),
+    ).padStart(2, '0')}`;
+  }
+
+  private normalizeCouponCode(value?: string) {
+    if (!value) return undefined;
+    return value.trim().toUpperCase();
+  }
+
+  private async uniqueSlug(value: string) {
+    const base =
+      value
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'campaign';
+    let candidate = base;
+    let suffix = 1;
+    while (
+      await this.prisma.campaign.findUnique({ where: { slug: candidate } })
+    ) {
+      candidate = `${base}-${suffix++}`;
+    }
+    return candidate;
+  }
+
+  private async recordApproval(
+    user: AuthenticatedUser,
+    campaign: any,
+    status: string,
+    notes?: string,
+  ) {
+    const approvalStatus =
+      status === CAMPAIGN_STATUS.ACTIVE || status === CAMPAIGN_STATUS.SCHEDULED
+        ? 'approved'
+        : status === CAMPAIGN_STATUS.REJECTED
+          ? 'rejected'
+          : 'changes_requested';
+    await this.prisma.approval.create({
+      data: {
+        entityType: 'CAMPAIGN',
+        entityId: campaign.id,
+        status: approvalStatus,
+        version: 1,
+        snapshot: JSON.stringify({
+          name: campaign.name,
+          title: campaign.title,
+          contentType: campaign.contentType,
+          placement: campaign.placement,
+        }),
+        reviewerId: user.id,
+        decisionNotes: notes,
+        changesRequested:
+          status === CAMPAIGN_STATUS.CHANGES_REQUIRED ? notes : null,
+        decidedAt: new Date(),
+      },
+    });
+  }
+
+  private async notifyBusiness(
+    businessId: string,
+    title: string,
+    body: string,
+    link: string,
+  ) {
     const business = await this.prisma.businessProfile.findUnique({
-      where: { id: campaign.businessId },
+      where: { id: businessId },
       select: { userId: true },
     });
-    if (!business?.userId) return;
+    if (!business) return;
     await this.notifications.create({
       userId: business.userId,
       type: 'campaign',
-      title: `Campaign ${status}`,
-      body: `Your campaign is now ${status}.`,
-      link: '/dashboard/campaigns',
+      title,
+      body,
+      link,
     });
   }
 
   private async notifyAdmins(title: string, body: string, link: string) {
     const admins = await this.prisma.user.findMany({
-      where: { role: 'ADMIN' },
+      where: { role: USER_ROLES.ADMIN },
       select: { id: true },
     });
+    if (!admins.length) return;
     await this.notifications.createMany(
       admins.map((admin) => ({
         userId: admin.id,
-        type: 'campaign',
+        type: 'workflow',
         title,
         body,
         link,

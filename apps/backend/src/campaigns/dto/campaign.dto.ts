@@ -1,9 +1,7 @@
 import {
-  ArrayNotEmpty,
   IsArray,
   IsDateString,
   IsIn,
-  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -11,227 +9,38 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  CAMPAIGN_CONTENT_TYPE,
+  CAMPAIGN_PLACEMENT,
+  CAMPAIGN_STATUS,
+} from '../../common/domain.constants';
 
-const GROUP_STATUSES = ['draft', 'active', 'paused', 'archived'] as const;
-const MEMBERSHIP_STATUSES = ['invited', 'active', 'paused', 'removed'] as const;
-const MEMBERSHIP_ROLES = ['member', 'coordinator'] as const;
-const BRAND_STATUSES = ['draft', 'active', 'paused', 'archived'] as const;
-const CAMPAIGN_TYPES = ['GROUP', 'BUSINESS', 'BRAND'] as const;
-const CAMPAIGN_STATUSES = [
-  'draft',
-  'configured',
-  'scheduled',
-  'active',
-  'paused',
-  'completed',
-  'cancelled',
+const CAMPAIGN_CONTENT_TYPES = Object.values(CAMPAIGN_CONTENT_TYPE);
+const CAMPAIGN_PLACEMENTS = Object.values(CAMPAIGN_PLACEMENT);
+const CAMPAIGN_STATUSES = Object.values(CAMPAIGN_STATUS);
+const OFFER_TYPES = [
+  'DISCOUNT',
+  'FIXED_PRICE',
+  'BOGO',
+  'FREE_SERVICE',
+  'VOUCHER',
+  'PACKAGE',
+  'GENERAL',
 ] as const;
-const PARTICIPANT_STATUSES = [
-  'nominated',
-  'approved',
-  'included',
-  'paused',
-  'removed',
-  'rejected',
-] as const;
-const ITEM_STATUSES = ['draft', 'approved', 'active', 'paused', 'archived'] as const;
 
-export class CreateGroupDto {
+export class InstructionStepDto {
   @ApiProperty()
   @IsString()
-  @MaxLength(160)
-  name: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(160)
-  slug?: string;
+  @MaxLength(180)
+  title: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   @MaxLength(2000)
-  description?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(2048)
-  imageUrl?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  highStreetId?: string;
-
-  @ApiPropertyOptional({ enum: GROUP_STATUSES })
-  @IsIn(GROUP_STATUSES)
-  @IsOptional()
-  status?: string;
-}
-
-export class UpdateGroupDto {
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(160)
-  name?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(2000)
-  description?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(2048)
-  imageUrl?: string;
-
-  @ApiPropertyOptional({ nullable: true })
-  @IsString()
-  @IsOptional()
-  highStreetId?: string | null;
-
-  @ApiPropertyOptional({ enum: GROUP_STATUSES })
-  @IsIn(GROUP_STATUSES)
-  @IsOptional()
-  status?: string;
-}
-
-export class AddGroupMembersDto {
-  @ApiProperty({ type: [String] })
-  @IsArray()
-  @ArrayNotEmpty()
-  @IsString({ each: true })
-  businessIds: string[];
-
-  @ApiPropertyOptional({ enum: MEMBERSHIP_ROLES })
-  @IsIn(MEMBERSHIP_ROLES)
-  @IsOptional()
-  role?: string;
-}
-
-class UpdateGroupMembershipEntryDto {
-  @ApiProperty()
-  @IsString()
-  id: string;
-
-  @ApiPropertyOptional({ enum: MEMBERSHIP_STATUSES })
-  @IsIn(MEMBERSHIP_STATUSES)
-  @IsOptional()
-  status?: string;
-
-  @ApiPropertyOptional({ enum: MEMBERSHIP_ROLES })
-  @IsIn(MEMBERSHIP_ROLES)
-  @IsOptional()
-  role?: string;
-}
-
-export class UpdateGroupMembershipDto {
-  @ApiPropertyOptional({ enum: MEMBERSHIP_STATUSES })
-  @IsIn(MEMBERSHIP_STATUSES)
-  @IsOptional()
-  status?: string;
-
-  @ApiPropertyOptional({ enum: MEMBERSHIP_ROLES })
-  @IsIn(MEMBERSHIP_ROLES)
-  @IsOptional()
-  role?: string;
-}
-
-export class CreateBrandDto {
-  @ApiProperty()
-  @IsString()
-  @MaxLength(160)
-  name: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(160)
-  slug?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(2000)
-  description?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(2048)
-  logoUrl?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(2048)
-  websiteUrl?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(40)
-  partnerType?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(500)
-  disclosure?: string;
-
-  @ApiPropertyOptional({ enum: BRAND_STATUSES })
-  @IsIn(BRAND_STATUSES)
-  @IsOptional()
-  status?: string;
-}
-
-export class UpdateBrandDto {
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(160)
-  name?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(2000)
-  description?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(2048)
-  logoUrl?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(2048)
-  websiteUrl?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(40)
-  partnerType?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(500)
-  disclosure?: string;
-
-  @ApiPropertyOptional({ enum: BRAND_STATUSES })
-  @IsIn(BRAND_STATUSES)
-  @IsOptional()
-  status?: string;
+  body?: string;
 }
 
 export class CreateCampaignDto {
@@ -240,60 +49,122 @@ export class CreateCampaignDto {
   @MaxLength(180)
   name: string;
 
+  @ApiProperty({ enum: CAMPAIGN_CONTENT_TYPES })
+  @IsIn(CAMPAIGN_CONTENT_TYPES)
+  contentType: string;
+
+  @ApiProperty({ enum: CAMPAIGN_PLACEMENTS })
+  @IsIn(CAMPAIGN_PLACEMENTS)
+  placement: string;
+
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   @MaxLength(180)
-  slug?: string;
-
-  @ApiProperty({ enum: CAMPAIGN_TYPES })
-  @IsIn(CAMPAIGN_TYPES)
-  campaignType: string;
+  title?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  groupId?: string;
+  @MaxLength(120)
+  category?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  businessId?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  brandId?: string;
+  @MaxLength(120)
+  duration?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   @MaxLength(2000)
-  objective?: string;
+  description?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  @MaxLength(500)
-  audience?: string;
+  @MaxLength(2048)
+  imageUrl?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Ordered campaign gallery. The first image is the primary.',
+  })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  imageUrls?: string[];
+
+  @ApiPropertyOptional({ default: 'EXTERNAL' })
+  @IsIn(['EXTERNAL', 'INTERNAL', 'BOOKING'])
+  @IsOptional()
+  destinationType?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  @MaxLength(500)
-  desiredOutcome?: string;
+  @MaxLength(2048)
+  destinationUrl?: string;
+
+  @ApiPropertyOptional({ default: 'Find out more' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(80)
+  ctaLabel?: string;
+
+  @ApiPropertyOptional({ default: 'redirect' })
+  @IsIn(['redirect', 'claim', 'redeem'])
+  @IsOptional()
+  ctaType?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  @MaxLength(80)
+  externalCouponCode?: string;
+
+  @ApiPropertyOptional({ enum: OFFER_TYPES })
+  @IsIn(OFFER_TYPES)
+  @IsOptional()
+  offerType?: string;
 
   @ApiPropertyOptional()
   @IsNumber()
   @Min(0)
   @IsOptional()
-  budget?: number;
+  price?: number;
+
+  @ApiPropertyOptional()
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  originalPrice?: number;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  @MaxLength(500)
-  disclosure?: string;
+  @MaxLength(2000)
+  terms?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  @MaxLength(2000)
+  validityNotes?: string;
+
+  @ApiPropertyOptional({ type: [InstructionStepDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => InstructionStepDto)
+  @IsOptional()
+  instructions?: InstructionStepDto[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  includedCampaignIds?: string[];
 
   @ApiPropertyOptional()
   @IsDateString()
@@ -309,6 +180,11 @@ export class CreateCampaignDto {
   @IsIn(CAMPAIGN_STATUSES)
   @IsOptional()
   status?: string;
+
+  @ApiPropertyOptional({ description: 'Admin-only: owner business' })
+  @IsString()
+  @IsOptional()
+  businessId?: string;
 }
 
 export class UpdateCampaignDto {
@@ -318,106 +194,68 @@ export class UpdateCampaignDto {
   @MaxLength(180)
   name?: string;
 
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({
+    enum: CAMPAIGN_CONTENT_TYPES,
+    description: 'Immutable after creation; accepted for form round-trips.',
+  })
+  @IsIn(CAMPAIGN_CONTENT_TYPES)
   @IsOptional()
-  @MaxLength(2000)
-  objective?: string;
+  contentType?: string;
+
+  @ApiPropertyOptional({
+    enum: CAMPAIGN_PLACEMENTS,
+    description: 'Immutable after creation; accepted for form round-trips.',
+  })
+  @IsIn(CAMPAIGN_PLACEMENTS)
+  @IsOptional()
+  placement?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  @MaxLength(500)
-  audience?: string;
+  @MaxLength(40)
+  ctaType?: string;
 
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({ enum: OFFER_TYPES })
+  @IsIn(OFFER_TYPES)
   @IsOptional()
-  @MaxLength(500)
-  desiredOutcome?: string;
+  offerType?: string;
 
   @ApiPropertyOptional()
   @IsNumber()
   @Min(0)
   @IsOptional()
-  budget?: number;
+  price?: number;
+
+  @ApiPropertyOptional()
+  @IsNumber()
+  @Min(0)
+  @IsOptional()
+  originalPrice?: number;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  @MaxLength(500)
-  disclosure?: string;
-
-  @ApiPropertyOptional({ nullable: true })
-  @IsDateString()
-  @IsOptional()
-  startDate?: string | null;
-
-  @ApiPropertyOptional({ nullable: true })
-  @IsDateString()
-  @IsOptional()
-  endDate?: string | null;
-
-  @ApiPropertyOptional({ enum: CAMPAIGN_STATUSES })
-  @IsIn(CAMPAIGN_STATUSES)
-  @IsOptional()
-  status?: string;
-}
-
-export class AddCampaignParticipantsDto {
-  @ApiProperty({ type: [String] })
-  @IsArray()
-  @ArrayNotEmpty()
-  @IsString({ each: true })
-  promotionalItemIds: string[];
-
-  @ApiPropertyOptional({ enum: PARTICIPANT_STATUSES })
-  @IsIn(PARTICIPANT_STATUSES)
-  @IsOptional()
-  status?: string;
-}
-
-export class UpdateCampaignParticipantDto {
-  @ApiPropertyOptional({ enum: PARTICIPANT_STATUSES })
-  @IsIn(PARTICIPANT_STATUSES)
-  @IsOptional()
-  status?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(500)
-  notes?: string;
-}
-
-export class AddCampaignTargetDto {
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  highStreetId?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  rotatorId?: string;
-}
-
-export class CreateBrandItemDto {
-  @ApiProperty()
-  @IsString()
-  @MaxLength(120)
-  itemType: string;
-
-  @ApiProperty()
-  @IsString()
   @MaxLength(180)
-  title: string;
+  title?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  category?: string;
+
+  @ApiPropertyOptional()
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  duration?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   @MaxLength(2000)
-  shortDescription?: string;
+  description?: string;
 
   @ApiPropertyOptional()
   @IsString()
@@ -425,10 +263,18 @@ export class CreateBrandItemDto {
   @MaxLength(2048)
   imageUrl?: string;
 
-  @ApiPropertyOptional()
-  @IsString()
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Ordered campaign gallery. The first image is the primary.',
+  })
+  @IsArray()
+  @IsString({ each: true })
   @IsOptional()
-  @MaxLength(40)
+  imageUrls?: string[];
+
+  @ApiPropertyOptional()
+  @IsIn(['EXTERNAL', 'INTERNAL', 'BOOKING'])
+  @IsOptional()
   destinationType?: string;
 
   @ApiPropertyOptional()
@@ -446,77 +292,71 @@ export class CreateBrandItemDto {
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  @MaxLength(40)
-  ctaType?: string;
-
-  @ApiPropertyOptional()
-  @IsDateString()
-  @IsOptional()
-  startDate?: string;
-
-  @ApiPropertyOptional()
-  @IsDateString()
-  @IsOptional()
-  endDate?: string;
-
-  @ApiPropertyOptional({ enum: ITEM_STATUSES })
-  @IsIn(ITEM_STATUSES)
-  @IsOptional()
-  status?: string;
-}
-
-export class UpdateBrandItemDto extends PartialType(CreateBrandItemDto) {}
-
-export class ConfigureCampaignRequestDto {
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(180)
-  name?: string;
+  @MaxLength(80)
+  externalCouponCode?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  @MaxLength(180)
-  slug?: string;
-
-  @ApiPropertyOptional()
-  @IsDateString()
-  @IsOptional()
-  startDate?: string;
-
-  @ApiPropertyOptional()
-  @IsDateString()
-  @IsOptional()
-  endDate?: string;
+  @MaxLength(2000)
+  terms?: string;
 
   @ApiPropertyOptional()
   @IsString()
   @IsOptional()
-  @MaxLength(500)
-  adminNotes?: string;
-}
+  @MaxLength(2000)
+  validityNotes?: string;
 
-export class ReorderGroupCampaignsDto {
-  @ApiProperty({ type: [String] })
+  @ApiPropertyOptional({ type: [InstructionStepDto] })
   @IsArray()
-  @ArrayNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => InstructionStepDto)
+  @IsOptional()
+  instructions?: InstructionStepDto[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
   @IsString({ each: true })
-  campaignIds: string[];
+  @IsOptional()
+  includedCampaignIds?: string[];
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsDateString()
+  @IsOptional()
+  startDate?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsDateString()
+  @IsOptional()
+  endDate?: string | null;
 }
 
-export class NominateGroupItemDto {
-  @ApiProperty()
+export class CampaignDecisionDto {
+  @ApiPropertyOptional()
   @IsString()
-  promotionalItemId: string;
+  @IsOptional()
+  @MaxLength(1000)
+  notes?: string;
 }
 
-export class PlaceCampaignItemDto {
+export class BulkApproveCampaignsDto {
   @ApiProperty()
   @IsString()
-  rotatorId: string;
+  highStreetId!: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Campaigns to approve. Omit or send an empty array to approve every pending campaign in the High Street.',
+  })
+  @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  campaignIds?: string[];
+
+  @ApiPropertyOptional()
   @IsString()
-  promotionalItemId: string;
+  @IsOptional()
+  @MaxLength(1000)
+  notes?: string;
 }

@@ -18,7 +18,7 @@ export class HighStreetController {
 
   @Get(':slug')
   @ApiOperation({
-    summary: 'Get the next item in the High Street rotator',
+    summary: 'Get the next item in the High Street QLink',
   })
   next(
     @Param('slug') slug: string,
@@ -37,7 +37,7 @@ export class HighStreetController {
 
   @Get(':slug/next')
   @ApiOperation({
-    summary: 'Get the next item in the High Street rotator',
+    summary: 'Get the next item in the High Street QLink',
   })
   nextExplicit(
     @Param('slug') slug: string,

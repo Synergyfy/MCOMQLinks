@@ -6,13 +6,11 @@ import {
 } from 'class-validator';
 
 export const REPORT_DIMENSIONS = [
-  'item',
   'rotator',
   'business',
   'highStreet',
   'group',
   'campaign',
-  'brand',
   'qrCode',
 ] as const;
 
@@ -51,19 +49,11 @@ export class AnalyticsFiltersDto {
 
   @IsString()
   @IsOptional()
-  brandId?: string;
-
-  @IsString()
-  @IsOptional()
   rotatorId?: string;
 
   @IsString()
   @IsOptional()
   qrCodeId?: string;
-
-  @IsString()
-  @IsOptional()
-  promotionalItemId?: string;
 
   @IsString()
   @IsOptional()
@@ -78,7 +68,6 @@ export class AnalyticsFiltersDto {
     'views',
     'clicks',
     'leads',
-    'redemptions',
     'conversions',
   ])
   metric?: string;
@@ -153,10 +142,6 @@ export class CreateConversionDto {
   @IsString()
   @IsOptional()
   campaignId?: string;
-
-  @IsString()
-  @IsOptional()
-  promotionalItemId?: string;
 
   @IsString()
   @IsOptional()

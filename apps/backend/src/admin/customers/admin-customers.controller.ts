@@ -18,19 +18,11 @@ import { GetUser } from '../../auth/get-user.decorator';
 import type { AuthenticatedUser } from '../../common/access-control';
 import { AdminCustomersService } from './admin-customers.service';
 import { CustomerDataService } from '../../customer/customer-data.service';
-import { CustomerCouponsService } from '../../customer/customer-coupons.service';
 
 class UpdateCustomerStatusDto {
   @IsIn(['active', 'suspended'])
   status: string;
 
-  @IsString()
-  @IsOptional()
-  @MaxLength(500)
-  reason?: string;
-}
-
-class VoidRedemptionDto {
   @IsString()
   @IsOptional()
   @MaxLength(500)
@@ -46,7 +38,6 @@ export class AdminCustomersController {
   constructor(
     private readonly customers: AdminCustomersService,
     private readonly data: CustomerDataService,
-    private readonly coupons: CustomerCouponsService,
   ) {}
 
   @Get()
@@ -98,14 +89,5 @@ export class AdminCustomersController {
     @Body() body: { reason?: string },
   ) {
     return this.data.adminDeleteCustomer(user, id, body?.reason);
-  }
-
-  @Post('redemptions/:id/void')
-  voidRedemption(
-    @GetUser() user: AuthenticatedUser,
-    @Param('id') id: string,
-    @Body() dto: VoidRedemptionDto,
-  ) {
-    return this.coupons.voidRedemption(user, id, dto.reason);
   }
 }

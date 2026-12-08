@@ -44,25 +44,6 @@ export class UpdateCustomerConsentDto {
   version?: string;
 }
 
-export class RedeemCouponDto {
-  @ApiPropertyOptional({ description: 'Client-generated idempotency key' })
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  idempotencyKey?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  @MaxLength(120)
-  sessionId?: string;
-
-  @ApiPropertyOptional()
-  @IsString()
-  @IsOptional()
-  attributionToken?: string;
-}
-
 export class DeleteCustomerAccountDto {
   @ApiProperty({ example: 'DELETE' })
   @IsString()
